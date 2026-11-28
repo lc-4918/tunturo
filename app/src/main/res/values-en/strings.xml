@@ -116,7 +116,7 @@
     <string name="action_pin_image">Pin as cover image</string>
     <string name="action_unpin_image">Unpin</string>
     <string name="label_pinned_image">Cover image</string>
-    <string name="action_create_composite">Composite</string>
+    <string name="action_create_composite">New</string>
     <string name="action_reset_defaults">Reset to defaults</string>
     <string name="action_offline_download">Offline map</string>
     <string name="offline_action_back">Back</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Online maps</string>
     <string name="settings_line_offline_maps">Offline maps</string>
     <string name="settings_offline_maps_empty">No offline map: import an MBTiles file, or download an area of the displayed map.</string>
+    <string name="settings_line_composite_maps">Composite maps</string>
+    <string name="settings_composite_maps_empty">No composite map: tap \"New\" to overlay two base maps.</string>
     <string name="settings_group_recording">Recording</string>
     <string name="settings_recording_resume_info">On, resuming after a pause continues the same segment: a straight line joins where you paused to where you resumed. Off, it starts a new segment, with no line.</string>
     <string name="recording_action_pause_short">Pause</string>

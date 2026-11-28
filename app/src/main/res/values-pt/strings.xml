@@ -116,7 +116,7 @@
     <string name="action_pin_image">Fixar como imagem de capa</string>
     <string name="action_unpin_image">Desafixar</string>
     <string name="label_pinned_image">Imagem de capa</string>
-    <string name="action_create_composite">Composto</string>
+    <string name="action_create_composite">Novo</string>
     <string name="action_reset_defaults">Repor valores predefinidos</string>
     <string name="action_offline_download">Mapa offline</string>
     <string name="offline_action_back">Voltar</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Mapas online</string>
     <string name="settings_line_offline_maps">Mapas offline</string>
     <string name="settings_offline_maps_empty">Nenhum mapa offline: importe um ficheiro MBTiles ou transfira uma zona do mapa apresentado.</string>
+    <string name="settings_line_composite_maps">Mapas compostos</string>
+    <string name="settings_composite_maps_empty">Nenhum mapa composto: toque em «Novo» para sobrepor dois mapas de base.</string>
     <string name="settings_group_recording">Gravação</string>
     <string name="settings_recording_resume_info">Ativado, a retoma após uma pausa continua o mesmo segmento: uma linha reta liga o local da pausa ao da retoma. Desativado, abre um novo segmento, sem linha.</string>
     <string name="recording_action_pause_short">Pausa</string>

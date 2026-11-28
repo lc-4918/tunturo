@@ -116,7 +116,7 @@
     <string name="action_pin_image">Als Titelbild anheften</string>
     <string name="action_unpin_image">Lösen</string>
     <string name="label_pinned_image">Titelbild</string>
-    <string name="action_create_composite">Kombi-Karte</string>
+    <string name="action_create_composite">Neu</string>
     <string name="action_reset_defaults">Auf Standardwerte zurücksetzen</string>
     <string name="action_offline_download">Offlinekarte</string>
     <string name="offline_action_back">Zurück</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Online-Karten</string>
     <string name="settings_line_offline_maps">Offline-Karten</string>
     <string name="settings_offline_maps_empty">Keine Offline-Karte: Importieren Sie eine MBTiles-Datei oder laden Sie ein Gebiet der angezeigten Karte herunter.</string>
+    <string name="settings_line_composite_maps">Kombi-Karten</string>
+    <string name="settings_composite_maps_empty">Keine Kombi-Karte: Tippen Sie auf „Neu“, um zwei Grundkarten zu überlagern.</string>
     <string name="settings_group_recording">Aufzeichnung</string>
     <string name="settings_recording_resume_info">Eingeschaltet setzt das Fortsetzen nach einer Pause dasselbe Segment fort: Eine gerade Linie verbindet den Ort der Pause mit dem der Fortsetzung. Ausgeschaltet beginnt ein neues Segment, ohne Linie.</string>
     <string name="recording_action_pause_short">Pause</string>

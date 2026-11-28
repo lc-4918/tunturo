@@ -1,6 +1,5 @@
 package com.tunturo.app.ui.settings
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -11,7 +10,6 @@ import com.tunturo.app.ui.theme.smallButtonContent
 import com.tunturo.app.ui.offline.offlineDownloadAvailable
 import com.tunturo.app.ui.offline.basemapLabel
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -36,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
@@ -110,17 +109,17 @@ import kotlinx.coroutines.launch
 import com.tunturo.app.ui.theme.TunturoIcons
 
 /**
- * Les fonds de plan, en tete de l'onglet Carte : les cartes en ligne (le catalogue des fournisseurs) et les
- * cartes hors ligne (MBTiles et composites), chacune une ligne qui s'ouvre en accordeon. L'onglet Tuiles,
- * qui les portait, a disparu : on y venait surtout depuis la carte, pour un fond qu'on allait regarder.
+ * Les fonds de plan, en tete de l'onglet Carte : les cartes en ligne (le catalogue des fournisseurs), les
+ * cartes hors ligne (MBTiles importes ou telecharges) et les cartes composites, chacune une ligne qui
+ * s'ouvre en accordeon. L'onglet Tuiles, qui les portait, a disparu : on y venait surtout depuis la carte,
+ * pour un fond qu'on allait regarder.
  *
- * **Chaque ligne d'accordeon est un element de la liste**, et son en-tete - les gestes qui l'alimentent -
- * reste colle en haut tant que ses lignes defilent dessous : la liste des fonds hors ligne peut etre
- * longue, et l'import ne doit pas se chercher au bout.
+ * **Chaque ligne d'accordeon est un element de la liste**, et ses gestes (importer, telecharger, nouveau)
+ * se posent sur la ligne elle-meme une fois ouverte, a la hauteur d'une ligne ordinaire.
  */
 
 /**
- * L'etat des fonds de plan de l'onglet : les deux accordeons, les boites ouvertes, et les gestes qui
+ * L'etat des fonds de plan de l'onglet : les trois accordeons, les boites ouvertes, et les gestes qui
  * passent par un selecteur du systeme.
  *
  * **Tenu par l'ecran, et non par un element de la liste** : un element qui defile hors de l'ecran est
@@ -131,9 +130,11 @@ import com.tunturo.app.ui.theme.TunturoIcons
 class BasemapSettingsState internal constructor(
     onlineOpen: MutableState<Boolean>,
     offlineOpen: MutableState<Boolean>,
+    compositesOpen: MutableState<Boolean>,
 ) {
     var onlineOpen by onlineOpen
     var offlineOpen by offlineOpen
+    var compositesOpen by compositesOpen
     var creatingComposite by mutableStateOf(false)
     var editingComposite by mutableStateOf<CompositeEntity?>(null)
     /** Le fond affiche ne se telecharge pas : la boite qui le dit, en le nommant. */
@@ -157,7 +158,8 @@ internal fun rememberBasemapSettings(
 ): BasemapSettingsState {
     val onlineOpen = rememberSaveable { mutableStateOf(false) }
     val offlineOpen = rememberSaveable { mutableStateOf(false) }
-    val state = remember { BasemapSettingsState(onlineOpen, offlineOpen) }
+    val compositesOpen = rememberSaveable { mutableStateOf(false) }
+    val state = remember { BasemapSettingsState(onlineOpen, offlineOpen, compositesOpen) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { vm.exportProviders(it) }
     }
@@ -221,8 +223,8 @@ internal fun BasemapSettingsDialogs(
 }
 
 /**
- * Les deux lignes des fonds de plan, en blocs de l'onglet Carte : la ligne, l'en-tete collant de ses
- * gestes, une ligne par fond, et la fin de la section collante.
+ * Les trois lignes des fonds de plan, en blocs de l'onglet Carte : la ligne, qui porte ses gestes une
+ * fois ouverte, puis une ligne par fond.
  */
 internal fun SettingsTabScope.basemapBlocs(
     cur: SettingsEntity, providers: List<ProviderEntity>, composites: List<CompositeEntity>,
@@ -273,7 +275,7 @@ internal fun SettingsTabScope.basemapBlocs(
         }
     }
 
-    // ---- Cartes hors ligne : ce qu'on a soi-meme apporte - importe, telecharge ou compose.
+    // ---- Cartes hors ligne : ce qu'on a soi-meme apporte - importe ou telecharge.
     bloc(key = "basemaps-offline") {
         Column {
             Spacer(Modifier.height(MapCardGap))
@@ -281,32 +283,28 @@ internal fun SettingsTabScope.basemapBlocs(
                 SetRow(
                     stringResource(R.string.settings_line_offline_maps),
                     onClick = { state.offlineOpen = !state.offlineOpen }, role = Role.Button,
-                ) { AccordionChevron(state.offlineOpen) }
-            }
-        }
-    }
-    if (state.offlineOpen) {
-        val empty = mbtiles.isEmpty() && composites.isEmpty()
-        enTeteCollant("basemaps-offline-header") {
-            CardSegment(top = false, bottom = false) {
-                // Les trois gestes repartis sur toute la largeur, a egale distance.
-                AccordionHeader(arrangement = Arrangement.SpaceEvenly) {
-                    HeaderAction(painterResource(R.drawable.ic_settings_import), stringResource(R.string.action_import)) {
-                        state.importMbtiles()
-                    }
-                    // Un fond qu'on ne peut pas telecharger le dit, en se NOMMANT, plutot que d'ouvrir un
-                    // cadrage qui n'aboutira a rien.
-                    HeaderAction(rememberVectorPainter(Icons.Outlined.CloudDownload), stringResource(R.string.offline_action_download)) {
-                        if (offlineDownloadAvailable(cur.defaultBasemapId, providers)) state.downloadArea()
-                        else state.downloadRefused = true
-                    }
-                    HeaderAction(painterResource(R.drawable.ic_settings_layers), stringResource(R.string.action_create_composite)) {
-                        state.creatingComposite = true
+                ) {
+                    // Ouverte, la ligne porte ses gestes, comme celle des cartes en ligne.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.offlineOpen) {
+                            CompactHeaderAction(Icons.Filled.FileUpload, stringResource(R.string.action_import)) {
+                                state.importMbtiles()
+                            }
+                            // Un fond qu'on ne peut pas telecharger le dit, en se NOMMANT, plutot que d'ouvrir
+                            // un cadrage qui n'aboutira a rien.
+                            CompactHeaderAction(Icons.Outlined.CloudDownload, stringResource(R.string.offline_action_download)) {
+                                if (offlineDownloadAvailable(cur.defaultBasemapId, providers)) state.downloadArea()
+                                else state.downloadRefused = true
+                            }
+                        }
+                        AccordionChevron(state.offlineOpen)
                     }
                 }
             }
         }
-        if (empty) {
+    }
+    if (state.offlineOpen) {
+        if (mbtiles.isEmpty()) {
             bloc(key = "basemaps-offline-empty") {
                 CardSegment(top = false, bottom = true) {
                     AccordionItem {
@@ -322,7 +320,7 @@ internal fun SettingsTabScope.basemapBlocs(
                 val ctx = LocalContext.current
                 // Dossier reel des .mbtiles (miroir de TunturoRepository.mbtilesDir) : affiche dans l'editeur.
                 val dir = mbtilesDirPath ?: File(ctx.filesDir, "mbtiles").absolutePath
-                CardSegment(top = false, bottom = composites.isEmpty() && i == mbtiles.lastIndex) {
+                CardSegment(top = false, bottom = i == mbtiles.lastIndex) {
                     AccordionItem {
                         val onDelete: (() -> Unit)? = if (!p.builtin) { { vm.deleteProvider(p) } } else null
                         ProviderRow(
@@ -331,6 +329,40 @@ internal fun SettingsTabScope.basemapBlocs(
                             onCloseBubble = { if (state.bubbleProviderId == p.id) state.bubbleProviderId = null },
                             onSave = vm::saveProvider, onDelete = onDelete, mbtilesDirPath = dir,
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Cartes composites : deux fonds superposes, composes dans l'application.
+    bloc(key = "basemaps-composites") {
+        Column {
+            Spacer(Modifier.height(MapCardGap))
+            CardSegment(top = true, bottom = !state.compositesOpen) {
+                SetRow(
+                    stringResource(R.string.settings_line_composite_maps),
+                    onClick = { state.compositesOpen = !state.compositesOpen }, role = Role.Button,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.compositesOpen) {
+                            CompactHeaderAction(Icons.Filled.Add, stringResource(R.string.action_create_composite)) {
+                                state.creatingComposite = true
+                            }
+                        }
+                        AccordionChevron(state.compositesOpen)
+                    }
+                }
+            }
+        }
+    }
+    if (state.compositesOpen) {
+        if (composites.isEmpty()) {
+            bloc(key = "basemaps-composites-empty") {
+                CardSegment(top = false, bottom = true) {
+                    AccordionItem {
+                        Spacer(Modifier.height(10.dp))
+                        Hint(stringResource(R.string.settings_composite_maps_empty))
                     }
                 }
             }
@@ -352,24 +384,6 @@ internal fun SettingsTabScope.basemapBlocs(
                 }
             }
         }
-        finCollant("basemaps-offline-end")
-    }
-}
-
-/** L'en-tete d'un accordeon a gestes : un filet, puis les gestes, cales a droite par defaut. */
-@Composable
-private fun ColumnScopeMarker.AccordionHeader(
-    arrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp, Alignment.End),
-    actions: @Composable RowScope.() -> Unit,
-) {
-    Column(Modifier.padding(start = AccordionIndent)) {
-        RowDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = arrangement,
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
     }
 }
 
@@ -596,7 +610,7 @@ internal fun ColumnScopeMarker.LayerManagerLine(cur: SettingsEntity, vm: Setting
 
 /**
  * Un geste d'en-tete a la hauteur d'une ligne : l'icone sur son libelle, comme [HeaderAction], resserre
- * dans les 32 dp que laisse une ligne ordinaire - pose dans la ligne "Cartes en ligne", il ne doit pas la
+ * dans les 32 dp que laisse une ligne ordinaire - pose dans une ligne de fonds de plan, il ne doit pas la
  * faire grandir.
  */
 @Composable

@@ -116,7 +116,7 @@
     <string name="action_pin_image">Épingler comme image de garde</string>
     <string name="action_unpin_image">Désépingler</string>
     <string name="label_pinned_image">Image de garde</string>
-    <string name="action_create_composite">Composite</string>
+    <string name="action_create_composite">Nouveau</string>
     <string name="action_reset_defaults">Réinitialiser les valeurs par défaut</string>
     <string name="action_offline_download">Carte hors-ligne</string>
     <string name="offline_action_back">Retour</string>
@@ -816,6 +816,8 @@
     <string name="settings_line_online_maps">Cartes en ligne</string>
     <string name="settings_line_offline_maps">Cartes hors ligne</string>
     <string name="settings_offline_maps_empty">Aucune carte hors ligne : importez un fichier MBTiles, ou téléchargez une zone de la carte affichée.</string>
+    <string name="settings_line_composite_maps">Cartes composites</string>
+    <string name="settings_composite_maps_empty">Aucune carte composite : touchez « Nouveau » pour superposer deux fonds de plan.</string>
     <string name="settings_group_recording">Enregistrement</string>
     <string name="settings_recording_resume_info">Allumé, la reprise après une pause continue le même segment : un trait droit relie l\'endroit de la pause à celui de la reprise. Éteint, elle ouvre un nouveau segment, sans trait.</string>
     <string name="recording_action_pause_short">Pause</string>

@@ -116,7 +116,7 @@
     <string name="action_pin_image">Fissa come immagine di copertina</string>
     <string name="action_unpin_image">Rimuovi fissaggio</string>
     <string name="label_pinned_image">Immagine di copertina</string>
-    <string name="action_create_composite">Composito</string>
+    <string name="action_create_composite">Nuova</string>
     <string name="action_reset_defaults">Ripristina i valori predefiniti</string>
     <string name="action_offline_download">Mappa offline</string>
     <string name="offline_action_back">Indietro</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Mappe online</string>
     <string name="settings_line_offline_maps">Mappe offline</string>
     <string name="settings_offline_maps_empty">Nessuna mappa offline: importa un file MBTiles o scarica una zona della mappa visualizzata.</string>
+    <string name="settings_line_composite_maps">Mappe composite</string>
+    <string name="settings_composite_maps_empty">Nessuna mappa composita: tocca «Nuova» per sovrapporre due mappe di base.</string>
     <string name="settings_group_recording">Registrazione</string>
     <string name="settings_recording_resume_info">Attivo, la ripresa dopo una pausa continua lo stesso segmento: una linea retta unisce il punto della pausa a quello della ripresa. Disattivo, apre un nuovo segmento, senza linea.</string>
     <string name="recording_action_pause_short">Pausa</string>

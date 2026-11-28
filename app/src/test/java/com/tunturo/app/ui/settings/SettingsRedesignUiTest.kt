@@ -186,6 +186,13 @@ class SettingsRedesignUiTest {
         compose.waitForIdle()
     }
 
+    /** Ouvre l'accordeon des cartes composites, en touchant la marge de gauche de sa ligne. */
+    private fun openCompositeMaps() {
+        compose.onNodeWithText(app.getString(R.string.settings_line_composite_maps))
+            .performTouchInput { click(Offset(4f, centerY)) }
+        compose.waitForIdle()
+    }
+
     private fun bubbleShown() = compose.onAllNodesWithTag("basemap_bubble_summary").fetchSemanticsNodes().isNotEmpty()
 
     /** Un composite : plus de crayon ni de corbeille sur la ligne ; sa bulle dit ses couches et porte trois boutons. */
@@ -200,7 +207,7 @@ class SettingsRedesignUiTest {
                 foregroundProviderId = foreground.id, foregroundOpacity = 0.4f, enabled = true, sortOrder = 0,
             ))
         }
-        openOfflineMaps()
+        openCompositeMaps()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("composite_row_900").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("composite_row_900").performScrollTo()
         compose.onAllNodesWithContentDescription(app.getString(R.string.action_edit)).assertCountEquals(0)

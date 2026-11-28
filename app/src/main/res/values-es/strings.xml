@@ -116,7 +116,7 @@
     <string name="action_pin_image">Fijar como imagen de portada</string>
     <string name="action_unpin_image">Quitar fijación</string>
     <string name="label_pinned_image">Imagen de portada</string>
-    <string name="action_create_composite">Compuesto</string>
+    <string name="action_create_composite">Nuevo</string>
     <string name="action_reset_defaults">Restablecer valores predeterminados</string>
     <string name="action_offline_download">Mapa sin conexión</string>
     <string name="offline_action_back">Volver</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Mapas en línea</string>
     <string name="settings_line_offline_maps">Mapas sin conexión</string>
     <string name="settings_offline_maps_empty">Ningún mapa sin conexión: importe un archivo MBTiles o descargue una zona del mapa mostrado.</string>
+    <string name="settings_line_composite_maps">Mapas compuestos</string>
+    <string name="settings_composite_maps_empty">Ningún mapa compuesto: toque «Nuevo» para superponer dos mapas base.</string>
     <string name="settings_group_recording">Grabación</string>
     <string name="settings_recording_resume_info">Activado, la reanudación tras una pausa continúa el mismo segmento: una línea recta une el lugar de la pausa con el de la reanudación. Desactivado, abre un segmento nuevo, sin línea.</string>
     <string name="recording_action_pause_short">Pausa</string>

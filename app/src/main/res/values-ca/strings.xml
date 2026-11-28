@@ -116,7 +116,7 @@
     <string name="action_pin_image">Fixa com a imatge de portada</string>
     <string name="action_unpin_image">Desfixa</string>
     <string name="label_pinned_image">Imatge de portada</string>
-    <string name="action_create_composite">Compost</string>
+    <string name="action_create_composite">Nou</string>
     <string name="action_reset_defaults">Restableix els valors per defecte</string>
     <string name="action_offline_download">Mapa sense connexió</string>
     <string name="offline_action_back">Enrere</string>
@@ -814,6 +814,8 @@
     <string name="settings_line_online_maps">Mapes en línia</string>
     <string name="settings_line_offline_maps">Mapes fora de línia</string>
     <string name="settings_offline_maps_empty">Cap mapa fora de línia: importeu un fitxer MBTiles o baixeu una zona del mapa mostrat.</string>
+    <string name="settings_line_composite_maps">Mapes compostos</string>
+    <string name="settings_composite_maps_empty">Cap mapa compost: toqueu «Nou» per superposar dos mapes de base.</string>
     <string name="settings_group_recording">Enregistrament</string>
     <string name="settings_recording_resume_info">Activat, la represa després d\'una pausa continua el mateix segment: una línia recta uneix el lloc de la pausa i el de la represa. Desactivat, obre un segment nou, sense línia.</string>
     <string name="recording_action_pause_short">Pausa</string>

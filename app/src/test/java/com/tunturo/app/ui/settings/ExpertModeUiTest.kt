@@ -339,15 +339,35 @@ class ExpertModeUiTest {
         compose.waitUntil(5_000) { !shown() }
     }
 
-    @Test fun `les cartes hors ligne portent Importer, Telecharger et Composite`() {
+    @Test fun `les cartes hors ligne portent Importer et Telecharger sur leur ligne`() {
         reglagesEnMode(expert = false)
         compose.waitUntil(5_000) { present(R.string.settings_line_offline_maps) }
+        assertFalse("ferme : pas de geste", present(R.string.offline_action_download))
         compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps)).performClick()
-        compose.waitUntil(5_000) { present(R.string.action_create_composite) }
-        assertTrue(present(R.string.offline_action_download))
+        compose.waitUntil(5_000) { present(R.string.offline_action_download) }
         assertTrue(present(R.string.action_import))
-        compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps)).performClick()
-        compose.waitUntil(5_000) { !present(R.string.action_create_composite) }
+        assertFalse("le composite a sa propre ligne", present(R.string.action_create_composite))
+        // Ligne a ligne : les gestes sont dans la ligne meme, pas dans un en-tete en dessous.
+        val lineBounds = compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps))
+            .fetchSemanticsNode().boundsInRoot
+        val downloadBounds = compose.onNodeWithText(app.getString(R.string.offline_action_download), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("Telecharger sur la ligne", downloadBounds.center.y in lineBounds.top..lineBounds.bottom)
+        compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps))
+            .performTouchInput { click(Offset(4f, centerY)) }
+        compose.waitUntil(5_000) { !present(R.string.offline_action_download) }
+    }
+
+    @Test fun `les cartes composites ont leur ligne, avec Nouveau qui ouvre l'editeur`() {
+        reglagesEnMode(expert = false)
+        compose.waitUntil(5_000) { present(R.string.settings_line_composite_maps) }
+        assertFalse("ferme : pas de geste", present(R.string.action_create_composite))
+        compose.onNodeWithText(app.getString(R.string.settings_line_composite_maps))
+            .performScrollTo().performTouchInput { click(Offset(4f, centerY)) }
+        compose.waitUntil(5_000) { present(R.string.action_create_composite) }
+        assertFalse("pas de telechargement ici", present(R.string.offline_action_download))
+        compose.onNodeWithText(app.getString(R.string.action_create_composite)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { present(R.string.dialog_composite_title) }
     }
 
     @Test fun `l'onglet Parcours et le gestionnaire de couches ne se montrent qu'en mode expert`() {

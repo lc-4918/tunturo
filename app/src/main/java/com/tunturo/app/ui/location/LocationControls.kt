@@ -631,8 +631,21 @@ fun rememberLocationControls(controller: MapController): LocationControls {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        /*
+         * Chaque annonce relance le demarrage automatique, et pas seulement le changement de
+         * [LocationControls.sensorEnabled].
+         *
+         * **Ce que cela repare.** Localisation allumee depuis le volet, la premiere annonce (la bascule
+         * generale) arrive avant que les fournisseurs GPS et reseau ne se disent allumes : `startGps` n'en
+         * trouvait aucun et renoncait en silence. La seconde (les fournisseurs) ne relancait plus rien,
+         * `sensorEnabled` etant deja vrai : ni repere, ni bouton de recentrage, jusqu'au prochain retour au
+         * premier plan. Relancer est sans risque : rien ne se fait si le suivi tourne deja (cf. automaticStart).
+         */
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) { controls.refreshSensorEnabled() }
+            override fun onReceive(context: Context?, intent: Intent?) {
+                controls.refreshSensorEnabled()
+                controls.startAutomatically()
+            }
         }
         // Les deux annonces : la bascule generale de la localisation, et l'allumage ou l'extinction d'un
         // fournisseur en particulier - c'est celle-la que les anciennes versions d'Android envoient.

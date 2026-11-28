@@ -303,7 +303,8 @@ class SettingsRedesignUiTest {
     }
 
     @Test fun `le systeme regroupe l'affichage et les interactions, sans titre du menu lateral`() {
-        open { it.copy(expertMode = true) }
+        // En aplat : l'opacite n'a sa ligne que dans ce style (le relief, par defaut, la masque).
+        open { it.copy(expertMode = true, mapButtonStyle = "flat") }
         tab(R.string.settings_tab_general)
         assertTrue(present(R.string.settings_section_map_buttons))
         compose.onNodeWithTag("map_buttons_size").assertExists()

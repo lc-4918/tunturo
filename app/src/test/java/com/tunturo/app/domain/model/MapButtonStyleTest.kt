@@ -11,13 +11,13 @@ class MapButtonStyleTest {
         assertEquals(MapButtonStyle.RELIEF, MapButtonStyle.of("relief"))
     }
 
-    @Test fun `une cle inconnue, vide ou absente retombe sur l'aplat`() {
-        assertEquals(MapButtonStyle.FLAT, MapButtonStyle.of("gemme"))
-        assertEquals(MapButtonStyle.FLAT, MapButtonStyle.of(""))
-        assertEquals(MapButtonStyle.FLAT, MapButtonStyle.of(null))
+    @Test fun `une cle inconnue, vide ou absente retombe sur le relief`() {
+        assertEquals(MapButtonStyle.RELIEF, MapButtonStyle.of("gemme"))
+        assertEquals(MapButtonStyle.RELIEF, MapButtonStyle.of(""))
+        assertEquals(MapButtonStyle.RELIEF, MapButtonStyle.of(null))
     }
 
-    @Test fun `le defaut du reglage est l'aplat, celui de toujours`() {
-        assertEquals(MapButtonStyle.FLAT, MapButtonStyle.of(com.tunturo.app.data.db.SettingsEntity().mapButtonStyle))
+    @Test fun `le defaut du reglage est le relief`() {
+        assertEquals(MapButtonStyle.RELIEF, MapButtonStyle.of(com.tunturo.app.data.db.SettingsEntity().mapButtonStyle))
     }
 }

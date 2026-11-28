@@ -47,7 +47,8 @@ class BrandAccentsTest {
         var secondaryContainer: Color? = null
         compose.setContent {
             TunturoTheme {
-                chrome = rememberMapChrome(SettingsEntity())
+                // L'aplat : le relief, style par defaut, a sa propre palette (cf. ReliefButtonsTest).
+                chrome = rememberMapChrome(SettingsEntity(mapButtonStyle = "flat"))
                 secondaryContainer = secondaryButtonColors().containerColor
             }
         }

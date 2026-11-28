@@ -1064,14 +1064,25 @@ class MigrationsTest {
 
     // ---------- 82 -> 83 : l'aspect des boutons de la carte ----------
 
-    /** L'aplat sur une base deja en place, comme sur une installation neuve : rien ne change a l'ecran. */
-    @Test fun `82 vers 83 ajoute l'aspect des boutons, plat`() {
+    /** Le relief sur une base deja en place, comme sur une installation neuve. */
+    @Test fun `82 vers 83 ajoute l'aspect des boutons, en relief`() {
         val db = freshDb("m8283")
         db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL)")
         db.execSQL("INSERT INTO settings (id) VALUES (1)")
         db.execSQL(MigrationSql.ADD_MAP_BUTTON_STYLE)
-        assertEquals("flat", scalar(db, "SELECT mapButtonStyle FROM settings") { it.getString(0) })
-        assertEquals("flat", SettingsEntity().mapButtonStyle)
+        assertEquals("relief", scalar(db, "SELECT mapButtonStyle FROM settings") { it.getString(0) })
+        assertEquals("relief", SettingsEntity().mapButtonStyle)
+        db.close()
+    }
+
+    // ---------- 83 -> 84 : le relief remplace l'aplat pose d'office par la v0.40.0 ----------
+
+    @Test fun `83 vers 84 passe l'aplat de la v0_40_0 en relief`() {
+        val db = freshDb("m8384")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, mapButtonStyle TEXT NOT NULL DEFAULT 'flat')")
+        db.execSQL("INSERT INTO settings (id) VALUES (1)")
+        db.execSQL(MigrationSql.MAP_BUTTON_STYLE_RELIEF_BY_DEFAULT)
+        assertEquals("relief", scalar(db, "SELECT mapButtonStyle FROM settings") { it.getString(0) })
         db.close()
     }
 

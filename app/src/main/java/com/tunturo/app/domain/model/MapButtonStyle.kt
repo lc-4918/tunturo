@@ -18,7 +18,7 @@ enum class MapButtonStyle(val key: String) {
     RELIEF("relief");
 
     companion object {
-        /** Le repli est le defaut du reglage, l'aplat : une valeur inconnue ne change rien a l'existant. */
-        fun of(key: String?): MapButtonStyle = entries.firstOrNull { it.key == key } ?: FLAT
+        /** Le repli est le defaut du reglage, le relief : une valeur inconnue donne ce qu'on voit d'office. */
+        fun of(key: String?): MapButtonStyle = entries.firstOrNull { it.key == key } ?: RELIEF
     }
 }

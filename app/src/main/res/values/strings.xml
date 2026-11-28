@@ -459,6 +459,8 @@
     <string name="settings_group_interaction">Interaction</string>
     <string name="settings_group_gps">GPS</string>
     <string name="settings_section_map_buttons">Boutons de la carte</string>
+    <string name="map_button_style_flat">Plat</string>
+    <string name="map_button_style_relief">Relief</string>
     <string name="settings_group_application">Application</string>
     <string name="settings_section_services">Services</string>
     <string name="settings_section_profile_calc">Calcul du profil</string>

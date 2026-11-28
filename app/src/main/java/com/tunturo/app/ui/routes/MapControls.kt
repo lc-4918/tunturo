@@ -153,7 +153,7 @@ internal fun BoxScope.MapTopLeftControls(
         Row(horizontalArrangement = Arrangement.spacedBy(MapControlSpacing)) {
             if (burgerVisible) {
                 IconButton(onClick = onMenu, modifier = chrome.buttonBackground) {
-                    Icon(Icons.Filled.Menu, stringResource(R.string.action_menu), tint = chrome.fg)
+                    MapButtonIcon(chrome, Icons.Filled.Menu, MapGlyphs.Menu, stringResource(R.string.action_menu))
                 }
             }
             /*
@@ -185,7 +185,7 @@ internal fun BoxScope.MapTopLeftControls(
                 // Loupe posée sur un globe, et non la cible de visée d'avant : celle-ci disait
                 // "se repérer", quand ce bouton cherche un lieu par son nom. Le globe distingue
                 // au passage cette recherche-là d'une recherche de texte dans l'application.
-                Icon(Icons.Filled.Search, stringResource(R.string.content_desc_geocode_search), tint = chrome.fg)
+                MapButtonIcon(chrome, Icons.Filled.Search, MapGlyphs.Search, stringResource(R.string.content_desc_geocode_search))
             }
         }
         // Sous la recherche, et à sa place quand elle est masquée : la colonne se resserre
@@ -205,8 +205,8 @@ internal fun BoxScope.MapTopLeftControls(
                     measure.open()
                 }
             }, modifier = chrome.buttonBackground(measure.picking)) {
-                Icon(Icons.Filled.Straighten, stringResource(R.string.measure_title),
-                    tint = chrome.buttonForeground(measure.picking))
+                MapButtonIcon(chrome, Icons.Filled.Straighten, MapGlyphs.Ruler, stringResource(R.string.measure_title),
+                    lit = measure.picking)
             }
         }
         // Retouche des traces : un bouton, et non une barre permanente. Ouvrir le mode est un
@@ -215,11 +215,11 @@ internal fun BoxScope.MapTopLeftControls(
         // deux autres fonctions qui s'ouvrent en mode.
         if (settings.trackEditEnabled) {
             IconButton(onClick = { edit.toggleBar() }, modifier = chrome.buttonBackground(edit.open)) {
-                Icon(
+                MapButtonIcon(
                     // Un crayon plutot qu'un marteau : deux traits contre une silhouette
                     // pleine d'outils croises, illisible a 22 dp au-dessus d'une carte.
-                    Icons.Outlined.Edit, stringResource(R.string.edit_toolbar),
-                    tint = chrome.buttonForeground(edit.open),
+                    chrome, Icons.Outlined.Edit, MapGlyphs.Pencil, stringResource(R.string.edit_toolbar),
+                    lit = edit.open,
                 )
             }
         }
@@ -260,8 +260,8 @@ internal fun BoxScope.MapTopRightControls(
         horizontalArrangement = Arrangement.spacedBy(MapControlSpacing)) {
         if (kotlin.math.abs(bearing) > 0.5) {
             IconButton(onClick = { controller.resetNorth() }, modifier = chrome.buttonBackground) {
-                Icon(Icons.Filled.ArrowUpward, stringResource(R.string.action_reset_north),
-                    modifier = Modifier.graphicsLayer { rotationZ = -bearing.toFloat() }, tint = chrome.fg)
+                MapButtonIcon(chrome, Icons.Filled.ArrowUpward, MapGlyphs.North, stringResource(R.string.action_reset_north),
+                    modifier = Modifier.graphicsLayer { rotationZ = -bearing.toFloat() })
             }
         }
         // Légende du fond affiché, s'il en fournit une (cf. ProviderEntity.legendAsset) : à
@@ -276,14 +276,14 @@ internal fun BoxScope.MapTopRightControls(
                     chromeState.legendAnchor = IntOffset(p.x.roundToInt(), p.y.roundToInt())
                 },
             ) {
-                Icon(Icons.Outlined.Info, stringResource(R.string.content_desc_basemap_legend), tint = chrome.fg)
+                MapButtonIcon(chrome, Icons.Outlined.Info, MapGlyphs.Info, stringResource(R.string.content_desc_basemap_legend))
             }
         }
         if (BasemapControlMode.buttonVisible(settings.basemapControlMode)) {
             IconButton(onClick = { chromeState.basemapControlOpen = true }, modifier = chrome.buttonBackground) {
                 // Outlined plutôt que Filled : la version pleine a sa couche du haut remplie
                 // en noir, ce qui contraste avec les autres boutons de la carte (tous en contour).
-                Icon(Icons.Outlined.Layers, stringResource(R.string.content_desc_basemap_control), tint = chrome.fg)
+                MapButtonIcon(chrome, Icons.Outlined.Layers, MapGlyphs.Layers, stringResource(R.string.content_desc_basemap_control))
             }
         }
     }
@@ -474,9 +474,26 @@ internal fun BoxScope.MapBottomRightControls(
                         MapFollow.FollowTap.DISARM -> vm.setMapFollowPosition(false)
                     }
                 },
-                modifier = chrome.buttonBackground(suit),
+                // Le liseré ne tourne que tant que la carte doit revenir sur la position : suivi arme ET
+                // position hors du centre. Recentree, le bouton reste allume, immobile.
+                modifier = chrome.buttonBackground(suit, sweeping = suit && !positionCentered),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                if (chrome.raised) {
+                    // En relief, la cible au trait dit les memes trois etats : vide ou pleine selon que la
+                    // position est sous la croix, face claire et liseré quand le suivi est arme.
+                    MapButtonIcon(
+                        chrome, Icons.Filled.LocationSearching,
+                        if (suit && positionCentered) MapGlyphs.LocateCentered else MapGlyphs.Locate,
+                        stringResource(
+                            when (geste) {
+                                MapFollow.FollowTap.ARM -> R.string.action_follow_position_on
+                                MapFollow.FollowTap.RECENTER -> R.string.action_center_on_location
+                                MapFollow.FollowTap.DISARM -> R.string.action_follow_position_off
+                            },
+                        ),
+                        lit = suit,
+                    )
+                } else Box(contentAlignment = Alignment.Center) {
                     Icon(
                         // DEUX axes, chacun deja significatif dans cette colonne : la TEINTE dit si le
                         // suivi est arme - bleu comme la cloche, les points d'interet et le
@@ -562,9 +579,9 @@ internal fun BoxScope.MapBottomRightControls(
                         Modifier.size(PoiButtonIconSize), color = teinte, strokeWidth = 2.dp,
                     )
                 } else {
-                    Icon(
-                        Icons.Outlined.BookmarkBorder, stringResource(R.string.poi_layer_title),
-                        tint = teinte,
+                    MapButtonIcon(
+                        chrome, Icons.Outlined.BookmarkBorder, MapGlyphs.Bookmark, stringResource(R.string.poi_layer_title),
+                        lit = poi.visible || poi.bubbleOpen, tint = teinte,
                     )
                 }
             }
@@ -595,13 +612,14 @@ internal fun BoxScope.MapBottomRightControls(
                     recordButtonLeftPx = p.x.toInt()
                     recordButtonBottomPx = p.y.toInt() + it.size.height
                 },
-            ) { RecordButtonIcon(recording.phase) }
+            ) { RecordButtonIcon(recording.phase, chrome) }
         }
         if (dashboardEnabled && !dashboardPanelShown) CoverableButton(coverTopPx) {
             IconButton(onClick = { onDashboardTap() }, modifier = chrome.buttonBackground(dashboardOpen)) {
-                Icon(
-                    Icons.Filled.Speed,
+                MapButtonIcon(
+                    chrome, Icons.Filled.Speed, MapGlyphs.Gauge,
                     stringResource(R.string.content_desc_dashboard),
+                    lit = dashboardOpen,
                     tint = when {
                         alerting -> OffTrackAlertColor
                         dashboardOpen -> chrome.active
@@ -640,9 +658,9 @@ internal fun BoxScope.MapBottomRightControls(
                 // Bleu tant qu'un trajet est en cours, comme le suivi de position et la couche
                 // des points d'intérêt : le bouton ne dit plus seulement "calculer un
                 // itinéraire", il dit aussi "il y en a un rangé là-dessous".
-                Icon(
-                    Icons.Outlined.Directions, stringResource(R.string.planner_title),
-                    tint = chrome.buttonForeground(planner.open),
+                MapButtonIcon(
+                    chrome, Icons.Outlined.Directions, MapGlyphs.Route, stringResource(R.string.planner_title),
+                    lit = planner.open,
                 )
             }
         }

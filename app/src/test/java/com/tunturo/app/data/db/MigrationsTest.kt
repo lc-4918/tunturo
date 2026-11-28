@@ -1062,6 +1062,19 @@ class MigrationsTest {
         db.close()
     }
 
+    // ---------- 82 -> 83 : l'aspect des boutons de la carte ----------
+
+    /** L'aplat sur une base deja en place, comme sur une installation neuve : rien ne change a l'ecran. */
+    @Test fun `82 vers 83 ajoute l'aspect des boutons, plat`() {
+        val db = freshDb("m8283")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL)")
+        db.execSQL("INSERT INTO settings (id) VALUES (1)")
+        db.execSQL(MigrationSql.ADD_MAP_BUTTON_STYLE)
+        assertEquals("flat", scalar(db, "SELECT mapButtonStyle FROM settings") { it.getString(0) })
+        assertEquals("flat", SettingsEntity().mapButtonStyle)
+        db.close()
+    }
+
     // ---------- La base reelle s'ouvre et porte le schema courant ----------
 
     /**
@@ -1274,7 +1287,7 @@ class MigrationsTest {
             "routePrefsRoad", "routePrefsGravel", "routePrefsHybrid", "routePrefsMtb", "routePrefsFoot",
             "mapFollowPosition", "routeEngine", "routingUrlBrouter", "poiEnabled", "plannerHistory",
             "keepScreenOn", "poiTrackCorridorM", "poiOsmUrl", "gpsRecenterOnStart", "poiMasked",
-            "dashboardHidden", "expertMode", "profileVerticalScale", "offTrackAlertActive")
+            "dashboardHidden", "expertMode", "profileVerticalScale", "offTrackAlertActive", "mapButtonStyle")
             .forEach { assertTrue("colonne $it absente", it in cols) }
         // La bande du planificateur ayant perdu son theme propre, sa colonne ne doit plus etre la : c'est
         // ce que verifie aussi, cote SQL, la migration 38 -> 39.

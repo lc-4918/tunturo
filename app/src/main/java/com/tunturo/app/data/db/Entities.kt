@@ -422,6 +422,9 @@ data class SettingsEntity(
     // Allumee par defaut : c'etait son etat avant d'avoir une ligne a elle, et la cloche du tableau de bord
     // reste le geste qui l'arme trace par trace. Eteinte, la cloche disparait et rien ne sonne.
     val offTrackAlertActive: Boolean = true,
+    // L'aspect des boutons de la carte (cle de MapButtonStyle) : l'aplat historique par defaut, ou le
+    // relief "gemme" uniforme. Reglage expert.
+    val mapButtonStyle: String = "flat",
 )
 
 /** Les valeurs de [SettingsEntity.basemapControlMode]. */

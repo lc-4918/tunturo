@@ -457,6 +457,8 @@
     <string name="settings_group_interaction">Interakzioa</string>
     <string name="settings_group_gps">GPS</string>
     <string name="settings_section_map_buttons">Maparen botoiak</string>
+    <string name="map_button_style_flat">Laua</string>
+    <string name="map_button_style_relief">Erliebea</string>
     <string name="settings_group_application">Aplikazioa</string>
     <string name="settings_section_services">Zerbitzuak</string>
     <string name="settings_section_profile_calc">Profilaren kalkulua</string>

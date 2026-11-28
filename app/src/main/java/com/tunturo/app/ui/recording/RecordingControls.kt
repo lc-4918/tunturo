@@ -1,8 +1,5 @@
 package com.tunturo.app.ui.recording
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -13,7 +10,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.tunturo.app.R
 import com.tunturo.app.TunturoApp
@@ -26,7 +26,7 @@ import com.tunturo.app.domain.geo.TrackRecording
 import com.tunturo.app.location.RecordingSession
 import com.tunturo.app.location.TrackRecorder
 import com.tunturo.app.ui.location.LocationControls
-import com.tunturo.app.ui.routes.OffTrackAlertColor
+import com.tunturo.app.ui.routes.MapChrome
 
 /** Ce que dit le bandeau de l'enregistrement, en bas de la carte. */
 sealed interface RecordingNotice {
@@ -188,23 +188,20 @@ private const val RecordingLineKey = "recording"
 private const val RecordingLineColor = "#B3261E"
 
 /**
- * Le dessin du bouton : un rond rouge plein, sans cercle de contour, dans les deux etats - le symbole
- * "enregistrer" de tout magnetophone, et rien qui rappelle la cible du bouton de recentrage. L'etat se lit
- * au fond du bouton, allume pendant l'enregistrement comme celui des autres commandes actives.
+ * Le dessin du bouton : la sphere rouge "gemme", dans les deux styles de boutons (cf. RecordGem).
+ *
+ * Le libelle dit ce que fera l'appui, selon la phase : il n'y a plus d'Icon Material pour le porter.
  */
 @Composable
-fun RecordButtonIcon(phase: RecordingPhase) {
-    Icon(
-        Icons.Filled.FiberManualRecord,
-        stringResource(
-            when (phase) {
-                RecordingPhase.RECORDING -> R.string.recording_action_pause
-                RecordingPhase.PAUSED -> R.string.recording_action_paused_menu
-                RecordingPhase.IDLE -> R.string.recording_action_record
-            },
-        ),
-        tint = OffTrackAlertColor,
+fun RecordButtonIcon(phase: RecordingPhase, chrome: MapChrome) {
+    val label = stringResource(
+        when (phase) {
+            RecordingPhase.RECORDING -> R.string.recording_action_pause
+            RecordingPhase.PAUSED -> R.string.recording_action_paused_menu
+            RecordingPhase.IDLE -> R.string.recording_action_record
+        },
     )
+    RecordGem(phase, chrome, Modifier.semantics { contentDescription = label })
 }
 
 /** Le bouton est sur la carte : le reglage l'y pose, et un enregistrement en cours l'y garde. */

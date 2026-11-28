@@ -55,6 +55,7 @@ import coil3.compose.AsyncImage
 import com.tunturo.app.R
 import com.tunturo.app.data.LocalePrefs
 import com.tunturo.app.data.db.SettingsEntity
+import com.tunturo.app.domain.model.MapButtonStyle
 import com.tunturo.app.data.repo.StoragePaths
 import com.tunturo.app.map.flagAssetModel
 import com.tunturo.app.ui.components.CompactOutlinedTextField
@@ -274,12 +275,14 @@ import com.tunturo.app.ui.theme.TunturoIcons
 }
 
 /**
- * "Boutons de la carte" : une seule ligne pour leur taille et leur opacite, a la maniere de la ligne
- * "Symbole" de l'onglet Carte - les deux valeurs au bout, chacune ouvrant son curseur dans une bulle.
+ * "Boutons de la carte" : une seule ligne pour leur taille, leur opacite et leur aspect, a la maniere de la
+ * ligne "Symbole" de l'onglet Carte - les valeurs au bout, chacune ouvrant son curseur ou son menu. L'opacite
+ * disparait en relief, qui ne la suit pas.
  */
 @Composable private fun ColumnScopeMarker.MapButtonsRow(cur: SettingsEntity, vm: SettingsViewModel) {
     var sizeBubble by remember { mutableStateOf(false) }
     var opacityBubble by remember { mutableStateOf(false) }
+    val style = MapButtonStyle.of(cur.mapButtonStyle)
     SetRow(stringResource(R.string.settings_section_map_buttons)) {
         Box {
             Box(Modifier.clip(MaterialTheme.shapes.small).clickable { sizeBubble = true }
@@ -300,7 +303,8 @@ import com.tunturo.app.ui.theme.TunturoIcons
                 )
             }
         }
-        Box {
+        // L'opacite ne vaut que pour l'aplat : le relief est toujours dessine plein (cf. rememberMapChrome).
+        if (opacityAdjustable(style)) Box {
             Box(Modifier.clip(MaterialTheme.shapes.small).clickable { opacityBubble = true }
                 .padding(horizontal = 4.dp, vertical = 6.dp).testTag("map_buttons_opacity")) {
                 ValueText("${cur.controlButtonsOpacityPct} %")
@@ -317,8 +321,31 @@ import com.tunturo.app.ui.theme.TunturoIcons
                 )
             }
         }
+        // L'aspect, au bout de la ligne : l'aplat de toujours ou le relief uniforme (cf. MapButtonStyle).
+        var styleMenu by remember { mutableStateOf(false) }
+        Box(Modifier.clip(MaterialTheme.shapes.small).clickable { styleMenu = true }
+            .padding(horizontal = 4.dp, vertical = 6.dp).testTag("map_buttons_style")) {
+            PickValue(mapButtonStyleLabel(style), styleMenu, { styleMenu = false }) {
+                MapButtonStyle.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(mapButtonStyleLabel(option)) },
+                        onClick = { styleMenu = false; vm.save(cur.copy(mapButtonStyle = option.key)) },
+                    )
+                }
+            }
+        }
     }
 }
+
+/** Le curseur d'opacite des boutons ne vaut que pour l'aplat : le relief est toujours dessine plein. */
+internal fun opacityAdjustable(style: MapButtonStyle): Boolean = style == MapButtonStyle.FLAT
+
+@Composable private fun mapButtonStyleLabel(style: MapButtonStyle): String = stringResource(
+    when (style) {
+        MapButtonStyle.FLAT -> R.string.map_button_style_flat
+        MapButtonStyle.RELIEF -> R.string.map_button_style_relief
+    },
+)
 
 /**
  * Le cache : ce que l'application a retenu toute seule, et de quoi le retirer.

@@ -55,7 +55,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
+import com.tunturo.app.data.db.DefaultMapButtonSizeDp
 import com.tunturo.app.data.db.MinMapButtonSizeDp
+import com.tunturo.app.domain.model.MapButtonStyle
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.domain.model.GpsMarkerStyle
 import com.tunturo.app.map.legendAssetModel
@@ -102,11 +104,33 @@ data class MapChrome(
     val buttonBackground: Modifier,
     /** Le fond d'un bouton allume (suivi, mesure, panneau ouvert). */
     val activeButtonBackground: Modifier = buttonBackground,
+    /** Le fond d'un bouton allume AVEC le liseré qui tourne, en relief (cf. [buttonBackground]). */
+    val sweepingButtonBackground: Modifier = activeButtonBackground,
     /** Le dessin d'un bouton allume. */
     val active: Color = MapChromeActive,
+    /** L'aspect des boutons : l'aplat, ou le relief uniforme (cf. MapButtonStyle). */
+    val style: MapButtonStyle = MapButtonStyle.FLAT,
+    /** Le cote du carre dessine derriere un bouton : le pictogramme et la sphere d'enregistrement s'y mesurent. */
+    val buttonSize: Dp = DefaultMapButtonSizeDp.dp,
+    /** Les couleurs du relief - celles du theme, utilisees seulement par ce style. */
+    val relief: ReliefPalette? = null,
 ) {
-    /** Le fond d'un bouton, selon qu'il est allume ou non. */
-    fun buttonBackground(lit: Boolean): Modifier = if (lit) activeButtonBackground else buttonBackground
+    /** Les boutons sont en relief. */
+    val raised: Boolean get() = style == MapButtonStyle.RELIEF
+
+
+    /**
+     * Le fond d'un bouton, selon qu'il est allume ou non.
+     *
+     * L'etat se dit a la couleur du fond, dans les deux styles. [sweeping] ne compte qu'en relief, et n'a
+     * qu'un appelant : le recentrage arme dont la carte n'est pas encore centree sur la position - le liseré
+     * qui tourne dit "la carte va revenir", et s'arrete une fois qu'elle est revenue.
+     */
+    fun buttonBackground(lit: Boolean, sweeping: Boolean = false): Modifier = when {
+        !lit -> buttonBackground
+        sweeping -> sweepingButtonBackground
+        else -> activeButtonBackground
+    }
 
     /** Le dessin d'un bouton, selon qu'il est allume ou non. */
     fun buttonForeground(lit: Boolean): Color = if (lit) active else fg
@@ -127,7 +151,29 @@ internal fun rememberMapChrome(settings: SettingsEntity): MapChrome {
     val activeBg = scheme.primaryContainer
     val active = scheme.onPrimaryContainer
     val alphaPct = maxOf(opacityPct, 90)
-    return remember(dark, size, alphaPct, bg, fg, activeBg, active) {
+    val style = MapButtonStyle.of(settings.mapButtonStyle)
+    return remember(dark, size, alphaPct, bg, fg, activeBg, active, style, scheme) {
+        if (style == MapButtonStyle.RELIEF) {
+            // Le relief remplace l'aplat ET le bleu des commandes en marche : c'est la face qui s'eclaircit
+            // qui dit l'etat, le dessin gardant la couleur du theme (cf. ReliefPalette).
+            val palette = ReliefPalette.from(scheme)
+            // Toujours plein : le reglage d'opacite ne vaut que pour l'aplat, et disparait des reglages en
+            // relief - ses couches semi-transparentes s'additionnaient, et le curseur ne changeait presque rien.
+            val alpha = 1f
+            return@remember MapChrome(
+                dark = dark,
+                bg = bg,
+                fg = palette.glyph,
+                buttonBackground = Modifier.reliefButtonBackground(palette, size, alpha, lit = false),
+                activeButtonBackground = Modifier.reliefButtonBackground(palette, size, alpha, lit = true),
+                sweepingButtonBackground =
+                    Modifier.reliefButtonBackground(palette, size, alpha, lit = true, sweeping = true),
+                active = palette.glyphLit,
+                style = style,
+                buttonSize = size,
+                relief = palette,
+            )
+        }
         val buttonBackground = Modifier.mapButtonBackground(bg.copy(alpha = alphaPct / 100f), size)
         MapChrome(
             dark = dark,
@@ -136,6 +182,8 @@ internal fun rememberMapChrome(settings: SettingsEntity): MapChrome {
             buttonBackground = buttonBackground,
             activeButtonBackground = Modifier.mapButtonBackground(activeBg.copy(alpha = alphaPct / 100f), size),
             active = active,
+            style = style,
+            buttonSize = size,
         )
     }
 }
@@ -369,5 +417,35 @@ internal fun BasemapLegend(legends: List<String>, visible: Boolean, anchor: IntO
                 }
             }
         }
+    }
+}
+
+/**
+ * Le pictogramme d'un bouton de carte, selon le style : [flat] (Material) a plat, [relief] au trait en relief.
+ *
+ * En relief il se mesure au bouton (46 % du cote, cf. la maquette) et porte l'ombre de la maquette : le
+ * meme dessin decale d'un point, sombre sous un dessin clair, clair sous un dessin sombre.
+ *
+ * [tint] est la couleur de l'etat ([MapChrome.buttonForeground] par defaut) ; [lit] decide seulement de
+ * l'ombre, et un appelant peut teinter autrement - le rouge du compteur en alerte.
+ */
+@Composable
+internal fun MapButtonIcon(
+    chrome: MapChrome,
+    flat: androidx.compose.ui.graphics.vector.ImageVector,
+    relief: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    lit: Boolean = false,
+    tint: Color = chrome.buttonForeground(lit),
+    modifier: Modifier = Modifier,
+) {
+    val palette = chrome.relief
+    if (!chrome.raised || palette == null) {
+        Icon(flat, contentDescription, modifier, tint = tint)
+        return
+    }
+    Box(modifier.size(chrome.buttonSize * ReliefGlyphFraction)) {
+        Icon(relief, null, Modifier.matchParentSize().offset(y = 1.dp), tint = palette.glyphShadow(lit))
+        Icon(relief, contentDescription, Modifier.matchParentSize(), tint = tint)
     }
 }

@@ -474,7 +474,7 @@ class MainScreenUiTest {
     }
 
     /** "Terminer" ouvre la boite de fin ; ses details se deplient ; l'annuler laisse le parcours en pause. */
-    @Test fun `Terminer ouvre la boite de fin, et l'annuler laisse en pause`() {
+    @Test fun `Terminer ouvre la boite de fin, et Continuer laisse en pause`() {
         reglages()
         TrackRecorder.resetForTest()
         compose.runOnUiThread { TrackRecorder.start() }
@@ -492,7 +492,7 @@ class MainScreenUiTest {
         attend { texte(R.string.recording_finish_folder) }
         assertTrue(texte(R.string.recording_finish_discipline))
 
-        compose.onNodeWithText(libelle(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(libelle(R.string.action_continue)).performClick()
         attend { !texte(R.string.recording_finish_title) }
         assertEquals(RecordingPhase.PAUSED, TrackRecorder.recording.value.phase)
         TrackRecorder.resetForTest()

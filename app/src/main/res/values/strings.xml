@@ -823,6 +823,10 @@
     <string name="recording_action_paused_menu">Reprendre ou terminer l\'enregistrement</string>
     <string name="recording_action_finish">Terminer</string>
     <string name="recording_finish_title">Terminer l\'enregistrement</string>
+    <string name="action_continue">Continuer</string>
+    <string name="recording_discard_title">Supprimer ce parcours ?</string>
+    <string name="recording_discard_text">Il ne sera pas rangé et ne pourra pas être récupéré.</string>
+    <string name="recording_notice_discarded">Parcours supprimé</string>
     <string name="recording_finish_name">Nom du parcours</string>
     <string name="recording_finish_details">Détails</string>
     <string name="recording_finish_discipline">Discipline</string>

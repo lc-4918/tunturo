@@ -52,6 +52,9 @@ class RecordingSession(
 
         /** Le rangement a echoue (disque plein, base indisponible) : le parcours reste en pause, sur le disque. */
         data object Failed : SaveOutcome
+
+        /** Jete a la demande, depuis la boite de fin : rien n'est range, l'enregistrement est termine. */
+        data object Discarded : SaveOutcome
     }
 
     /** Ce que la boite de fin a choisi. */
@@ -114,6 +117,26 @@ class RecordingSession(
         } finally {
             _saving.value = false
         }
+    }
+
+    /** Termine l'enregistrement SANS le ranger : le parcours est jete, en arriere-plan (cf. [discardNow]). */
+    fun discard(): Job = scope.launch { discardNow() }
+
+    /**
+     * Jette le parcours en cours ou en pause : rien n'entre dans la bibliotheque, le disque se vide, et le
+     * prochain appui demarre un parcours neuf.
+     *
+     * Sous le meme verrou que [save] : un "Enregistrer" et une suppression rapproches ne se croisent pas.
+     *
+     * Un parcours herite d'avant la v0.36, deja range dans une couche a une pause (cf. Recording.layerId),
+     * garde cette couche : seul ce qui n'etait pas encore range est abandonne. Supprimer la couche reste
+     * l'affaire de la bibliotheque.
+     */
+    suspend fun discardNow(): SaveOutcome = saveLock.withLock {
+        TrackRecorder.pause()
+        TrackRecorder.finished()
+        _outcomes.tryEmit(SaveOutcome.Discarded)
+        SaveOutcome.Discarded
     }
 
     private suspend fun saveNow(choice: FinishChoice): SaveOutcome {

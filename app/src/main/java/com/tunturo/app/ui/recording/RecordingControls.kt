@@ -36,6 +36,7 @@ sealed interface RecordingNotice {
     data class Saved(val name: String) : RecordingNotice
     data object Empty : RecordingNotice
     data object Failed : RecordingNotice
+    data object Discarded : RecordingNotice
 }
 
 /**
@@ -127,6 +128,12 @@ class RecordingControls internal constructor(
         session.finish(choice)
     }
 
+    /** La corbeille de la boite de fin, confirmee : le parcours est jete sans etre range. */
+    fun onFinishDiscarded() {
+        finishDialogOpen = false
+        session.discard()
+    }
+
     /** La boite de fin refermee sans rien ranger : le parcours reste en pause. */
     fun onFinishDismissed() { finishDialogOpen = false }
 
@@ -139,6 +146,7 @@ class RecordingControls internal constructor(
                 is RecordingSession.SaveOutcome.Saved -> RecordingNotice.Saved(outcome.name)
                 RecordingSession.SaveOutcome.Empty -> RecordingNotice.Empty
                 RecordingSession.SaveOutcome.Failed -> RecordingNotice.Failed
+                RecordingSession.SaveOutcome.Discarded -> RecordingNotice.Discarded
             },
         )
     }
@@ -217,4 +225,5 @@ fun recordingNoticeText(notice: RecordingNotice): String = when (notice) {
     is RecordingNotice.Saved -> stringResource(R.string.recording_notice_saved, notice.name)
     RecordingNotice.Empty -> stringResource(R.string.recording_notice_empty)
     RecordingNotice.Failed -> stringResource(R.string.recording_notice_failed)
+    RecordingNotice.Discarded -> stringResource(R.string.recording_notice_discarded)
 }

@@ -821,6 +821,10 @@
     <string name="recording_action_paused_menu">Riprendi o termina la registrazione</string>
     <string name="recording_action_finish">Termina</string>
     <string name="recording_finish_title">Termina la registrazione</string>
+    <string name="action_continue">Continua</string>
+    <string name="recording_discard_title">Eliminare questo percorso?</string>
+    <string name="recording_discard_text">Non verrà salvato e non potrà essere recuperato.</string>
+    <string name="recording_notice_discarded">Percorso eliminato</string>
     <string name="recording_finish_name">Nome del percorso</string>
     <string name="recording_finish_details">Dettagli</string>
     <string name="recording_finish_discipline">Disciplina</string>

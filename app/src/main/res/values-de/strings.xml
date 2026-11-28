@@ -821,6 +821,10 @@
     <string name="recording_action_paused_menu">Aufzeichnung fortsetzen oder beenden</string>
     <string name="recording_action_finish">Beenden</string>
     <string name="recording_finish_title">Aufzeichnung beenden</string>
+    <string name="action_continue">Weiter</string>
+    <string name="recording_discard_title">Diese Strecke löschen?</string>
+    <string name="recording_discard_text">Sie wird nicht gespeichert und kann nicht wiederhergestellt werden.</string>
+    <string name="recording_notice_discarded">Strecke gelöscht</string>
     <string name="recording_finish_name">Name der Strecke</string>
     <string name="recording_finish_details">Details</string>
     <string name="recording_finish_discipline">Sportart</string>

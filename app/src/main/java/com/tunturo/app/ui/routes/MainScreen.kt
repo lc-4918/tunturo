@@ -1647,6 +1647,7 @@ fun MainScreen(
         suggestName = { recording.suggestedName() },
         onSave = { choice -> recording.onFinishConfirmed(choice) },
         onDismiss = { recording.onFinishDismissed() },
+        onDiscard = { recording.onFinishDiscarded() },
     )
 }
 

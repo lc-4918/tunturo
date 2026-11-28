@@ -821,6 +821,10 @@
     <string name="recording_action_paused_menu">Reprendre o acabar l\'enregistrament</string>
     <string name="recording_action_finish">Acabar</string>
     <string name="recording_finish_title">Acabar l\'enregistrament</string>
+    <string name="action_continue">Continua</string>
+    <string name="recording_discard_title">Voleu suprimir aquest recorregut?</string>
+    <string name="recording_discard_text">No es desarà i no es podrà recuperar.</string>
+    <string name="recording_notice_discarded">Recorregut suprimit</string>
     <string name="recording_finish_name">Nom del recorregut</string>
     <string name="recording_finish_details">Detalls</string>
     <string name="recording_finish_discipline">Disciplina</string>

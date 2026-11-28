@@ -174,6 +174,34 @@ class RecordingSessionTest {
         assertFalse(db.layers().all().first().any { it.name == "Ancien" })
     }
 
+    @Test fun `jeter un parcours en cours ne range rien et termine l'enregistrement`() = runBlocking {
+        val before = db.layers().all().first().size
+        TrackRecorder.start()
+        record(0.0, 50.0, 100.0)
+        assertEquals(RecordingSession.SaveOutcome.Discarded, session.discardNow())
+        assertEquals(RecordingPhase.IDLE, TrackRecorder.recording.value.phase)
+        assertEquals(before, db.layers().all().first().size)
+    }
+
+    @Test fun `jeter un parcours en pause ne range rien non plus`() = runBlocking {
+        val before = db.layers().all().first().size
+        TrackRecorder.start()
+        record(0.0, 50.0)
+        session.pause()
+        assertEquals(RecordingSession.SaveOutcome.Discarded, session.discardNow())
+        assertEquals(RecordingPhase.IDLE, TrackRecorder.recording.value.phase)
+        assertEquals(before, db.layers().all().first().size)
+    }
+
+    @Test fun `apres une suppression, le prochain enregistrement repart de zero`() = runBlocking {
+        TrackRecorder.start()
+        record(0.0, 50.0)
+        session.discardNow()
+        TrackRecorder.start()
+        assertEquals(RecordingPhase.RECORDING, TrackRecorder.recording.value.phase)
+        assertTrue(TrackRecorder.recording.value.segments.flatten().isEmpty())
+    }
+
     @Test fun `moins de deux points ne rangent rien et terminent quand meme`() = runBlocking {
         TrackRecorder.start()
         record(0.0)

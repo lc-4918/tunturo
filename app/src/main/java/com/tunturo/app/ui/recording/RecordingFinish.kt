@@ -23,7 +23,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,7 +144,9 @@ internal fun recordingFolderOptions(folders: List<FolderEntity>, recordingsFolde
  * Le nom propose arrive un instant apres l'ouverture : il demande les communes de depart et d'arrivee (cf.
  * RecordingSession.suggestedName). Il ne remplace pas ce qu'on aurait deja commence a taper.
  *
- * Fermee sans enregistrer, le parcours reste en pause : rien n'est perdu.
+ * Trois issues, en bas, d'apres la maquette de Luc : la corbeille (le parcours est jete, apres
+ * confirmation - une sortie perdue d'un appui malheureux ne se rattrape pas), "Continuer" (la boite se
+ * ferme, le parcours reste en pause : rien n'est perdu) et "Enregistrer" (il est range).
  */
 @Composable
 fun RecordingFinishDialog(
@@ -150,7 +158,9 @@ fun RecordingFinishDialog(
     suggestName: suspend () -> String,
     onSave: (RecordingSession.FinishChoice) -> Unit,
     onDismiss: () -> Unit,
+    onDiscard: () -> Unit,
 ) {
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var typed by rememberSaveable { mutableStateOf(false) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
@@ -223,14 +233,44 @@ fun RecordingFinishDialog(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { onSave(RecordingSession.FinishChoice(name.trim(), folder, profile.key, smooth)) },
-                    enabled = name.isNotBlank(),
-                ) { Text(stringResource(R.string.action_save), color = palette.accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = palette.accent) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(
+                        onClick = { confirmDiscard = true },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        modifier = Modifier.testTag("recording_discard"),
+                    ) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton(onClick = onDismiss) { Text(stringResource(R.string.action_continue)) }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = { onSave(RecordingSession.FinishChoice(name.trim(), folder, profile.key, smooth)) },
+                        enabled = name.isNotBlank(),
+                    ) { Text(stringResource(R.string.action_save)) }
+                }
             },
         )
+        if (confirmDiscard) DiscardRecordingDialog(
+            onConfirm = { confirmDiscard = false; onDiscard() },
+            onDismiss = { confirmDiscard = false },
+        )
     }
+}
+
+/** La confirmation de la corbeille : le parcours ne sera pas range, et ne se recupere pas. */
+@Composable
+private fun DiscardRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.recording_discard_title)) },
+        text = { Text(stringResource(R.string.recording_discard_text)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("recording_discard_confirm")) {
+                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }

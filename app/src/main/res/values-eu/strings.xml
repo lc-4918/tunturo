@@ -821,6 +821,10 @@
     <string name="recording_action_paused_menu">Grabaketa jarraitu edo amaitu</string>
     <string name="recording_action_finish">Amaitu</string>
     <string name="recording_finish_title">Grabaketa amaitu</string>
+    <string name="action_continue">Jarraitu</string>
+    <string name="recording_discard_title">Ibilbide hau ezabatu?</string>
+    <string name="recording_discard_text">Ez da gordeko eta ezin izango da berreskuratu.</string>
+    <string name="recording_notice_discarded">Ibilbidea ezabatuta</string>
     <string name="recording_finish_name">Ibilbidearen izena</string>
     <string name="recording_finish_details">Xehetasunak</string>
     <string name="recording_finish_discipline">Diziplina</string>

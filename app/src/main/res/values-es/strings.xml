@@ -821,6 +821,10 @@
     <string name="recording_action_paused_menu">Reanudar o terminar la grabación</string>
     <string name="recording_action_finish">Terminar</string>
     <string name="recording_finish_title">Terminar la grabación</string>
+    <string name="action_continue">Continuar</string>
+    <string name="recording_discard_title">¿Eliminar este recorrido?</string>
+    <string name="recording_discard_text">No se guardará y no se podrá recuperar.</string>
+    <string name="recording_notice_discarded">Recorrido eliminado</string>
     <string name="recording_finish_name">Nombre del recorrido</string>
     <string name="recording_finish_details">Detalles</string>
     <string name="recording_finish_discipline">Disciplina</string>

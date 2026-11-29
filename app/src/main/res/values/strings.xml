@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">Nouveau fond de plan composite</string>
     <string name="dialog_composite_edit_title">Modifier le fond de plan composite</string>
     <string name="dialog_import_into_title">Importer dans...</string>
-    <string name="dialog_import_track_title">Importer une trace</string>
+    <string name="dialog_import_track_title">Importer des itinéraires</string>
+    <string name="action_select_files">Sélectionner des fichiers</string>
+    <string name="import_file_invalid">Fichier invalide</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">%1$d fichier chargé</item>
+        <item quantity="other">%1$d fichiers chargés</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">Capteur GPS inactif</string>
     <string name="dialog_gps_disabled_text">Le capteur de localisation est désactivé. Voulez-vous l\'activer ?</string>
     <string name="dialog_location_off_title">Localisation non active</string>

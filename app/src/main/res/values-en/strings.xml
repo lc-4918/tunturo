@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">New composite basemap</string>
     <string name="dialog_composite_edit_title">Edit composite basemap</string>
     <string name="dialog_import_into_title">Import into...</string>
-    <string name="dialog_import_track_title">Import a track</string>
+    <string name="dialog_import_track_title">Import routes</string>
+    <string name="action_select_files">Select files</string>
+    <string name="import_file_invalid">Invalid file</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">%1$d file loaded</item>
+        <item quantity="other">%1$d files loaded</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">GPS sensor inactive</string>
     <string name="dialog_gps_disabled_text">Location sensing is disabled. Do you want to enable it?</string>
     <string name="dialog_location_off_title">Location not active</string>

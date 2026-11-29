@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">Nuova mappa di base composita</string>
     <string name="dialog_composite_edit_title">Modificare lo sfondo composito</string>
     <string name="dialog_import_into_title">Importa in...</string>
-    <string name="dialog_import_track_title">Importa una traccia</string>
+    <string name="dialog_import_track_title">Importa percorsi</string>
+    <string name="action_select_files">Seleziona file</string>
+    <string name="import_file_invalid">File non valido</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">%1$d file caricato</item>
+        <item quantity="other">%1$d file caricati</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">Sensore GPS inattivo</string>
     <string name="dialog_gps_disabled_text">Il rilevamento della posizione è disattivato. Vuoi attivarlo?</string>
     <string name="dialog_location_off_title">Posizione non attiva</string>

@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">Oinarrizko mapa konposatu berria</string>
     <string name="dialog_composite_edit_title">Editatu oinarri-mapa konposatua</string>
     <string name="dialog_import_into_title">Inportatu hemen...</string>
-    <string name="dialog_import_track_title">Inportatu ibilbide bat</string>
+    <string name="dialog_import_track_title">Inportatu ibilbideak</string>
+    <string name="action_select_files">Hautatu fitxategiak</string>
+    <string name="import_file_invalid">Fitxategi baliogabea</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">Fitxategi %1$d kargatuta</item>
+        <item quantity="other">%1$d fitxategi kargatuta</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">GPS sentsorea inaktibo</string>
     <string name="dialog_gps_disabled_text">Kokapen-detekzioa desgaituta dago. Gaitu nahi duzu?</string>
     <string name="dialog_location_off_title">Kokapena ez dago aktibo</string>

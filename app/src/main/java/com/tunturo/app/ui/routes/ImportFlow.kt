@@ -24,16 +24,36 @@ import com.tunturo.app.data.imp.ImportInbox
 import com.tunturo.app.domain.model.RoutingProfile
 
 /**
+ * Les fichiers retenus dans la fenetre "Importer des itineraires", pas encore importes.
+ *
+ * Choisir des fichiers ne les importe plus : on peut encore changer de dossier et de discipline, et c'est le
+ * bouton "Importer" du bas qui part. [uris] et [names] vont par paire, dans l'ordre du selecteur.
+ */
+data class ImportSelection(val uris: List<Uri>, val names: List<String>) {
+    /** Tous les fichiers portent une extension que l'import sait lire : sinon, rien ne part. */
+    val valid: Boolean get() = names.isNotEmpty() && names.all(::isImportableFileName)
+}
+
+/** Les extensions que [com.tunturo.app.data.imp.LayerImporter] sait lire. */
+private val importableExtensions = setOf("gpx", "kml", "kmz", "geojson", "json", "xml")
+
+/**
+ * Le nom d'un fichier dit-il un format que l'import sait lire ?
+ *
+ * Le selecteur du systeme filtre par type MIME, mais beaucoup de fournisseurs rangent ces fichiers sous
+ * application/octet-stream, qu'il faut donc laisser passer (cf. PickFile) : une photo ou un PDF peuvent
+ * etre choisis. C'est ici qu'on les arrete, avant l'import plutot qu'au rapport d'echec.
+ */
+internal fun isImportableFileName(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in importableExtensions
+
+/**
  * Le chemin qu'un fichier emprunte pour devenir une couche, d'ou qu'il vienne.
  *
- * Deux entrees, une seule suite. Le bouton "Importer" du menu ouvre la fenetre "Importer une trace" : on y
- * choisit le dossier d'accueil et la discipline, puis son bouton "Importer" ouvre le selecteur de fichier.
- * Une autre application qui nous confie un fichier (cf. [ImportInbox]) emprunte le meme chemin a ceci pres
- * que les fichiers sont deja choisis : ce sont le dossier et la discipline qui manquent, et la fenetre
- * s'ouvre alors d'elle-meme.
- *
- * C'est [proceed] qui distingue les deux, et c'est tout ce qui les distingue : ce qui attend part au
- * dossier retenu, et s'il n'y a rien qui attende, on va chercher des fichiers.
+ * Le bouton "Importer" du menu ouvre la fenetre "Importer des itineraires" : on y choisit le dossier
+ * d'accueil, la discipline et les fichiers, dans l'ordre qu'on veut, et le bouton "Importer" du bas lance
+ * l'import. Une autre application qui nous confie un fichier (cf. [ImportInbox]) ouvre la meme fenetre,
+ * ses fichiers deja charges.
  *
  * S'obtient par [rememberImportFlow] : les deux selecteurs qu'il porte ne peuvent naitre que dans une
  * composition.
@@ -44,8 +64,12 @@ class ImportFlow internal constructor(
     private val onImportLayer: (bytes: ByteArray, name: String, folderId: Long?, profile: RoutingProfile) -> Unit,
     private val onFilesEntrusted: () -> Unit,
 ) {
-    /** La fenetre "Importer une trace" (dossier et discipline), ouverte avant d'aller chercher les fichiers. */
+    /** La fenetre "Importer des itineraires" (dossier, discipline, fichiers). */
     var destinationDialog by mutableStateOf(false)
+
+    /** Les fichiers charges dans la fenetre, ou null tant qu'aucun ne l'est. */
+    var selection by mutableStateOf<ImportSelection?>(null)
+        private set
 
     /**
      * Les fichiers refuses, presentes en une seule fois.
@@ -55,11 +79,8 @@ class ImportFlow internal constructor(
      */
     var report by mutableStateOf<List<MainViewModel.ImportFailure>>(emptyList())
 
-    /** Dossier retenu, ou null pour la racine : le selecteur de fichier le rend a son retour. */
-    private var pendingFolder: Long? = null
-
-    /** Discipline retenue, rendue elle aussi au retour du selecteur. */
-    private var pendingProfile: RoutingProfile = RoutingProfile.HYBRID_BIKE
+    /** Les fichiers charges viennent d'une autre application : le menu s'ouvrira apres l'import. */
+    private var entrusted = false
 
     // Le dossier de depart du selecteur, tel que les reglages le retiennent. Repose a chaque composition
     // plutot que fige a la construction : le reglage change sans que ce porteur soit recree.
@@ -70,24 +91,49 @@ class ImportFlow internal constructor(
     internal lateinit var filePicker: ActivityResultLauncher<Uri?>
     internal lateinit var mediaPermissionLauncher: ActivityResultLauncher<String>
 
-    /** Le bouton "Importer" du menu : tout commence par le dossier d'accueil et la discipline. */
+    /** Le bouton "Importer" du menu : la fenetre s'ouvre, rien n'est encore charge. */
     fun askDestination() { destinationDialog = true }
 
+    /** Une autre application nous confie des fichiers : la fenetre s'ouvre, ses fichiers deja charges. */
+    internal fun receiveEntrusted() {
+        val entrustedUris = ImportInbox.consume()
+        if (entrustedUris.isEmpty()) return
+        selection = describe(entrustedUris)
+        entrusted = true
+        destinationDialog = true
+    }
+
     /**
-     * Suite du choix d'un dossier : importer ce qui attend, ou aller chercher des fichiers.
+     * Le bouton "Selectionner des fichiers".
      *
-     * Le menu s'ouvre sur un import venu d'ailleurs, et lui seul : la couche arrive dans un dossier que
-     * rien a l'ecran ne montre, et sans cela l'application ne repondrait que par le silence a un fichier
-     * qu'on vient de lui confier.
+     * Le selecteur s'ouvre sur le dossier du dernier fichier charge s'il y en a, sinon sur celui des
+     * reglages. Le selecteur du systeme ne sait pas recocher des fichiers deja choisis : une nouvelle
+     * selection remplace donc celle d'avant, et y renoncer la laisse en place.
      */
-    fun proceed(folderId: Long?, profile: RoutingProfile) {
+    fun pickFiles() {
+        if (ContextCompat.checkSelfPermission(ctx, mediaPermission) == PackageManager.PERMISSION_GRANTED) openPicker()
+        else mediaPermissionLauncher.launch(mediaPermission)
+    }
+
+    /** Le bouton "Importer" du bas : les fichiers charges partent au dossier et a la discipline retenus. */
+    fun confirm(folderId: Long?, profile: RoutingProfile) {
+        val uris = selection?.takeIf { it.valid }?.uris ?: return
+        val wasEntrusted = entrusted
+        close()
+        importUris(uris, folderId, profile)
+        if (wasEntrusted) onFilesEntrusted()
+    }
+
+    /** Renoncer : la fenetre se ferme, et les fichiers charges - confies ou choisis - sont relaches. */
+    fun cancel() {
+        close()
+        ImportInbox.clear()
+    }
+
+    private fun close() {
         destinationDialog = false
-        pendingFolder = folderId
-        pendingProfile = profile
-        val attendus = ImportInbox.consume()
-        if (attendus.isEmpty()) { launchPicker(); return }
-        importUris(attendus, folderId, profile)
-        onFilesEntrusted()
+        selection = null
+        entrusted = false
     }
 
     /**
@@ -96,24 +142,29 @@ class ImportFlow internal constructor(
      */
     internal fun importUris(uris: List<Uri>, folderId: Long?, profile: RoutingProfile) {
         uris.forEach { uri ->
-            val name = ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (c.moveToFirst() && i >= 0) c.getString(i) else null
-            } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "import"
             val bytes = runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }.getOrNull() ?: return@forEach
-            onImportLayer(bytes, name, folderId, profile)
+            onImportLayer(bytes, displayName(uri), folderId, profile)
         }
     }
 
-    internal fun onFilesPicked(uris: List<Uri>) = importUris(uris, pendingFolder, pendingProfile)
-
-    /** Le dossier retenu s'efface, et les fichiers qui attendaient sont relaches. */
-    fun cancel() {
-        destinationDialog = false
-        ImportInbox.clear()
+    /** Un retour vide est un renoncement : les fichiers deja charges restent. */
+    internal fun onFilesPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        selection = describe(uris)
+        entrusted = false
     }
+
+    private fun describe(uris: List<Uri>) = ImportSelection(uris, uris.map(::displayName))
+
+    private fun displayName(uri: Uri): String =
+        runCatching {
+            ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && column >= 0) cursor.getString(column) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "import"
 
     // Photos locales des waypoints (GPX OruxMaps/OsmAnd/Locus/Garmin) : lues en acces fichier direct dans
     // le stockage partage a l'import (resolveLocalImages) -> permission de lecture des images. Demandee
@@ -122,11 +173,9 @@ class ImportFlow internal constructor(
     private val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
 
-    internal fun openPicker() { filePicker.launch(importDir?.takeIf { it.isNotBlank() }?.toUri()) }
-
-    private fun launchPicker() {
-        if (ContextCompat.checkSelfPermission(ctx, mediaPermission) == PackageManager.PERMISSION_GRANTED) openPicker()
-        else mediaPermissionLauncher.launch(mediaPermission)
+    internal fun openPicker() {
+        val lastPicked = selection?.uris?.lastOrNull()
+        filePicker.launch(lastPicked ?: importDir?.takeIf { it.isNotBlank() }?.toUri())
     }
 }
 
@@ -150,10 +199,10 @@ fun rememberImportFlow(
     flow.mediaPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { flow.openPicker() }
 
-    // Un fichier confie par une autre application : la fenetre d'import s'ouvre d'elle-meme.
+    // Un fichier confie par une autre application : la fenetre d'import s'ouvre d'elle-meme, chargee.
     val inbox by ImportInbox.pending.collectAsState()
     LaunchedEffect(inbox) {
-        if (inbox.isNotEmpty()) flow.askDestination()
+        if (inbox.isNotEmpty()) flow.receiveEntrusted()
     }
     return flow
 }

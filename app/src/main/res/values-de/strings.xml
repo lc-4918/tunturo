@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">Neue kombinierte Kartengrundlage</string>
     <string name="dialog_composite_edit_title">Kombinierte Karte bearbeiten</string>
     <string name="dialog_import_into_title">Importieren nach...</string>
-    <string name="dialog_import_track_title">Track importieren</string>
+    <string name="dialog_import_track_title">Routen importieren</string>
+    <string name="action_select_files">Dateien auswählen</string>
+    <string name="import_file_invalid">Ungültige Datei</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">%1$d Datei geladen</item>
+        <item quantity="other">%1$d Dateien geladen</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">GPS-Sensor inaktiv</string>
     <string name="dialog_gps_disabled_text">Die Standorterkennung ist deaktiviert. Möchten Sie sie aktivieren?</string>
     <string name="dialog_location_off_title">Standort nicht aktiv</string>

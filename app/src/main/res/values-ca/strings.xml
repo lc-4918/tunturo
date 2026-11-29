@@ -206,7 +206,13 @@
     <string name="dialog_composite_title">Nou mapa base compost</string>
     <string name="dialog_composite_edit_title">Edita el fons compost</string>
     <string name="dialog_import_into_title">Importa a...</string>
-    <string name="dialog_import_track_title">Importa una traça</string>
+    <string name="dialog_import_track_title">Importa rutes</string>
+    <string name="action_select_files">Selecciona fitxers</string>
+    <string name="import_file_invalid">Fitxer no vàlid</string>
+    <plurals name="import_files_loaded">
+        <item quantity="one">%1$d fitxer carregat</item>
+        <item quantity="other">%1$d fitxers carregats</item>
+    </plurals>
     <string name="dialog_gps_disabled_title">Sensor GPS inactiu</string>
     <string name="dialog_gps_disabled_text">La localització està desactivada. Vols activar-la?</string>
     <string name="dialog_location_off_title">Localització no activa</string>

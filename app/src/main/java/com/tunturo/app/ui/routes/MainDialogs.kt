@@ -46,6 +46,14 @@ import com.tunturo.app.ui.settings.Hint
 import com.tunturo.app.ui.settings.RowIcon
 import com.tunturo.app.ui.settings.ChoiceBlock
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Les boites de dialogue de l'ecran principal.
@@ -100,26 +108,41 @@ internal fun ExportFormatDialog(
     }
 }
 
-/** Une ligne du choix de dossier de "Importer une trace" : la racine, un dossier existant, ou en creer un. */
+/**
+ * Une ligne du choix de dossier de "Importer des itineraires" : la racine, un dossier existant, un dossier
+ * a creer dont le nom est deja saisi, ou l'entree qui en saisit un.
+ */
 internal sealed interface ImportFolderOption {
     data object Root : ImportFolderOption
     data class Existing(val id: Long) : ImportFolderOption
+    /** Un dossier nomme mais pas encore cree : il ne le sera qu'a l'import (cf. [ImportTrackDialog]). */
+    data class Pending(val name: String) : ImportFolderOption
     data object New : ImportFolderOption
 }
 
-/** Les dossiers proposes a l'import : la racine d'abord, puis chaque dossier, et "Nouveau dossier" en bout. */
-internal fun importFolderOptions(folders: List<FolderEntity>): List<ImportFolderOption> =
-    listOf(ImportFolderOption.Root) + folders.map { ImportFolderOption.Existing(it.id) } + ImportFolderOption.New
+/**
+ * Les dossiers proposes a l'import : la racine d'abord, puis chaque dossier, le dossier a creer s'il y en a
+ * un, et "Nouveau dossier" en bout.
+ */
+internal fun importFolderOptions(folders: List<FolderEntity>, pending: ImportFolderOption.Pending? = null): List<ImportFolderOption> =
+    listOf(ImportFolderOption.Root) + folders.map { ImportFolderOption.Existing(it.id) } +
+        listOfNotNull(pending) + ImportFolderOption.New
+
+/** Vert de la coche "fichiers charges", lisible sur la carte claire comme sur la sombre. */
+private val ImportLoadedGreenLight = Color(0xFF2E7D32)
+private val ImportLoadedGreenDark = Color(0xFF81C784)
 
 /**
- * "Importer une trace" : trois blocs l'un sous l'autre - le bouton "Importer", qui ouvre le selecteur de
- * fichier (plusieurs fichiers a la fois, cf. PickFile), le dossier d'accueil, et la discipline, choisie
- * comme a la fin d'un enregistrement (cf. RecordingFinishDialog). Le dossier part de la racine, la
- * discipline de celle des reglages.
+ * "Importer des itineraires" : le dossier d'accueil, la discipline (choisie comme a la fin d'un
+ * enregistrement, cf. RecordingFinishDialog), puis les fichiers. Le dossier part de la racine, la
+ * discipline de celle des reglages. Choisir les fichiers n'importe rien : dossier et discipline restent
+ * modifiables, et c'est "Importer", en bas a droite, qui lance l'import.
  *
- * "Nouveau dossier", en bout de liste, ouvre la creation d'un dossier PAR-DESSUS la fenetre : le dossier cree
- * devient le dossier retenu, et l'on importe ensuite d'un appui sur "Importer", la discipline toujours en
- * place. La fenetre ne se refermait autrefois que pour lancer l'import, et le choix se serait perdu.
+ * A cote de "Selectionner des fichiers", l'etat de la selection : une coche verte et le nombre de fichiers
+ * charges, ou une croix rouge si l'un d'eux n'est pas d'un format lisible - "Importer" reste alors grise.
+ *
+ * "Nouveau dossier" ouvre la saisie d'un nom PAR-DESSUS la fenetre, mais le dossier n'est cree qu'a
+ * l'import : renoncer ne laisse pas derriere soi un dossier vide.
  *
  * [onDismiss] n'est pas qu'une fermeture : renoncer, c'est renoncer a l'import, et les fichiers qu'une autre
  * application nous a confies doivent etre relaches - sans quoi ils repartiraient au prochain import, celui
@@ -130,6 +153,9 @@ internal fun ImportTrackDialog(
     dark: Boolean,
     folders: List<FolderEntity>,
     defaultProfile: RoutingProfile,
+    /** Les fichiers charges, ou null. */
+    selection: ImportSelection?,
+    onPickFiles: () -> Unit,
     /** Cree un dossier a la racine et rend son identifiant. */
     onCreateFolder: (name: String, onCreated: (Long) -> Unit) -> Unit,
     onImport: (folderId: Long?, profile: RoutingProfile) -> Unit,
@@ -138,7 +164,8 @@ internal fun ImportTrackDialog(
     var folder by remember { mutableStateOf<ImportFolderOption>(ImportFolderOption.Root) }
     var profile by remember { mutableStateOf(defaultProfile) }
     var newFolderDialog by remember { mutableStateOf(false) }
-    val options = remember(folders) { importFolderOptions(folders) }
+    val pendingFolder = folder as? ImportFolderOption.Pending
+    val options = remember(folders, pendingFolder) { importFolderOptions(folders, pendingFolder) }
     val rootName = stringResource(R.string.label_root)
     val newFolderName = stringResource(R.string.label_new_folder)
     ProvideSettingsPalette(dark = dark) {
@@ -146,18 +173,12 @@ internal fun ImportTrackDialog(
         AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = palette.screen,
-            title = { Text(stringResource(R.string.dialog_import_track_title), color = palette.label) },
+            title = {
+                Text(stringResource(R.string.dialog_import_track_title), color = palette.label,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Button(
-                        onClick = { onImport((folder as? ImportFolderOption.Existing)?.id, profile) },
-                        modifier = Modifier.fillMaxWidth().testTag("import_track_pick"),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_settings_import), null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_import))
-                    }
-                    Spacer(Modifier.height(12.dp))
                     SettingsCard {
                         PickRow(
                             stringResource(R.string.recording_finish_folder), folder, options,
@@ -165,6 +186,7 @@ internal fun ImportTrackDialog(
                                 when (option) {
                                     ImportFolderOption.Root -> rootName
                                     ImportFolderOption.New -> newFolderName
+                                    is ImportFolderOption.Pending -> option.name
                                     is ImportFolderOption.Existing ->
                                         folders.firstOrNull { it.id == option.id }?.name.orEmpty()
                                 }
@@ -177,9 +199,36 @@ internal fun ImportTrackDialog(
                             RoutingProfilePicker(profile) { profile = it }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = onPickFiles,
+                            border = BorderStroke(1.dp, palette.accent),
+                            // Marges resserrees : le compte "3 fichiers charges" doit tenir sur deux lignes a cote.
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("import_track_pick"),
+                        ) {
+                            Text(stringResource(R.string.action_select_files), color = palette.accent)
+                        }
+                        if (selection != null) {
+                            Spacer(Modifier.width(8.dp))
+                            ImportSelectionStatus(selection, dark, Modifier.weight(1f))
+                        }
+                    }
                 }
             },
             confirmButton = {
+                Button(
+                    onClick = {
+                        val chosen = folder
+                        if (chosen is ImportFolderOption.Pending) onCreateFolder(chosen.name) { id -> onImport(id, profile) }
+                        else onImport((chosen as? ImportFolderOption.Existing)?.id, profile)
+                    },
+                    enabled = selection?.valid == true,
+                    modifier = Modifier.testTag("import_track_confirm"),
+                ) { Text(stringResource(R.string.action_import)) }
+            },
+            dismissButton = {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = palette.accent) }
             },
         )
@@ -189,15 +238,33 @@ internal fun ImportTrackDialog(
             fallbackName = newFolderName,
             onCreate = { name ->
                 newFolderDialog = false
-                onCreateFolder(name) { id -> folder = ImportFolderOption.Existing(id) }
+                folder = ImportFolderOption.Pending(name)
             },
             onDismiss = { newFolderDialog = false },
         )
     }
 }
 
+/** L'etat de la selection : coche blanche sur rond vert et "N fichiers charges", ou croix sur rond rouge. */
+@Composable
+private fun ImportSelectionStatus(selection: ImportSelection, dark: Boolean, modifier: Modifier) {
+    val color = if (!selection.valid) MaterialTheme.colorScheme.error
+        else if (dark) ImportLoadedGreenDark else ImportLoadedGreenLight
+    val text = if (selection.valid) pluralStringResource(R.plurals.import_files_loaded, selection.uris.size, selection.uris.size)
+        else stringResource(R.string.import_file_invalid)
+    Row(modifier.testTag("import_track_status"), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(20.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            Icon(if (selection.valid) Icons.Filled.Check else Icons.Filled.Close, null,
+                tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(text, color = color, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+    }
+}
+
 /**
- * Creation d'un dossier depuis "Importer une trace" : il y devient le dossier retenu.
+ * Saisie du nom d'un dossier depuis "Importer des itineraires" : il y devient le dossier retenu, cree a
+ * l'import.
  *
  * Le nom vit ici et nulle part ailleurs : la boite s'ouvre toujours sur un champ vide, et [fallbackName]
  * ("Nouveau dossier") tient lieu de nom si l'on valide sans rien taper.
@@ -460,14 +527,16 @@ internal fun MainDialogs(
     onPickImage: (((String) -> Unit)) -> Unit,
     routeGpx: (String) -> ByteArray?,
 ) {
-    // dossier et discipline avant le sélecteur de fichier
+    // dossier, discipline et fichiers, puis l'import
     if (importFlow.destinationDialog) {
         ImportTrackDialog(
             dark = dark,
             folders = folders,
             defaultProfile = defaultProfile,
             onCreateFolder = { name, onCreated -> vm.createFolder(name, null, onCreated) },
-            onImport = { folderId, profile -> importFlow.proceed(folderId, profile) },
+            selection = importFlow.selection,
+            onPickFiles = { importFlow.pickFiles() },
+            onImport = { folderId, profile -> importFlow.confirm(folderId, profile) },
             // Renoncer, c'est renoncer a l'import : les fichiers qu'une autre application nous a confies
             // sont relaches, sans quoi ils repartiraient au prochain import, celui d'autre chose.
             onDismiss = { importFlow.cancel() },

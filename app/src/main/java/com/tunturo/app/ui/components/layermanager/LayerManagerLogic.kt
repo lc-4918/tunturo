@@ -14,8 +14,8 @@ import com.tunturo.app.map.flagCodeFor
 internal object LayerPanelBounds {
     val WidthPct = 40..100
     val OpacityPct = 20..100
-    const val DefaultWidthPct = 65
-    const val DefaultOpacityPct = 70
+    const val DefaultWidthPct = 69
+    const val DefaultOpacityPct = 100
 }
 
 /** Les trois destinations de la barre inferieure des pages de cartes. */

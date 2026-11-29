@@ -198,10 +198,10 @@ data class SettingsEntity(
     val basemapControlMode: String = BasemapControlMode.BOTH,
     // Largeur du panneau (% de la largeur d'ecran), reglee par le curseur de son en-tete, de 40 a 100 %
     // (cf. LayerPanelBounds).
-    val basemapControlWidthPct: Int = 65,
+    val basemapControlWidthPct: Int = 69,
     // Opacité du panneau (%), appliquée telle quelle en alpha. A porté la transparence jusqu'à la
     // migration 20->21, qui a inversé les valeurs en base pour coller enfin au nom de la colonne.
-    val basemapControlOpacityPct: Int = 70,
+    val basemapControlOpacityPct: Int = 100,
     // Mosaique (vrai) ou liste, retenue a part pour la page principale du gestionnaire de couches et
     // pour ses pages de cartes (migration 84 -> 85).
     val layerManagerMainGrid: Boolean = true,

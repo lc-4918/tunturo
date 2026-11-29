@@ -1107,8 +1107,6 @@ class MigrationsTest {
         MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
         assertEquals(65, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
         assertEquals(70, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
-        assertEquals(65, SettingsEntity().basemapControlWidthPct)
-        assertEquals(70, SettingsEntity().basemapControlOpacityPct)
         assertTrue(SettingsEntity().layerManagerMainGrid)
         assertTrue(SettingsEntity().layerManagerCatalogGrid)
         db.close()
@@ -1121,6 +1119,30 @@ class MigrationsTest {
         MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
         assertEquals(55, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
         assertEquals(85, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        db.close()
+    }
+
+    // ---------- 87 -> 88 : le gestionnaire de couches a 69 % de large et 100 % d'opacite ----------
+
+    @Test fun `87 vers 88 passe les anciens defauts aux nouveaux, 69 % de large et 100 % d'opacite`() {
+        val db = freshDb("m8788")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 65, 70)")
+        MigrationSql.LAYER_PANEL_DEFAULTS_69_100.forEach(db::execSQL)
+        assertEquals(69, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(100, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        assertEquals(69, SettingsEntity().basemapControlWidthPct)
+        assertEquals(100, SettingsEntity().basemapControlOpacityPct)
+        db.close()
+    }
+
+    @Test fun `87 vers 88 garde une largeur et une opacite choisies, chacune a part`() {
+        val db = freshDb("m8788b")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 80, 70)")
+        MigrationSql.LAYER_PANEL_DEFAULTS_69_100.forEach(db::execSQL)
+        assertEquals(80, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(100, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
         db.close()
     }
 

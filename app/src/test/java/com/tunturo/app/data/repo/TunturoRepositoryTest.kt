@@ -74,6 +74,12 @@ class TunturoRepositoryTest {
         assertEquals("altitude max sans Z", 0.0, l.maxEle, 1e-9)
     }
 
+    /** La discipline choisie dans "Importer une trace" se garde sur la couche, comme pour un enregistrement. */
+    @Test fun `la discipline choisie a l'import est gardee sur la couche`() = runTest {
+        repo.importLayer(bytes("test_locus.gpx"), "locus.gpx", folderId = null, routingProfile = "foot")
+        assertEquals("foot", derniereCouche().routingProfile)
+    }
+
     @Test fun `l'import ecrit le fichier de geometrie et son rendu`() = runTest {
         repo.importLayer(bytes("test_locus.gpx"), "locus.gpx", folderId = null)
         val l = derniereCouche()

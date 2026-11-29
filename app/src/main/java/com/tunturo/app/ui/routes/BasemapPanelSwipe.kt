@@ -1,10 +1,14 @@
 package com.tunturo.app.ui.routes
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+
 /**
  * Les seuils du glissement qui ouvre et ferme le gestionnaire de fonds, au bord DROIT de l'ecran.
  *
  * Le meme geste que le menu lateral de la bibliotheque, en miroir : un glissement vers la gauche depuis
- * la bande du bord ouvre le panneau (meme seuil que la bande du bord gauche, cf. MainScreen), un
+ * la bande du bord ouvre le panneau des que le seuil est franchi (meme seuil que la bande du bord gauche, cf. MainScreen), un
  * glissement du panneau vers la droite le ferme. Le panneau suit le doigt ; au lacher, il se ferme s'il a
  * ete pousse d'une bonne part de sa largeur, ou lance d'un geste vif, et revient en place sinon - ce que
  * fait le tiroir de Material pour le menu.
@@ -19,8 +23,21 @@ internal object BasemapPanelSwipe {
     /** Vitesse (px/s, vers la droite) qui ferme le panneau quelle que soit la course. */
     const val CLOSE_VELOCITY_PX_PER_S = 1000f
 
-    /** Un glissement parti du bord droit, de course [totalDragPx] (negative vers la gauche), ouvre-t-il ? */
+    /**
+     * Ouverture et fermeture du panneau : la courbe du menu lateral de Material (une interpolation de 256 ms,
+     * cf. ModalNavigationDrawer), pour que les deux panneaux reagissent pareil. Le ressort par defaut de
+     * slideInHorizontally, plus souple, s'attardait sur la fin de course.
+     */
+    val slideAnimation: AnimationSpec<Float> = tween(durationMillis = 256, easing = FastOutSlowInEasing)
+
+    /**
+     * Un glissement parti du bord droit, de course [totalDragPx] (negative vers la gauche), ouvre-t-il ?
+     * Teste a chaque pas du glissement : le panneau s'ouvre des le seuil franchi, doigt encore pose.
+     */
     fun edgeSwipeOpens(totalDragPx: Float): Boolean = -totalDragPx > OPEN_THRESHOLD_PX
+
+    /** Le pendant pour le menu, depuis le bord gauche : meme seuil, vers la droite. */
+    fun edgeSwipeOpensDrawer(totalDragPx: Float): Boolean = totalDragPx > OPEN_THRESHOLD_PX
 
     /** Le decalage du panneau pendant le glissement : jamais a gauche de sa place, ni au-dela de sa largeur. */
     fun dragOffset(currentPx: Float, deltaPx: Float, panelWidthPx: Float): Float =

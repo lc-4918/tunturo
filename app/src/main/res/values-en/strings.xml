@@ -18,7 +18,6 @@
     <string name="planner_step_set_end">Set as destination</string>
     <string name="action_color">Color</string>
     <string name="action_create">Create</string>
-    <string name="action_create_and_import">Create and import</string>
     <string name="action_decrease">-</string>
     <string name="action_share">Share</string>
     <string name="action_reverse_track">Reverse direction</string>
@@ -85,7 +84,6 @@
     <string name="offline_config_width_value">%1$s</string>
     <string name="offline_config_width_hint">Only the tiles bordering the track are downloaded. A track that folds back on itself does not download the same tiles twice.</string>
     <string name="action_delete">Delete</string>
-    <string name="action_drag_to_move">Drag to move</string>
     <string name="action_edit">Edit</string>
     <string name="action_enable">Enable</string>
     <string name="action_expand">Expand</string>
@@ -208,6 +206,7 @@
     <string name="dialog_composite_title">New composite basemap</string>
     <string name="dialog_composite_edit_title">Edit composite basemap</string>
     <string name="dialog_import_into_title">Import into...</string>
+    <string name="dialog_import_track_title">Import a track</string>
     <string name="dialog_gps_disabled_title">GPS sensor inactive</string>
     <string name="dialog_gps_disabled_text">Location sensing is disabled. Do you want to enable it?</string>
     <string name="dialog_location_off_title">Location not active</string>
@@ -304,6 +303,7 @@
     <!-- Settings: Bubbles -->
     <string name="settings_section_bubbles">Info bubbles</string>
     <string name="settings_font_size">Font size</string>
+    <string name="settings_bubble_attributes">Attributes</string>
     <string name="settings_bold_abbrev">B</string>
 
     <!-- Settings: Map -->
@@ -752,11 +752,6 @@
     <string name="way_ferry">Ferry</string>
     <string name="way_other">Other</string>
     <string name="planner_details_estimated">Including %1$s estimated from the way type, as no surface is tagged</string>
-    <string name="selection_delete_title">Delete selection</string>
-    <plurals name="selection_delete_text">
-        <item quantity="one">Delete %1$d item? A folder is deleted with its contents.</item>
-        <item quantity="other">Delete %1$d items? A folder is deleted with its contents.</item>
-    </plurals>
 
     <!-- Envoi a la montre Garmin (cf. watch/, ui/watch/WatchSendDialog) -->
     <string name="action_send_to_watch">Send to watch</string>

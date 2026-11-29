@@ -42,4 +42,11 @@ class BasemapPanelSwipeTest {
         assertTrue(BasemapControlMode.buttonVisible(BasemapControlMode.BOTH))
         assertTrue(BasemapControlMode.swipeEnabled(BasemapControlMode.BOTH))
     }
+
+    /** Le menu, depuis le bord gauche : le meme seuil, dans l'autre sens. */
+    @Test fun `un glissement vers la droite au-dela du seuil ouvre le menu`() {
+        assertTrue(BasemapPanelSwipe.edgeSwipeOpensDrawer(BasemapPanelSwipe.OPEN_THRESHOLD_PX + 1f))
+        assertFalse(BasemapPanelSwipe.edgeSwipeOpensDrawer(BasemapPanelSwipe.OPEN_THRESHOLD_PX - 1f))
+        assertFalse("vers la gauche", BasemapPanelSwipe.edgeSwipeOpensDrawer(-200f))
+    }
 }

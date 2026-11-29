@@ -191,17 +191,23 @@ internal fun LazyListScope.mapTab(
     bloc(R.string.settings_group_pois) {
         SectionTitle(stringResource(R.string.settings_group_pois))
         SettingsCard {
-            StepperLine(stringResource(R.string.settings_label_marker_size), cur.markerSize, 16, 80) {
+            // Comme les autres valeurs de l'ecran : un appui sur la valeur ouvre son curseur dans une bulle.
+            FontSizeLine(stringResource(R.string.settings_label_marker_size), cur.markerSize, 16, 80, tag = "marker_size") {
                 vm.save(cur.copy(markerSize = it))
             }
             RowDivider()
             AccordionLine(stringResource(R.string.settings_section_bubbles)) {
-                // Les tailles et l'opacite se reglent chacune dans sa bulle, au bout de sa ligne.
-                FontSizeLine(stringResource(R.string.settings_font_size), cur.bubbleFont, 7, 28, tag = "bubble_font",
-                    bold = cur.bubbleBold, onBold = { vm.save(cur.copy(bubbleBold = it)) }) { vm.save(cur.copy(bubbleFont = it)) }
-                RowDivider()
+                // Les tailles et l'opacite se reglent chacune dans sa bulle, au bout de sa ligne. Les lignes disent
+                // CE qu'elles reglent (les attributs, le titre) ; la bulle, que c'est une taille de police.
+                val fontSize = stringResource(R.string.settings_font_size)
+                // Le titre d'abord, comme dans l'infobulle elle-meme, puis ses attributs.
                 FontSizeLine(stringResource(R.string.font_title), cur.bubbleTitleFont, 7, 28, tag = "bubble_title_font",
-                    bold = cur.bubbleTitleBold, onBold = { vm.save(cur.copy(bubbleTitleBold = it)) }) { vm.save(cur.copy(bubbleTitleFont = it)) }
+                    bold = cur.bubbleTitleBold, onBold = { vm.save(cur.copy(bubbleTitleBold = it)) },
+                    bubbleLabel = fontSize) { vm.save(cur.copy(bubbleTitleFont = it)) }
+                RowDivider()
+                FontSizeLine(stringResource(R.string.settings_bubble_attributes), cur.bubbleFont, 7, 28, tag = "bubble_font",
+                    bold = cur.bubbleBold, onBold = { vm.save(cur.copy(bubbleBold = it)) },
+                    bubbleLabel = fontSize) { vm.save(cur.copy(bubbleFont = it)) }
                 RowDivider()
                 PickRow(
                     stringResource(R.string.settings_label_bubble_position),

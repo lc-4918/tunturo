@@ -18,7 +18,6 @@
     <string name="planner_step_set_end">Imposta come arrivo</string>
     <string name="action_color">Colore</string>
     <string name="action_create">Crea</string>
-    <string name="action_create_and_import">Crea e importa</string>
     <string name="action_decrease">-</string>
     <string name="action_share">Condividi</string>
     <string name="action_reverse_track">Inverti il senso</string>
@@ -85,7 +84,6 @@
     <string name="offline_config_width_value">%1$s</string>
     <string name="offline_config_width_hint">Si scaricano solo le tessere che costeggiano la traccia. Una traccia che ripassa su se stessa non scarica due volte le stesse tessere.</string>
     <string name="action_delete">Elimina</string>
-    <string name="action_drag_to_move">Trascina per spostare</string>
     <string name="action_edit">Modifica</string>
     <string name="action_enable">Attiva</string>
     <string name="action_expand">Espandi</string>
@@ -208,6 +206,7 @@
     <string name="dialog_composite_title">Nuova mappa di base composita</string>
     <string name="dialog_composite_edit_title">Modificare lo sfondo composito</string>
     <string name="dialog_import_into_title">Importa in...</string>
+    <string name="dialog_import_track_title">Importa una traccia</string>
     <string name="dialog_gps_disabled_title">Sensore GPS inattivo</string>
     <string name="dialog_gps_disabled_text">Il rilevamento della posizione è disattivato. Vuoi attivarlo?</string>
     <string name="dialog_location_off_title">Posizione non attiva</string>
@@ -304,6 +303,7 @@
     <!-- Impostazioni: Fumetti -->
     <string name="settings_section_bubbles">Fumetti informativi</string>
     <string name="settings_font_size">Dimensione carattere</string>
+    <string name="settings_bubble_attributes">Attributi</string>
     <string name="settings_bold_abbrev">G</string>
 
     <!-- Impostazioni: Mappa -->
@@ -752,11 +752,6 @@
     <string name="way_ferry">Traghetto</string>
     <string name="way_other">Altro</string>
     <string name="planner_details_estimated">Di cui %1$s stimato dal tipo di strada, in assenza della superficie</string>
-    <string name="selection_delete_title">Elimina la selezione</string>
-    <plurals name="selection_delete_text">
-        <item quantity="one">Eliminare %1$d elemento? Una cartella viene eliminata con il suo contenuto.</item>
-        <item quantity="other">Eliminare %1$d elementi? Una cartella viene eliminata con il suo contenuto.</item>
-    </plurals>
 
     <!-- Envoi a la montre Garmin (cf. watch/, ui/watch/WatchSendDialog) -->
     <string name="action_send_to_watch">Invia all\'orologio</string>

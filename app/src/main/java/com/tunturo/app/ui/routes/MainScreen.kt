@@ -37,6 +37,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.ui.graphics.graphicsLayer
@@ -656,7 +658,7 @@ fun MainScreen(
     // import : dossier -> fichier (une couche peut contenir points et/ou traces, pas de choix de type en amont)
     val importFlow = rememberImportFlow(
         importDir = settings.importDir,
-        onImportLayer = { bytes, name, folderId -> vm.importLayer(bytes, name, folderId) },
+        onImportLayer = { bytes, name, folderId, profile -> vm.importLayer(bytes, name, folderId, profile.key) },
         // Un import venu d'ailleurs ouvre le menu : sa couche arrive dans un dossier que rien a l'ecran ne
         // montre, et sans cela l'application ne repondrait que par le silence. Sa fermeture cadre ensuite la
         // carte sur ce qui a ete importe, comme apres n'importe quel import.
@@ -977,7 +979,7 @@ fun MainScreen(
                     open = drawerState.isOpen,
                     onSettings = { scope.launch { drawerState.snapTo(DrawerValue.Closed) }; onSettings() },
                     onClose = { scope.launch { drawerState.close() } },
-                    onImport = { importFlow.askFolder() },
+                    onImport = { importFlow.askDestination() },
                     // Le long d'une trace, depuis son menu : on part directement sur la configuration, la trace
                     // choisie - masquee ou non, sa geometrie se relit sur le disque.
                     // L'entree reste OFFERTE meme quand le fond ne se telecharge pas : elle disparaissait,
@@ -1074,12 +1076,19 @@ fun MainScreen(
                     Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().width(24.dp)
                         .testTag(BasemapEdgeSwipeTag)
                         .pointerInput(Unit) {
+                            // Le panneau s'ouvre des que le seuil est franchi, sans attendre le lever du doigt.
+                            // La bande disparait alors avec lui, ce qui clot le geste.
                             var total = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { total = 0f },
-                                onDragEnd = { if (BasemapPanelSwipe.edgeSwipeOpens(total)) chromeState.basemapControlOpen = true },
                                 onDragCancel = { total = 0f },
-                            ) { _, d -> total += d }
+                            ) { change, d ->
+                                total += d
+                                if (BasemapPanelSwipe.edgeSwipeOpens(total)) {
+                                    change.consume()
+                                    chromeState.basemapControlOpen = true
+                                }
+                            }
                         })
                 }
                 MapTopLeftControls(
@@ -1514,12 +1523,21 @@ fun MainScreen(
                 Box(Modifier.align(Alignment.TopStart).padding(bottom = basCouvert)
                     .fillMaxHeight().width(24.dp)
                     .pointerInput(Unit) {
+                        // Le menu s'ouvre des que le seuil est franchi, sans attendre le lever du doigt ;
+                        // [opened] evite de relancer l'ouverture a chaque pas du meme glissement.
                         var total = 0f
+                        var opened = false
                         detectHorizontalDragGestures(
-                            onDragStart = { total = 0f },
-                            onDragEnd = { if (total > 40f) scope.launch { drawerState.open() } },
+                            onDragStart = { total = 0f; opened = false },
                             onDragCancel = { total = 0f },
-                        ) { _, d -> total += d }
+                        ) { change, d ->
+                            total += d
+                            if (!opened && BasemapPanelSwipe.edgeSwipeOpensDrawer(total)) {
+                                opened = true
+                                change.consume()
+                                scope.launch { drawerState.open() }
+                            }
+                        }
                     })
             }
             /*
@@ -1540,19 +1558,30 @@ fun MainScreen(
                 ) { chromeState.basemapControlOpen = false })
             }
             val basemapSwipe = BasemapControlMode.swipeEnabled(settings.basemapControlMode)
-            AnimatedVisibility(
-                visible = chromeState.basemapControlOpen,
-                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                enter = slideInHorizontally { it },
-                exit = slideOutHorizontally { it },
-            ) {
-                val panelOffset = remember { Animatable(0f) }
-                var panelWidthPx by remember { mutableIntStateOf(0) }
+            /*
+             * Le panneau reste COMPOSE, ferme : il attend hors de l'ecran, a droite, decale de sa largeur.
+             * Le composer a chaque ouverture (mosaique, vignettes) coutait une image de 150 ms au debut
+             * du glissement, mesuree sur le S10e - le menu de gauche, toujours compose, n'en avait pas.
+             * L'ouverture et la fermeture suivent la courbe du menu de Material (cf. BasemapPanelSwipe).
+             */
+            val basemapOpen = chromeState.basemapControlOpen
+            // Avant la premiere mesure du panneau, la largeur de l'ecran suffit a le tenir hors de vue.
+            val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+            val panelOffset = remember { Animatable(screenWidthPx.toFloat()) }
+            var panelWidthPx by remember { mutableIntStateOf(0) }
+            LaunchedEffect(basemapOpen, panelWidthPx) {
+                if (panelWidthPx == 0) return@LaunchedEffect
+                if (basemapOpen) panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation)
+                else if (panelOffset.value < panelWidthPx) panelOffset.animateTo(panelWidthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
+                else panelOffset.snapTo(panelWidthPx.toFloat())
+            }
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                 Box(
                     Modifier.fillMaxHeight()
-                        .testTag(BasemapPanelTag)
+                        // Ferme, il n'existe ni pour les tests ni pour le lecteur d'ecran.
+                        .then(if (basemapOpen) Modifier.testTag(BasemapPanelTag) else Modifier.clearAndSetSemantics {})
                         .onSizeChanged { panelWidthPx = it.width }
-                        .then(if (!basemapSwipe) Modifier else Modifier.pointerInput(Unit) {
+                        .then(if (!basemapSwipe || !basemapOpen) Modifier else Modifier.pointerInput(Unit) {
                             val velocity = VelocityTracker()
                             detectHorizontalDragGestures(
                                 onDragStart = { velocity.resetTracking() },
@@ -1560,9 +1589,9 @@ fun MainScreen(
                                     val speed = velocity.calculateVelocity().x
                                     if (BasemapPanelSwipe.closesOnRelease(panelOffset.value, panelWidthPx.toFloat(), speed)) {
                                         chromeState.basemapControlOpen = false
-                                    } else scope.launch { panelOffset.animateTo(0f) }
+                                    } else scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) }
                                 },
-                                onDragCancel = { scope.launch { panelOffset.animateTo(0f) } },
+                                onDragCancel = { scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) } },
                             ) { change, delta ->
                                 velocity.addPosition(change.uptimeMillis, change.position)
                                 change.consume()
@@ -1570,9 +1599,14 @@ fun MainScreen(
                                 scope.launch { panelOffset.snapTo(next) }
                             }
                         })
-                        .graphicsLayer { translationX = panelOffset.value },
+                        .graphicsLayer {
+                            translationX = panelOffset.value
+                            // Range hors de l'ecran : rien a dessiner.
+                            alpha = if (!basemapOpen && panelWidthPx > 0 && panelOffset.value >= panelWidthPx) 0f else 1f
+                        },
                 ) {
                     LayerManagerPanel(
+                        open = basemapOpen,
                         providers = providers, composites = composites,
                         settings = LayerManagerSettings(
                             currentBasemapId = settings.defaultBasemapId,
@@ -1656,6 +1690,8 @@ fun MainScreen(
     MainDialogs(
         folders = folders,
         importFlow = importFlow,
+        dark = isDarkTheme(settings.theme),
+        defaultProfile = RoutingProfile.of(settings.routingProfile),
         dialogs = dialogs,
         edit = edit,
         alert = alert,

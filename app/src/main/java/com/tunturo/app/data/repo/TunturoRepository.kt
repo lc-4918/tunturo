@@ -371,8 +371,13 @@ class TunturoRepository(private val ctx: Context) {
      *  Lève [EmptyLayerException] si le fichier, bien que lisible, ne contient ni trace ni point ;
      *  toute autre exception signale un fichier illisible (cf. MainViewModel.importLayer).
      *  [onElevation] encadre le seul temps d'attente des services altimétriques (cf. fillMissingElevation). */
+    /**
+     * [routingProfile] : la discipline choisie a l'import (cle de RoutingProfile), gardee sur la couche
+     * comme celle d'un parcours enregistre ; null la laisse a la discipline par defaut des reglages.
+     */
     suspend fun importLayer(
-        bytes: ByteArray, fileName: String, folderId: Long?, onElevation: (Boolean) -> Unit = {},
+        bytes: ByteArray, fileName: String, folderId: Long?, routingProfile: String? = null,
+        onElevation: (Boolean) -> Unit = {},
     ): DoubleArray =
         withContext(Dispatchers.IO) {
             val parsedRaw = LayerImporter.parse(bytes, fileName)
@@ -393,6 +398,7 @@ class TunturoRepository(private val ctx: Context) {
                     name = parsed.name, folderId = folderId, link = parsed.link,
                     description = parsed.description, source = "import",
                     color = color, sortOrder = order, geometryFile = written.fileName,
+                    routingProfile = routingProfile,
                 ).describedBy(written)
             )
             written.computed.bounds

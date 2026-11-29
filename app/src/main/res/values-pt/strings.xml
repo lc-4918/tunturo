@@ -18,7 +18,6 @@
     <string name="planner_step_set_end">Definir como chegada</string>
     <string name="action_color">Cor</string>
     <string name="action_create">Criar</string>
-    <string name="action_create_and_import">Criar e importar</string>
     <string name="action_decrease">-</string>
     <string name="action_share">Partilhar</string>
     <string name="action_reverse_track">Inverter o sentido</string>
@@ -85,7 +84,6 @@
     <string name="offline_config_width_value">%1$s</string>
     <string name="offline_config_width_hint">Só se transferem os mosaicos que ladeiam o trilho. Um trilho que volta sobre si mesmo não transfere duas vezes os mesmos mosaicos.</string>
     <string name="action_delete">Eliminar</string>
-    <string name="action_drag_to_move">Arrastar para mover</string>
     <string name="action_edit">Editar</string>
     <string name="action_enable">Ativar</string>
     <string name="action_expand">Expandir</string>
@@ -208,6 +206,7 @@
     <string name="dialog_composite_title">Novo mapa base composto</string>
     <string name="dialog_composite_edit_title">Editar o fundo composto</string>
     <string name="dialog_import_into_title">Importar para...</string>
+    <string name="dialog_import_track_title">Importar um trilho</string>
     <string name="dialog_gps_disabled_title">Sensor GPS inativo</string>
     <string name="dialog_gps_disabled_text">A localização está desativada. Pretende ativá-la?</string>
     <string name="dialog_location_off_title">Localização não ativa</string>
@@ -304,6 +303,7 @@
     <!-- Definições: Balões -->
     <string name="settings_section_bubbles">Balões informativos</string>
     <string name="settings_font_size">Tamanho da letra</string>
+    <string name="settings_bubble_attributes">Atributos</string>
     <string name="settings_bold_abbrev">N</string>
 
     <!-- Definições: Mapa -->
@@ -752,11 +752,6 @@
     <string name="way_ferry">Ferry</string>
     <string name="way_other">Outro</string>
     <string name="planner_details_estimated">Dos quais %1$s estimados pelo tipo de via, por falta de superfície indicada</string>
-    <string name="selection_delete_title">Eliminar a seleção</string>
-    <plurals name="selection_delete_text">
-        <item quantity="one">Eliminar %1$d elemento? Uma pasta é eliminada com o seu conteúdo.</item>
-        <item quantity="other">Eliminar %1$d elementos? Uma pasta é eliminada com o seu conteúdo.</item>
-    </plurals>
 
     <!-- Envoi a la montre Garmin (cf. watch/, ui/watch/WatchSendDialog) -->
     <string name="action_send_to_watch">Enviar para o relógio</string>

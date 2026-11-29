@@ -202,7 +202,8 @@ class MainScreenUiTest {
 
     /** Le menu au seul glissement retire son bouton : sinon le burger doublerait un geste qui suffit. */
     @Test fun `le mode glissement retire le burger`() {
-        reglages { it.copy(sideMenuMode = "swipe") }
+        // Le bouton des fonds sert de repere : il faut le mode qui l'affiche, la base etant partagee entre tests.
+        reglages { it.copy(sideMenuMode = "swipe", basemapControlMode = BasemapControlMode.BOTH) }
         ecran()
         attend { affiche(R.string.content_desc_basemap_control) }
         assertFalse(affiche(R.string.action_menu))
@@ -228,6 +229,20 @@ class MainScreenUiTest {
         compose.onNodeWithTag(BasemapPanelTag).performTouchInput { swipeRight(startX = left + 10f, endX = right) }
         attend { !present(BasemapPanelTag) }
         attend { present(BasemapEdgeSwipeTag) }
+    }
+
+    /** Le panneau s'ouvre des le seuil franchi, doigt encore pose : il n'attend pas qu'on le leve. */
+    @Test fun `le bord droit ouvre le gestionnaire de fonds avant le lever du doigt`() {
+        reglages { it.copy(basemapControlMode = BasemapControlMode.SWIPE) }
+        ecran()
+        attend { present(BasemapEdgeSwipeTag) }
+        compose.onNodeWithTag(BasemapEdgeSwipeTag).performTouchInput {
+            down(centerRight - androidx.compose.ui.geometry.Offset(1f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(-30f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(-30f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(-30f, 0f))
+        }
+        attend { present(BasemapPanelTag) }
     }
 
     /** Au seul bouton, le bord droit reste a la carte : aucune bande n'y guette le glissement. */

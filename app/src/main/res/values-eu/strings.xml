@@ -18,7 +18,6 @@
     <string name="planner_step_set_end">Helmuga gisa ezarri</string>
     <string name="action_color">Kolorea</string>
     <string name="action_create">Sortu</string>
-    <string name="action_create_and_import">Sortu eta inportatu</string>
     <string name="action_decrease">-</string>
     <string name="action_share">Partekatu</string>
     <string name="action_reverse_track">Alderantzikatu noranzkoa</string>
@@ -85,7 +84,6 @@
     <string name="offline_config_width_value">%1$s</string>
     <string name="offline_config_width_hint">Ibilbidearen ondoko lauzak baino ez dira deskargatzen. Bere buruaren gainera itzultzen den ibilbideak ez ditu lauza berak birritan deskargatzen.</string>
     <string name="action_delete">Ezabatu</string>
-    <string name="action_drag_to_move">Arrastatu mugitzeko</string>
     <string name="action_edit">Editatu</string>
     <string name="action_enable">Gaitu</string>
     <string name="action_expand">Zabaldu</string>
@@ -208,6 +206,7 @@
     <string name="dialog_composite_title">Oinarrizko mapa konposatu berria</string>
     <string name="dialog_composite_edit_title">Editatu oinarri-mapa konposatua</string>
     <string name="dialog_import_into_title">Inportatu hemen...</string>
+    <string name="dialog_import_track_title">Inportatu ibilbide bat</string>
     <string name="dialog_gps_disabled_title">GPS sentsorea inaktibo</string>
     <string name="dialog_gps_disabled_text">Kokapen-detekzioa desgaituta dago. Gaitu nahi duzu?</string>
     <string name="dialog_location_off_title">Kokapena ez dago aktibo</string>
@@ -304,6 +303,7 @@
     <!-- Ezarpenak: Burbuilak -->
     <string name="settings_section_bubbles">Informazio-burbuilak</string>
     <string name="settings_font_size">Letra-tamaina</string>
+    <string name="settings_bubble_attributes">Atributuak</string>
     <string name="settings_bold_abbrev">L</string>
 
     <!-- Ezarpenak: Mapa -->
@@ -752,11 +752,6 @@
     <string name="way_ferry">Ferrya</string>
     <string name="way_other">Bestelakoa</string>
     <string name="planner_details_estimated">Horietatik %1$s bide motaren arabera kalkulatua, gainazala adierazi gabe dagoelako</string>
-    <string name="selection_delete_title">Ezabatu hautapena</string>
-    <plurals name="selection_delete_text">
-        <item quantity="one">%1$d elementu ezabatu? Karpeta bat bere edukiarekin ezabatzen da.</item>
-        <item quantity="other">%1$d elementu ezabatu? Karpeta bat bere edukiarekin ezabatzen da.</item>
-    </plurals>
 
     <!-- Envoi a la montre Garmin (cf. watch/, ui/watch/WatchSendDialog) -->
     <string name="action_send_to_watch">Bidali erlojura</string>

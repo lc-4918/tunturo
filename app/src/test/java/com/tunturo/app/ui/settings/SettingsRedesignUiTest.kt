@@ -27,6 +27,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -156,6 +158,54 @@ class SettingsRedesignUiTest {
         compose.onAllNodesWithTag("poi_corridor_bubble").assertCountEquals(0)
         compose.onNodeWithTag("poi_corridor_value").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("poi_corridor_bubble").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Points d'interet : la taille des marqueurs se regle dans une bulle, comme les autres valeurs. */
+    @Test fun `la taille des marqueurs se regle dans une bulle`() {
+        open { it.copy(expertMode = true) }
+        scrollTo(app.getString(R.string.settings_label_marker_size))
+        compose.onAllNodesWithTag("marker_size_bubble").assertCountEquals(0)
+        compose.onNodeWithTag("marker_size_value").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("marker_size_bubble").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /**
+     * Infobulles des points d'interet : ouvre la section, et rend le libelle du curseur dans la bulle de la
+     * ligne [tag].
+     */
+    private fun openPoiBubbleRow(tag: String) {
+        open { it.copy(expertMode = true) }
+        val section = app.getString(R.string.settings_section_bubbles)
+        scrollTo(section)
+        compose.onNodeWithText(section, substring = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("${tag}_value").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("${tag}_bubble").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** La ligne s'appelle "Attributs" ; sa bulle dit "Taille de police", ce que le curseur regle. */
+    @Test fun `la ligne Attributs ouvre une bulle Taille de police`() {
+        openPoiBubbleRow("bubble_font")
+        assertTrue(compose.onAllNodesWithText(app.getString(R.string.settings_bubble_attributes))
+            .fetchSemanticsNodes().isNotEmpty())
+        compose.onNode(hasText(app.getString(R.string.settings_font_size)) and
+            hasAnyAncestor(hasTestTag("bubble_font_bubble"))).assertExists()
+    }
+
+    /** Le titre vient avant les attributs, comme dans l'infobulle. */
+    @Test fun `la ligne Titre precede la ligne Attributs`() {
+        openPoiBubbleRow("bubble_title_font")
+        // Positions dans la liste, et non rectangles visibles : la ligne du bas peut deborder de l'ecran du test.
+        val title = compose.onNodeWithTag("bubble_title_font_value").fetchSemanticsNode().positionInRoot.y
+        val attributes = compose.onNodeWithTag("bubble_font_value").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Titre au-dessus d'Attributs : $title / $attributes", title < attributes)
+    }
+
+    /** La ligne garde son nom, "Titre" ; sa bulle dit elle aussi "Taille de police". */
+    @Test fun `la ligne Titre ouvre une bulle Taille de police`() {
+        openPoiBubbleRow("bubble_title_font")
+        compose.onNode(hasText(app.getString(R.string.settings_font_size)) and
+            hasAnyAncestor(hasTestTag("bubble_title_font_bubble"))).assertExists()
     }
 
     // ---------- Onglet Systeme ----------

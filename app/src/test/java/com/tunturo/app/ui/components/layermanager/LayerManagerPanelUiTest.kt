@@ -65,6 +65,9 @@ class LayerManagerPanelUiTest {
 
     private fun string(id: Int) = compose.activity.getString(id)
 
+    /** Ouvert ou ferme : le panneau reste compose une fois ferme (cf. MainScreen). */
+    private var panelOpen by mutableStateOf(true)
+
     private fun panel() {
         val actions = LayerManagerActions(
             onSelect = { selected += it },
@@ -86,7 +89,7 @@ class LayerManagerPanelUiTest {
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-                    LayerManagerPanel(providers, composites, settings, File("/nulle-part"), actions)
+                    LayerManagerPanel(providers, composites, settings, File("/nulle-part"), actions, open = panelOpen)
                 }
             }
         }
@@ -119,6 +122,28 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag(LayerManagerTags.Back).performClick()
         compose.waitForIdle()
         assertTrue(exists(LayerManagerTags.Add))
+    }
+
+    /** Ferme puis rouvert, il revient a sa page principale, comme lorsqu'il etait recree a chaque ouverture. */
+    @Test fun `ferme, le panneau revient a sa page principale`() {
+        panel()
+        openCatalog()
+        assertTrue(exists(LayerManagerTags.Back))
+        panelOpen = false
+        compose.waitForIdle()
+        panelOpen = true
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.Add))
+        assertFalse(exists(LayerManagerTags.Back))
+    }
+
+    /** Ferme, il laisse le geste retour a l'ecran : ce n'est plus lui qui revient de sa page de cartes. */
+    @Test fun `ferme, le panneau ne prend plus le geste retour`() {
+        panel()
+        openCatalog()
+        panelOpen = false
+        compose.waitForIdle()
+        assertFalse(compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
     @Test fun `le geste retour du systeme ramene a la page principale`() {

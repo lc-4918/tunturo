@@ -70,12 +70,16 @@ internal fun ValueBubble(
  * a tenir une ligne de curseur entiere.
  *
  * Une taille de police porte en plus sa bascule de graisse ([bold] et [onBold]), devant la valeur.
+ *
+ * [bubbleLabel] : le libelle du curseur dans la bulle, quand il n'est pas celui de la ligne - la ligne
+ * "Attributs" regle une taille de police, et sa bulle le dit.
  */
 @Composable
 internal fun ColumnScopeMarker.BubbleValueRow(
     label: String, value: String, fraction: Float, onFraction: (Float) -> Unit,
     tag: String, steps: Int = 0, info: String? = null,
     bold: Boolean? = null, onBold: ((Boolean) -> Unit)? = null,
+    bubbleLabel: String = label,
 ) {
     SetRow(label, info = info) {
         if (bold != null && onBold != null) {
@@ -86,7 +90,7 @@ internal fun ColumnScopeMarker.BubbleValueRow(
                 )
             }
         }
-        BubbleValue(label, value, fraction, onFraction, tag, steps)
+        BubbleValue(bubbleLabel, value, fraction, onFraction, tag, steps)
     }
 }
 
@@ -118,12 +122,15 @@ internal fun BubbleValue(
 @Composable
 internal fun ColumnScopeMarker.FontSizeLine(
     label: String, value: Int, min: Int, max: Int, tag: String,
-    bold: Boolean? = null, onBold: ((Boolean) -> Unit)? = null, onChange: (Int) -> Unit,
+    bold: Boolean? = null, onBold: ((Boolean) -> Unit)? = null,
+    /** Le libelle du curseur dans la bulle, s'il differe de celui de la ligne (cf. [BubbleValueRow]). */
+    bubbleLabel: String = label,
+    onChange: (Int) -> Unit,
 ) {
     BubbleValueRow(
         label = label, value = "$value", fraction = fractionOf(value, min, max),
         onFraction = { onChange(valueOf(it, min, max)) },
-        tag = tag, steps = unitSteps(min, max), bold = bold, onBold = onBold,
+        tag = tag, steps = unitSteps(min, max), bold = bold, onBold = onBold, bubbleLabel = bubbleLabel,
     )
 }
 

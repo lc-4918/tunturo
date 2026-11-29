@@ -18,7 +18,6 @@
     <string name="planner_step_set_end">Defineix com a arribada</string>
     <string name="action_color">Color</string>
     <string name="action_create">Crea</string>
-    <string name="action_create_and_import">Crea i importa</string>
     <string name="action_decrease">-</string>
     <string name="action_share">Comparteix</string>
     <string name="action_reverse_track">Inverteix el sentit</string>
@@ -85,7 +84,6 @@
     <string name="offline_config_width_value">%1$s</string>
     <string name="offline_config_width_hint">Només es baixen les tessel·les que voregen la traça. Una traça que torna sobre ella mateixa no baixa dues vegades les mateixes tessel·les.</string>
     <string name="action_delete">Suprimeix</string>
-    <string name="action_drag_to_move">Arrossega per moure</string>
     <string name="action_edit">Edita</string>
     <string name="action_enable">Activa</string>
     <string name="action_expand">Desplega</string>
@@ -208,6 +206,7 @@
     <string name="dialog_composite_title">Nou mapa base compost</string>
     <string name="dialog_composite_edit_title">Edita el fons compost</string>
     <string name="dialog_import_into_title">Importa a...</string>
+    <string name="dialog_import_track_title">Importa una traça</string>
     <string name="dialog_gps_disabled_title">Sensor GPS inactiu</string>
     <string name="dialog_gps_disabled_text">La localització està desactivada. Vols activar-la?</string>
     <string name="dialog_location_off_title">Localització no activa</string>
@@ -304,6 +303,7 @@
     <!-- Configuració: Bombolles -->
     <string name="settings_section_bubbles">Bombolles informatives</string>
     <string name="settings_font_size">Mida de lletra</string>
+    <string name="settings_bubble_attributes">Atributs</string>
     <string name="settings_bold_abbrev">N</string>
 
     <!-- Configuració: Mapa -->
@@ -752,11 +752,6 @@
     <string name="way_ferry">Transbordador</string>
     <string name="way_other">Altres</string>
     <string name="planner_details_estimated">D\'aquest total, %1$s estimat segons el tipus de via, perquè no s\'indica la superfície</string>
-    <string name="selection_delete_title">Suprimeix la selecció</string>
-    <plurals name="selection_delete_text">
-        <item quantity="one">Vols suprimir %1$d element? Una carpeta se suprimeix amb el seu contingut.</item>
-        <item quantity="other">Vols suprimir %1$d elements? Una carpeta se suprimeix amb el seu contingut.</item>
-    </plurals>
 
     <!-- Envoi a la montre Garmin (cf. watch/, ui/watch/WatchSendDialog) -->
     <string name="action_send_to_watch">Envia al rellotge</string>

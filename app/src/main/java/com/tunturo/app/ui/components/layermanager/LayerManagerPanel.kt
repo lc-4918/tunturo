@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -170,6 +171,11 @@ internal fun LayerManagerPanel(
     settings: LayerManagerSettings,
     mbtilesDir: File,
     actions: LayerManagerActions,
+    /**
+     * Le panneau est-il ouvert ? Il reste compose une fois ferme (cf. MainScreen) : a la fermeture, il
+     * revient a sa page principale et ferme ce qu'il avait ouvert, comme s'il etait recree.
+     */
+    open: Boolean = true,
 ) {
     var catalogOpen by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(CatalogTab.ONLINE) }
@@ -183,7 +189,20 @@ internal fun LayerManagerPanel(
     var creatingComposite by remember { mutableStateOf(false) }
     var downloadRefused by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = catalogOpen) { catalogOpen = false; openSlider = null }
+    LaunchedEffect(open) {
+        if (!open) {
+            catalogOpen = false
+            tab = CatalogTab.ONLINE
+            scope = OnlineScope.WORLD
+            openSlider = null
+            detailsKey = null
+            editing = null
+            creatingComposite = false
+            downloadRefused = false
+        }
+    }
+
+    BackHandler(enabled = open && catalogOpen) { catalogOpen = false; openSlider = null }
 
     val drawing = LayerDrawingContext(providers, mbtilesDir, settings.currentBasemapId)
     val grid = if (catalogOpen) settings.catalogGrid else settings.mainGrid

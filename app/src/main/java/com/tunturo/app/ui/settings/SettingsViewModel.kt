@@ -22,29 +22,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.tunturo.app.data.backup.BackupKind
+import com.tunturo.app.data.backup.BackupKindDetector
+import com.tunturo.app.data.backup.MapsBackup
+import com.tunturo.app.data.backup.ProviderExportEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** Ce que contient une sauvegarde : le systeme, la liste des cartes, ou les deux (au moins un). */
+data class BackupContent(val system: Boolean, val maps: Boolean) {
+    init { require(system || maps) }
+    /** Le type du fichier ecrit : une archive des que le systeme y est, la liste seule sinon. */
+    val mimeType: String get() = if (system) "application/zip" else "application/json"
+}
+
 /** Ce qu'une restauration a donné, pour l'écran qui l'a demandée. */
 enum class RestoreOutcome { OK, NOT_A_BACKUP, UNSUPPORTED_FORMAT, FAILED }
 
-/** Entrée d'un fournisseur dans le fichier JSON d'import/export (SPEC section 4.2). Distincte de
- *  [ProviderEntity] : n'inclut pas `folderId`/`sortOrder` (placement propre à cette installation,
- *  préservé pour les fournisseurs déjà connus, ajouté en fin de liste pour les nouveaux). */
-@Serializable
-data class ProviderExportEntry(
-    val id: String, val name: String, val groupName: String, val type: String,
-    val urlTemplate: String, val apiKey: String? = null, val subdomains: String? = null,
-    val minZoom: Int = 0, val maxZoom: Int = 19, val tileSize: Int = 256,
-    val attribution: String? = null, val transparent: Boolean = false,
-    val enabled: Boolean = true, val builtin: Boolean = true,
-)
-
-@Serializable
-data class ProvidersExportFile(val version: String = "1.0", val providers: List<ProviderExportEntry> = emptyList())
-
-private val providersJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as TunturoApp).repository
@@ -165,14 +160,40 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      * plein, fichier retiré : l'utilisateur doit le savoir, une sauvegarde qu'on croit avoir est pire que
      * pas de sauvegarde du tout.
      */
-    fun writeBackup(uri: Uri, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+    fun writeBackup(uri: Uri, content: BackupContent, onDone: (Boolean) -> Unit) = viewModelScope.launch {
         _backupWork.value = BackupWork.WRITING
         val ok = runCatching {
             val app = getApplication<Application>()
-            app.contentResolver.openOutputStream(uri)?.use { repo.writeBackup(it) } ?: error("flux nul")
+            val mapsJson = if (content.maps) MapsBackup.encode(providers.value) else null
+            app.contentResolver.openOutputStream(uri)?.use { out ->
+                if (content.system) repo.writeBackup(out, mapsJson)
+                else out.write(mapsJson!!.toByteArray(Charsets.UTF_8))
+            } ?: error("flux nul")
         }.isSuccess
         _backupWork.value = null
         onDone(ok)
+    }
+
+    /**
+     * Ce qu'est le fichier choisi pour une restauration, reconnu a son contenu : une sauvegarde systeme
+     * (restauree apres confirmation, cf. [restoreBackup]), une liste de cartes (mise en attente de
+     * confirmation, comme l'ancien Importer), ou un fichier qu'on ne reconnait pas.
+     */
+    fun inspectRestoreFile(uri: Uri, onKind: (BackupKind) -> Unit) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        val kind = runCatching {
+            val head = app.contentResolver.openInputStream(uri)?.use { it.readNBytes(64) } ?: ByteArray(0)
+            when (BackupKindDetector.detect(head)) {
+                BackupKind.MAPS -> {
+                    val text = app.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
+                    val entries = MapsBackup.decodeOrNull(text)
+                    if (entries == null) BackupKind.UNKNOWN else { _pendingProvidersImport.value = entries; BackupKind.MAPS }
+                }
+                BackupKind.SYSTEM_ARCHIVE -> BackupKind.SYSTEM_ARCHIVE
+                BackupKind.UNKNOWN -> BackupKind.UNKNOWN
+            }
+        }.getOrDefault(BackupKind.UNKNOWN)
+        onKind(kind)
     }
 
     /** Relit une sauvegarde. L'application doit redémarrer derrière (cf. TunturoRepository.restoreBackup). */
@@ -226,36 +247,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             if (p.enabled != defaultEnabled) p.copy(enabled = defaultEnabled) else null
         }
         if (toReset.isNotEmpty()) repo.providers.upsertAll(toReset)
-    }
-
-    /** Exporte tous les fournisseurs (SPEC section 4.2), API keys en clair. */
-    fun exportProviders(uri: Uri) = viewModelScope.launch {
-        val ctx = getApplication<Application>()
-        val entries = providers.value.map {
-            ProviderExportEntry(it.id, it.name, it.groupName, it.type, it.urlTemplate, it.apiKey,
-                it.subdomains, it.minZoom, it.maxZoom, it.tileSize, it.attribution, it.transparent,
-                it.enabled, it.builtin)
-        }
-        val json = providersJson.encodeToString(ProvidersExportFile(providers = entries))
-        try {
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
-                ?: error(ctx.getString(R.string.error_cannot_open_file))
-        } catch (e: Exception) {
-            _status.value = e.message ?: ctx.getString(R.string.error_cannot_open_file)
-        }
-    }
-
-    /** Lit et parse le fichier JSON choisi ; l'import réel n'a lieu qu'après confirmation
-     *  utilisateur via [confirmImportProviders] (SPEC section 4.2). */
-    fun requestImportProviders(uri: Uri) = viewModelScope.launch {
-        val ctx = getApplication<Application>()
-        val entries = runCatching {
-            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                ?: error(ctx.getString(R.string.error_cannot_open_file))
-            providersJson.decodeFromString<ProvidersExportFile>(text).providers
-        }.getOrNull()
-        if (entries == null) _status.value = ctx.getString(R.string.error_cannot_open_file)
-        else _pendingProvidersImport.value = entries
     }
 
     fun cancelImportProviders() { _pendingProvidersImport.value = null }

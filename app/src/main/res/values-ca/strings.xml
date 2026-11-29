@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Mostra en llista</string>
     <string name="layer_tab_online">En línia</string>
     <string name="layer_tab_offline">Fora de línia</string>
+    <string name="layer_tab_composite">Compost</string>
     <string name="layer_scope_world">Món</string>
     <string name="layer_scope_country">Països</string>
     <string name="layer_action_create_composite">Crea un mapa compost</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Activat</string>
     <string name="layer_state_disabled">Desactivat</string>
     <string name="layer_show_details">Detalls</string>
-    <string name="layer_tab_composite">Compost</string>
+    <string name="backup_dialog_title">Què vols incloure a la còpia de seguretat?</string>
+    <string name="backup_section_system_desc">Desa la configuració, la biblioteca (carpetes, recorreguts, traces i punts, amb les seves fotos) i la llista de mapes. No inclou els fitxers dels mapes fora de línia, la memòria cau de tessel·les, les dades de càlcul d\'itineraris fora de línia ni l\'idioma de l\'aplicació.</string>
+    <string name="backup_section_maps">Mapes</string>
+    <string name="backup_section_maps_desc">Desa la llista de mapes.</string>
+    <string name="backup_not_recognized">Aquest fitxer no és ni una còpia de seguretat de Tunturo ni una llista de mapes. No s\'ha modificat res.</string>
 </resources>

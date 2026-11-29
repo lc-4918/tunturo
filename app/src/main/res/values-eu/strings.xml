@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Zerrenda gisa erakutsi</string>
     <string name="layer_tab_online">Linean</string>
     <string name="layer_tab_offline">Lineaz kanpo</string>
+    <string name="layer_tab_composite">Konposatua</string>
     <string name="layer_scope_world">Mundua</string>
     <string name="layer_scope_country">Herrialdeak</string>
     <string name="layer_action_create_composite">Sortu mapa konposatu bat</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Aktibatuta</string>
     <string name="layer_state_disabled">Desaktibatuta</string>
     <string name="layer_show_details">Xehetasunak</string>
-    <string name="layer_tab_composite">Konposatua</string>
+    <string name="backup_dialog_title">Zer sartu nahi duzu babeskopian?</string>
+    <string name="backup_section_system_desc">Ezarpenak, liburutegia (karpetak, ibilbideak, arrastoak eta puntuak, beren argazkiekin) eta mapen zerrenda gordetzen ditu. Ez ditu barne hartzen lineaz kanpoko mapen fitxategiak, lauzen cachea, lineaz kanpoko ibilbide-kalkuluko datuak ezta aplikazioaren hizkuntza ere.</string>
+    <string name="backup_section_maps">Mapak</string>
+    <string name="backup_section_maps_desc">Mapen zerrenda gordetzen du.</string>
+    <string name="backup_not_recognized">Fitxategi hau ez da Tunturoren babeskopia bat, ezta mapen zerrenda bat ere. Ez da ezer aldatu.</string>
 </resources>

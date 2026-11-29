@@ -158,6 +158,60 @@ class BackupArchiveTest {
         assertFalse(names.toString(), "trailog-backup" in names)
     }
 
+    private fun entries(bytes: ByteArray): Map<String, String> =
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().toString(Charsets.UTF_8) }
+        }
+
+    /** Format 2 : l'entete dit ce que l'archive contient, et la liste des cartes y entre si demandee. */
+    @Test fun `une sauvegarde systeme et cartes porte la liste des cartes et le dit`() {
+        val source = install("source"); source.db.writeText("BASE")
+        val out = ByteArrayOutputStream()
+        BackupArchive.create(out, source.db, source.dirs, 1L, mapsJson = """{"kind":"tunturo-maps","providers":[]}""")
+        val content = entries(out.toByteArray())
+        assertTrue(content.getValue(BackupArchive.MANIFEST).contains(""""contents":["system","maps"]"""))
+        assertTrue(content.getValue(BackupArchive.MANIFEST).contains(""""format":2"""))
+        assertEquals("""{"kind":"tunturo-maps","providers":[]}""", content[MapsBackup.ZIP_ENTRY])
+    }
+
+    @Test fun `une sauvegarde systeme seule ne porte pas de liste de cartes`() {
+        val source = install("source"); source.db.writeText("BASE")
+        val content = entries(archiveOf(source))
+        assertTrue(content.getValue(BackupArchive.MANIFEST).contains(""""contents":["system"]"""))
+        assertFalse(MapsBackup.ZIP_ENTRY in content)
+    }
+
+    /** La liste des cartes est deja dans la base : la restauration ne la depose nulle part. */
+    @Test fun `la restauration d'une sauvegarde systeme et cartes rend la base, sans deposer la liste`() {
+        val source = install("source"); source.db.writeText("BASE")
+        file(source.layers, "a.geojson", "{}")
+        val out = ByteArrayOutputStream()
+        BackupArchive.create(out, source.db, source.dirs, 1L, mapsJson = "{}")
+        val target = install("cible")
+        assertEquals(BackupArchive.Result.OK,
+            BackupArchive.restore(ByteArrayInputStream(out.toByteArray()), target.db, target.dirs, target.staging))
+        assertEquals("BASE", target.db.readText())
+        assertTrue(File(target.layers, "a.geojson").exists())
+        assertFalse(File(target.layers, MapsBackup.ZIP_ENTRY).exists())
+    }
+
+    /** Une sauvegarde d'avant (format 1, sans contenu declare) se restaure toujours. */
+    @Test fun `une ancienne sauvegarde systeme au format 1 se restaure`() {
+        val old = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry(BackupArchive.MANIFEST))
+                zip.write("""{"format":1,"createdAt":1600000000000}""".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(BackupArchive.DB_ENTRY))
+                zip.write("V1".toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val target = install("cible")
+        assertEquals(BackupArchive.Result.OK, BackupArchive.restore(ByteArrayInputStream(old), target.db, target.dirs, target.staging))
+        assertEquals("V1", target.db.readText())
+    }
+
     /** Une archive d'une version future serait lue de travers : mieux vaut le dire que restaurer a moitie. */
     @Test fun `une sauvegarde d'une version plus recente est refusee`() {
         val future = ByteArrayOutputStream().also { out ->
@@ -210,5 +264,11 @@ class BackupArchiveTest {
         assertTrue(janvier, janvier.startsWith("tunturo-2024-01-"))
         assertTrue(janvier.endsWith(".zip"))
         assertTrue("$janvier doit preceder $mars", janvier < mars)
+    }
+
+    @Test fun `une sauvegarde des cartes seules se nomme a part, en JSON`() {
+        val name = BackupFileName.ofMaps(1_704_100_000_000)
+        assertTrue(name, name.startsWith("tunturo-maps-2024-01-"))
+        assertTrue(name.endsWith(".json"))
     }
 }

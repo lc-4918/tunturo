@@ -838,6 +838,7 @@
     <string name="layer_manager_show_list">Afficher en liste</string>
     <string name="layer_tab_online">En ligne</string>
     <string name="layer_tab_offline">Hors ligne</string>
+    <string name="layer_tab_composite">Composite</string>
     <string name="layer_scope_world">Monde</string>
     <string name="layer_scope_country">Pays</string>
     <string name="layer_action_create_composite">Créer une carte composite</string>
@@ -855,5 +856,9 @@
     <string name="layer_state_enabled">Activée</string>
     <string name="layer_state_disabled">Désactivée</string>
     <string name="layer_show_details">Détails</string>
-    <string name="layer_tab_composite">Composite</string>
+    <string name="backup_dialog_title">Que voulez-vous inclure dans la sauvegarde ?</string>
+    <string name="backup_section_system_desc">Enregistre les réglages, la bibliothèque (dossiers, parcours, traces et points, avec leurs photos) et la liste des cartes. Ne contient pas les fichiers des cartes hors ligne, le cache des tuiles, les données de calcul d\'itinéraire hors ligne ni la langue de l\'application.</string>
+    <string name="backup_section_maps">Cartes</string>
+    <string name="backup_section_maps_desc">Enregistre la liste de cartes.</string>
+    <string name="backup_not_recognized">Ce fichier n\'est ni une sauvegarde Tunturo ni une liste de cartes. Rien n\'a été modifié.</string>
 </resources>

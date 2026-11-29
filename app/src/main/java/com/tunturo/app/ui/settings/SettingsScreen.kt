@@ -9,7 +9,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.AnimatedVisibility
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.SnackbarDuration
@@ -43,12 +42,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Directions
@@ -66,13 +61,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,10 +79,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tunturo.app.R
 import androidx.compose.material3.MaterialTheme
 import com.tunturo.app.data.backup.BackupFileName
+import com.tunturo.app.data.backup.BackupKind
+import android.net.Uri
 import com.tunturo.app.data.repo.StoragePaths
-import com.tunturo.app.ui.components.BusySpinner
 import com.tunturo.app.ui.theme.isDarkTheme
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 
 
@@ -182,37 +183,75 @@ fun SettingsScreen(
     val expertOff = stringResource(R.string.settings_expert_off)
     val backupOk = stringResource(R.string.backup_written)
     val backupFailed = stringResource(R.string.backup_failed)
-    val backupWriter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        uri?.let { vm.writeBackup(it) { ok -> scope.launch { snackbar.showSnackbar(if (ok) backupOk else backupFailed) } } }
+    // Le contenu choisi dans la boite « Que voulez-vous inclure ? », le temps que le selecteur revienne.
+    var backupChoiceOpen by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<BackupContent?>(null) }
+    val onBackupWritten: (Uri?) -> Unit = { uri ->
+        val content = pendingBackup
+        pendingBackup = null
+        if (uri != null && content != null) {
+            vm.writeBackup(uri, content) { ok -> scope.launch { snackbar.showSnackbar(if (ok) backupOk else backupFailed) } }
+        }
     }
-    // Restaurer efface ce qui est en place : on demande avant d'ouvrir le selecteur, et non apres avoir
-    // choisi le fichier - une confirmation qui arrive une fois l'archive designee se lit comme une
-    // formalite, et se valide sans etre lue.
-    var restoreTarget by remember { mutableStateOf(false) }
+    // Un selecteur par type de fichier : le type d'un CreateDocument se fixe a sa creation.
+    val archiveWriter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip"), onBackupWritten)
+    val mapsWriter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json"), onBackupWritten)
+
+    /*
+     * Restaurer : le selecteur s'ouvre aussitot, et c'est le fichier qui dit ce qu'il est (cf.
+     * BackupKindDetector). Une sauvegarde systeme, qui remplace tout, demande encore confirmation une
+     * fois reconnue ; une liste de cartes passe par la confirmation de l'ancien Importer ; un fichier
+     * inconnu le dit.
+     */
+    var restoreTarget by remember { mutableStateOf<Uri?>(null) }
+    var restoreUnknown by remember { mutableStateOf(false) }
     var restoreDone by remember { mutableStateOf<RestoreOutcome?>(null) }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { vm.restoreBackup(it) { outcome -> restoreDone = outcome } }
+        uri?.let {
+            vm.inspectRestoreFile(it) { kind ->
+                when (kind) {
+                    BackupKind.SYSTEM_ARCHIVE -> restoreTarget = it
+                    BackupKind.MAPS -> Unit // la confirmation de l'import s'ouvre d'elle-meme (ProvidersImportDialog)
+                    BackupKind.UNKNOWN -> restoreUnknown = true
+                }
+            }
+        }
+    }
+
+    if (backupChoiceOpen) {
+        BackupContentDialog(
+            onConfirm = { content ->
+                backupChoiceOpen = false
+                pendingBackup = content
+                val now = System.currentTimeMillis()
+                if (content.system) archiveWriter.launch(BackupFileName.of(now)) else mapsWriter.launch(BackupFileName.ofMaps(now))
+            },
+            onDismiss = { backupChoiceOpen = false },
+        )
+    }
+    if (restoreUnknown) {
+        AlertDialog(
+            onDismissRequest = { restoreUnknown = false },
+            title = { Text(stringResource(R.string.settings_backup_restore)) },
+            text = { Text(brandedText(stringResource(R.string.backup_not_recognized))) },
+            confirmButton = { TextButton(onClick = { restoreUnknown = false }) { Text(stringResource(R.string.action_ok)) } },
+        )
     }
 
     LaunchedEffect(status) { status?.let { snackbar.showSnackbar(it); vm.clearStatus() } }
 
-    if (restoreTarget) {
+    restoreTarget?.let { uri ->
         AlertDialog(
-            onDismissRequest = { restoreTarget = false },
+            onDismissRequest = { restoreTarget = null },
             title = { Text(stringResource(R.string.settings_backup_restore)) },
             text = { Text(stringResource(R.string.backup_restore_warning)) },
             confirmButton = {
                 TextButton(onClick = {
-                    restoreTarget = false
-                    // Le type MIME est large : selon le gestionnaire de fichiers et la source (nuage,
-                    // messagerie), un zip arrive annonce en octet-stream, et un filtre strict le rendrait
-                    // ingrisable sans dire pourquoi.
-                    restorePicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    restoreTarget = null
+                    vm.restoreBackup(uri) { outcome -> restoreDone = outcome }
                 }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { restoreTarget = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { restoreTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     backupWork?.let { BackupProgressDialog(it) }
@@ -267,7 +306,7 @@ fun SettingsScreen(
     LaunchedEffect(routesVisible, tab) {
         if (!routesVisible && tab == SETTINGS_TAB_ROUTES) tab = SETTINGS_TAB_MAP
     }
-    // La liste de cartes importee attend confirmation avant de remplacer les fonds.
+    // La liste de cartes d'une sauvegarde « Cartes » attend confirmation avant de remplacer les fonds.
     ProvidersImportDialog(vm)
 
     // Palette propre a cet ecran : cartes claires sur fond bleute, cf. SettingsPalette.
@@ -460,8 +499,11 @@ fun SettingsScreen(
                                     onPickImportDir = { importDirPicker.launch(null) },
                                     onPickMbtilesFolder = { treePicker.launch(null) },
                                     onPickBrouterFolder = { brouterDirPicker.launch(null) },
-                                    onBackup = { backupWriter.launch(BackupFileName.of(System.currentTimeMillis())) },
-                                    onRestore = { restoreTarget = true })
+                                    onBackup = { backupChoiceOpen = true },
+                                    // Le type MIME est large : selon la source (nuage, messagerie), un zip ou un
+                                    // JSON arrive annonce en octet-stream, et un filtre strict le rendrait
+                                    // ingrisable sans dire pourquoi.
+                                    onRestore = { restorePicker.launch(arrayOf("application/zip", "application/json", "application/octet-stream", "*/*")) })
                             }
                         }
                     }

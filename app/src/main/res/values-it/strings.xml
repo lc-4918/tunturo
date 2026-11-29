@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Mostra in elenco</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
+    <string name="layer_tab_composite">Composita</string>
     <string name="layer_scope_world">Mondo</string>
     <string name="layer_scope_country">Paesi</string>
     <string name="layer_action_create_composite">Crea una mappa composita</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Attivata</string>
     <string name="layer_state_disabled">Disattivata</string>
     <string name="layer_show_details">Dettagli</string>
-    <string name="layer_tab_composite">Composita</string>
+    <string name="backup_dialog_title">Cosa vuoi includere nel backup?</string>
+    <string name="backup_section_system_desc">Salva le impostazioni, la libreria (cartelle, percorsi, tracce e punti, con le loro foto) e l\'elenco delle mappe. Non contiene i file delle mappe offline, la cache delle tessere, i dati di calcolo percorso offline né la lingua dell\'app.</string>
+    <string name="backup_section_maps">Mappe</string>
+    <string name="backup_section_maps_desc">Salva l\'elenco delle mappe.</string>
+    <string name="backup_not_recognized">Questo file non è né un backup di Tunturo né un elenco di mappe. Non è stato modificato nulla.</string>
 </resources>

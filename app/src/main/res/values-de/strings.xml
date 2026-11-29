@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Als Liste anzeigen</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
+    <string name="layer_tab_composite">Kombiniert</string>
     <string name="layer_scope_world">Welt</string>
     <string name="layer_scope_country">Länder</string>
     <string name="layer_action_create_composite">Kombinierte Karte erstellen</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Aktiviert</string>
     <string name="layer_state_disabled">Deaktiviert</string>
     <string name="layer_show_details">Details</string>
-    <string name="layer_tab_composite">Kombiniert</string>
+    <string name="backup_dialog_title">Was soll die Sicherung enthalten?</string>
+    <string name="backup_section_system_desc">Speichert die Einstellungen, die Bibliothek (Ordner, Routen, Tracks und Punkte mit ihren Fotos) und die Kartenliste. Nicht enthalten sind die Dateien der Offline-Karten, der Kachel-Cache, die Offline-Routingdaten und die App-Sprache.</string>
+    <string name="backup_section_maps">Karten</string>
+    <string name="backup_section_maps_desc">Speichert die Kartenliste.</string>
+    <string name="backup_not_recognized">Diese Datei ist weder eine Tunturo-Sicherung noch eine Kartenliste. Es wurde nichts geändert.</string>
 </resources>

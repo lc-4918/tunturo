@@ -733,9 +733,9 @@ class TunturoRepository(private val ctx: Context) {
      * d'abord donnerait une sauvegarde amputée de tout ce qui a été fait depuis le dernier repli - la
      * dernière trace importée, typiquement.
      */
-    suspend fun writeBackup(out: java.io.OutputStream) = withContext(Dispatchers.IO) {
+    suspend fun writeBackup(out: java.io.OutputStream, mapsJson: String? = null) = withContext(Dispatchers.IO) {
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-        BackupArchive.create(out, databaseFile(), backupDirs(), System.currentTimeMillis())
+        BackupArchive.create(out, databaseFile(), backupDirs(), System.currentTimeMillis(), mapsJson)
     }
 
     /**

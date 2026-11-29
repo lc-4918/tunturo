@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Show as list</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
+    <string name="layer_tab_composite">Composite</string>
     <string name="layer_scope_world">World</string>
     <string name="layer_scope_country">Countries</string>
     <string name="layer_action_create_composite">Create a composite map</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Enabled</string>
     <string name="layer_state_disabled">Disabled</string>
     <string name="layer_show_details">Details</string>
-    <string name="layer_tab_composite">Composite</string>
+    <string name="backup_dialog_title">What do you want to include in the backup?</string>
+    <string name="backup_section_system_desc">Saves the settings, the library (folders, routes, tracks and points, with their photos) and the list of maps. Does not include offline map files, the tile cache, offline routing data or the app language.</string>
+    <string name="backup_section_maps">Maps</string>
+    <string name="backup_section_maps_desc">Saves the list of maps.</string>
+    <string name="backup_not_recognized">This file is neither a Tunturo backup nor a list of maps. Nothing was changed.</string>
 </resources>

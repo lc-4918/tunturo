@@ -836,6 +836,7 @@
     <string name="layer_manager_show_list">Mostrar em lista</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
+    <string name="layer_tab_composite">Composto</string>
     <string name="layer_scope_world">Mundo</string>
     <string name="layer_scope_country">Países</string>
     <string name="layer_action_create_composite">Criar um mapa composto</string>
@@ -853,5 +854,9 @@
     <string name="layer_state_enabled">Ativado</string>
     <string name="layer_state_disabled">Desativado</string>
     <string name="layer_show_details">Detalhes</string>
-    <string name="layer_tab_composite">Composto</string>
+    <string name="backup_dialog_title">O que pretende incluir na cópia de segurança?</string>
+    <string name="backup_section_system_desc">Guarda as definições, a biblioteca (pastas, percursos, trilhos e pontos, com as suas fotos) e a lista de mapas. Não inclui os ficheiros dos mapas offline, a cache de mosaicos, os dados de cálculo de rotas offline nem o idioma da aplicação.</string>
+    <string name="backup_section_maps">Mapas</string>
+    <string name="backup_section_maps_desc">Guarda a lista de mapas.</string>
+    <string name="backup_not_recognized">Este ficheiro não é uma cópia de segurança do Tunturo nem uma lista de mapas. Nada foi alterado.</string>
 </resources>

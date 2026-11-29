@@ -17,9 +17,14 @@ class BackupDir(val entry: String, val dir: File)
  * soit l'ordre chronologique - c'est la seule facon de retrouver la derniere sans lire les dates.
  */
 object BackupFileName {
-    fun of(millis: Long): String {
+    fun of(millis: Long): String = "tunturo-${date(millis)}.zip"
+
+    /** Une sauvegarde « Cartes » seule : `tunturo-maps-2026-08-11.json`. */
+    fun ofMaps(millis: Long): String = "tunturo-maps-${date(millis)}.json"
+
+    private fun date(millis: Long): String {
         val d = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        return "tunturo-%04d-%02d-%02d.zip".format(d.year, d.monthValue, d.dayOfMonth)
+        return "%04d-%02d-%02d".format(d.year, d.monthValue, d.dayOfMonth)
     }
 }
 
@@ -56,17 +61,34 @@ object BackupArchive {
 
     /** Version du format. Une archive d'une version inconnue - donc future - est refusee plutot que lue de
      *  travers : mieux vaut dire "cette sauvegarde vient d'une version plus recente" que restaurer a moitie. */
-    const val FORMAT = 1
+    const val FORMAT = 2
+
+    /** Ce qu'une archive declare contenir (format 2) : le systeme, et la liste des cartes si demandee. */
+    const val CONTENT_SYSTEM = "system"
+    const val CONTENT_MAPS = "maps"
 
     /** La base, sous un nom fixe : c'est le seul fichier de l'archive qui ne soit pas dans un dossier. */
     const val DB_ENTRY = "base.db"
 
-    /** Ecrit l'archive : l'entete, la base, puis chaque dossier declare. */
-    fun create(out: OutputStream, db: File, dirs: List<BackupDir>, createdAt: Long) {
+    /**
+     * Ecrit l'archive : l'entete, la base, puis chaque dossier declare.
+     *
+     * @param mapsJson la liste des cartes (cf. MapsBackup), quand la sauvegarde « Cartes » est cochee avec
+     * la sauvegarde systeme : elle rejoint l'archive, qui le dit dans son entete. La base en contient deja
+     * les fonds ; l'entree sert a qui veut reprendre la liste seule.
+     */
+    fun create(out: OutputStream, db: File, dirs: List<BackupDir>, createdAt: Long, mapsJson: String? = null) {
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST))
-            zip.write("""{"format":$FORMAT,"createdAt":$createdAt}""".toByteArray(Charsets.UTF_8))
+            val contents = listOfNotNull(CONTENT_SYSTEM, CONTENT_MAPS.takeIf { mapsJson != null })
+                .joinToString(",") { "\"$it\"" }
+            zip.write("""{"format":$FORMAT,"createdAt":$createdAt,"contents":[$contents]}""".toByteArray(Charsets.UTF_8))
             zip.closeEntry()
+            if (mapsJson != null) {
+                zip.putNextEntry(ZipEntry(MapsBackup.ZIP_ENTRY))
+                zip.write(mapsJson.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
             if (db.exists()) {
                 zip.putNextEntry(ZipEntry(DB_ENTRY))
                 db.inputStream().use { it.copyTo(zip) }
@@ -106,6 +128,8 @@ object BackupArchive {
                             if (version == null) return Result.NOT_A_BACKUP
                             if (version > FORMAT) return Result.UNSUPPORTED_FORMAT
                             manifest = true
+                        } else if (name == MapsBackup.ZIP_ENTRY) {
+                            // La liste des cartes est deja dans la base restauree : rien a deposer.
                         } else {
                             val target = safeTarget(staging, name)
                             if (target != null) {

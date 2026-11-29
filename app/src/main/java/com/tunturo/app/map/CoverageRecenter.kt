@@ -10,7 +10,7 @@ import kotlinx.coroutines.delay
  * **Le rond ne s'affiche que si la carte va bouger.** Il dit "la carte va se deplacer, patience" ; montre
  * pour rien, il ferait croire a un travail qui n'a pas lieu. Deux moments le decident :
  *  - des l'activation, quand la vue est hors de l'emprise du fond (Scan 25 choisi en Espagne au zoom
- *    18) : le recadrage est certain, le rond couvre toute l'attente jusqu'au deplacement ;
+ *    18) : le recadrage est certain, le rond couvre la sonde et le deplacement ;
  *  - sinon, seulement quand la sonde conclut au vide : la vue chevauche l'emprise (l'Espagne au zoom 6
  *    deborde sur la France), la tuile sondee dit seule s'il faut bouger, et le rond n'apparait alors
  *    que le temps du deplacement - ou pas du tout si la tuile porte quelque chose.
@@ -19,9 +19,6 @@ import kotlinx.coroutines.delay
  * sequence se verifie en temps virtuel, sans carte ni reseau.
  */
 object CoverageRecenter {
-
-    /** Le temps laisse aux tuiles du nouveau fond pour arriver avant de sonder (cf. MapEffects). */
-    const val SettleDelayMillis = 2_000L
 
     /** La duree du deplacement de la camera (easeCamera, 300 ms par defaut dans MapLibre) et une marge :
      *  le rond reste jusqu'a ce que la carte soit posee sur l'emprise. */
@@ -43,10 +40,10 @@ object CoverageRecenter {
         onBusy: (Boolean) -> Unit,
     ) {
         try {
-            val initialViewport = visibleBounds()
-            if (initialViewport != null && !CoverageBounds.intersects(bounds, initialViewport)) onBusy(true)
-            delay(SettleDelayMillis)
+            // Sonde sans attendre : elle interroge le service elle-meme, les tuiles de la carte n'y changent
+            // rien. Les 2 s qu'on laissait passer avant retardaient d'autant le rond et le recadrage.
             val viewport = visibleBounds() ?: return
+            if (!CoverageBounds.intersects(bounds, viewport)) onBusy(true)
             if (probe(viewport) != CoverageProbe.Coverage.EMPTY) return
             onBusy(true)
             fitTo(bounds)

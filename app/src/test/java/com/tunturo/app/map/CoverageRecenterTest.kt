@@ -40,10 +40,7 @@ class CoverageRecenterTest {
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
-        assertTrue("rond visible pendant l'attente", recorder.busy)
-        assertNull(recorder.fittedTo)
-        advanceTimeBy(CoverageRecenter.SettleDelayMillis + 1)
-        assertEquals(franceBounds, recorder.fittedTo)
+        assertEquals("recadre sans delai", franceBounds, recorder.fittedTo)
         assertTrue("rond visible pendant le deplacement", recorder.busy)
         job.join()
         assertFalse(recorder.busy)
@@ -64,10 +61,8 @@ class CoverageRecenterTest {
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
-        assertFalse("pas de rond avant la sonde", recorder.busy)
-        advanceTimeBy(CoverageRecenter.SettleDelayMillis + 1)
         assertTrue(recorder.busy)
-        assertEquals(franceBounds, recorder.fittedTo)
+        assertEquals("recadre sans delai", franceBounds, recorder.fittedTo)
         job.join()
         assertFalse(recorder.busy)
     }
@@ -80,13 +75,16 @@ class CoverageRecenterTest {
         assertEquals(listOf(true, false), recorder.busyChanges)
     }
 
-    @Test fun `un autre fond choisi pendant l'attente cache le rond`() = runTest {
+    @Test fun `un autre fond choisi pendant la sonde cache le rond`() = runTest {
         val recorder = Recorder()
+        val probeStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
         val job = launch {
-            CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.EMPTY },
+            CoverageRecenter.run(franceBounds, { madridZoom18 },
+                { probeStarted.complete(Unit); kotlinx.coroutines.awaitCancellation() },
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
+        assertTrue(probeStarted.isCompleted)
         assertTrue(recorder.busy)
         job.cancel()
         runCurrent()

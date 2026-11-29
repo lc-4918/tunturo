@@ -221,10 +221,11 @@ internal fun rememberCoverageRecentering(
     positioned: Boolean,
 ): State<Boolean> {
     val busy = remember { mutableStateOf(false) }
-    val currentPositioned by rememberUpdatedState(positioned)
     val currentProviders by rememberUpdatedState(providers)
-    LaunchedEffect(settings.defaultBasemapId, styleTick) {
-        if (styleTick == 0 || !currentPositioned) return@LaunchedEffect
+    // Une fois par fond choisi, et au lancement quand la carte est posee : un rechargement du style ne
+    // relance plus la sonde (il l'annulait et la reprenait au debut, ce qui pouvait la repousser sans fin).
+    LaunchedEffect(settings.defaultBasemapId, positioned) {
+        if (styleTick == 0 || !positioned) return@LaunchedEffect
         val basemapId = settings.defaultBasemapId
         val provider = currentProviders.firstOrNull { it.id == basemapId } ?: return@LaunchedEffect
         val bounds = CoverageBounds.of(provider) ?: return@LaunchedEffect
@@ -232,9 +233,11 @@ internal fun rememberCoverageRecentering(
             bounds = bounds,
             visibleBounds = { controller.visibleBounds() },
             probe = { viewport ->
-                val zoom = controller.cameraState()?.third?.toInt()
-                if (zoom == null) CoverageProbe.Coverage.UNKNOWN
+                val zoom = controller.cameraState()?.third
+                val verdict = if (zoom == null) CoverageProbe.Coverage.UNKNOWN
                 else CoverageProbe.probe(provider, viewport, zoom)
+                android.util.Log.i("CoverageRecenter", "${provider.id} zoom=$zoom vue=$viewport -> $verdict")
+                verdict
             },
             fitTo = { target -> controller.fitTo(target.west, target.south, target.east, target.north) },
             onBusy = { busy.value = it },

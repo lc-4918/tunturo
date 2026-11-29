@@ -38,6 +38,20 @@ class CoverageProbeTest {
         assertEquals(Coverage.UNKNOWN, CoverageProbe.classify(200, ByteArray(0)))
     }
 
+    // --- tileZoom : le niveau de tuile affiche ---
+
+    /** Plancenoit au zoom 12,9 de la camera : la carte montre des tuiles 256 px du niveau 14. */
+    @Test fun `des tuiles de 256 px se sondent un niveau au-dessus du zoom de la camera, arrondi`() {
+        assertEquals(14, CoverageProbe.tileZoom(12.9, 256))
+        assertEquals(13, CoverageProbe.tileZoom(12.2, 256))
+        assertEquals(13, CoverageProbe.tileZoom(12.0, 256))
+    }
+
+    @Test fun `des tuiles de 512 px se sondent au zoom de la camera, arrondi`() {
+        assertEquals(13, CoverageProbe.tileZoom(12.6, 512))
+        assertEquals(12, CoverageProbe.tileZoom(12.4, 512))
+    }
+
     // --- isBlank : ce que montre l'image ---
 
     @Test fun `une image toute blanche est vide`() {
@@ -73,6 +87,19 @@ class CoverageProbeTest {
     @Test fun `un seul pixel different suffit a valoir donnee`() {
         val px = uniform(0xFFFFFFFF.toInt())
         px[px.size / 2] = 0xFF8B4513.toInt()   // une courbe de niveau sur une tuile presque vide
+        assertFalse(CoverageProbe.isBlank(px))
+    }
+
+    /** Le blanc hors zone de l'IGN en JPEG : 253, 254 et 255 melanges (tuile de Bouillon, Belgique, z17). */
+    @Test fun `un blanc au bruit de compression pres est vide`() {
+        val shades = intArrayOf(0xFFFFFFFF.toInt(), 0xFFFEFEFE.toInt(), 0xFFFDFDFD.toInt())
+        assertTrue(CoverageProbe.isBlank(IntArray(256) { shades[it % shades.size] }))
+    }
+
+    /** Un trait pale sur du blanc depasse le bruit de compression : c'est une donnee. */
+    @Test fun `un trait pale sur du blanc est une donnee`() {
+        val px = uniform(0xFFFFFFFF.toInt())
+        px[10] = 0xFFF0F0F0.toInt()
         assertFalse(CoverageProbe.isBlank(px))
     }
 

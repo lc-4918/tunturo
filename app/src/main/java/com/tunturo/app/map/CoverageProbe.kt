@@ -36,22 +36,26 @@ object CoverageProbe {
      *  souvent un blanc cassé plutôt qu'un #FFFFFF exact (compression JPEG, fond de page du serveur). */
     private const val WHITE_MIN = 0xF0
 
+    /** L'ecart que la compression JPEG laisse entre les pixels d'une tuile d'une seule couleur. Un trait de
+     *  carte (courbe de niveau, route) s'en ecarte de bien plus. */
+    private const val JPEG_NOISE = 6
+
     /** Sonde brève : la carte est déjà à l'écran, un appelant qui attend ne sert à rien. */
     private const val CONNECT_TIMEOUT_MS = 4_000
     private const val READ_TIMEOUT_MS = 6_000
 
     /**
-     * Le fond couvre-t-il [viewport] ? [zoom] est celui de la caméra, ramené dans la plage servie par
-     * le fond : hors plage, le service répond une erreur qui ne dit rien de sa couverture (l'OS
+     * Le fond couvre-t-il [viewport] ? [cameraZoom] est celui de la caméra, traduit en niveau de tuile
+     * (cf. [tileZoom]) puis ramené dans la plage servie par le fond : hors plage, le service répond une erreur qui ne dit rien de sa couverture (l'OS
      * britannique renvoie 400 sous le zoom 7, partout, y compris en plein Pays de Galles).
      */
-    suspend fun probe(provider: ProviderEntity, viewport: Bbox, zoom: Int): Coverage {
+    suspend fun probe(provider: ProviderEntity, viewport: Bbox, cameraZoom: Double): Coverage {
         val bounds = CoverageBounds.of(provider) ?: return Coverage.UNKNOWN
         if (!CoverageBounds.intersects(bounds, viewport)) return Coverage.EMPTY
 
         val lon = (viewport.west + viewport.east) / 2
         val lat = (viewport.south + viewport.north) / 2
-        val z = zoom.coerceIn(provider.minZoom, provider.maxZoom)
+        val z = tileZoom(cameraZoom, provider.tileSize).coerceIn(provider.minZoom, provider.maxZoom)
         val (x, y) = TileMath.tileAt(lon, lat, z)
         val url = TileUrl.build(provider, x, y, z)
         val res = withContext(Dispatchers.IO) {
@@ -59,6 +63,16 @@ object CoverageProbe {
         } ?: return Coverage.UNKNOWN
         return classify(res.status, res.body)
     }
+
+    /**
+     * Le niveau des tuiles que la carte affiche au zoom [cameraZoom] de la caméra : celle qu'il faut sonder.
+     * MapLibre compte ses zooms en tuiles de 512 px, d'ou un niveau de plus pour des tuiles de 256 px, et
+     * arrondit au plus proche pour une source raster (coveringZoomLevel). Sonder au zoom de la camera
+     * tronque demandait une tuile un ou deux niveaux trop haut : au-dessus de Plancenoit, au zoom 12,9,
+     * l'ecran montrait le blanc du niveau 14 de Scan 25 et la sonde voyait la carte d'ensemble du niveau 12.
+     */
+    fun tileZoom(cameraZoom: Double, tileSize: Int): Int =
+        kotlin.math.round(cameraZoom + kotlin.math.log2(512.0 / tileSize.coerceAtLeast(1))).toInt()
 
     /** Verdict sur une réponse de tuile. Séparé de [probe] pour être vérifiable sans réseau. */
     fun classify(status: Int, body: ByteArray?): Coverage = when {
@@ -96,13 +110,19 @@ object CoverageProbe {
     fun isBlank(pixels: IntArray): Boolean {
         if (pixels.isEmpty()) return false
         if (pixels.all { (it ushr 24 and 0xFF) == 0 }) return true
-        val first = pixels[0]
-        if (pixels.any { it != first }) return false
-        val r = first ushr 16 and 0xFF
-        val g = first ushr 8 and 0xFF
-        val b = first and 0xFF
+        // Uniforme a la compression pres : le blanc "hors zone" de l'IGN, en JPEG, vaut 253, 254 ou 255
+        // selon le pixel (tuile de Bouillon, en Belgique, au zoom 17). Exiger un blanc identique partout
+        // laissait croire a une carte, et le recadrage n'avait pas lieu.
+        val channels = pixels.map { Triple(it ushr 16 and 0xFF, it ushr 8 and 0xFF, it and 0xFF) }
+        val spread = maxOf(
+            channels.maxOf { it.first } - channels.minOf { it.first },
+            channels.maxOf { it.second } - channels.minOf { it.second },
+            channels.maxOf { it.third } - channels.minOf { it.third },
+        )
+        if (spread > JPEG_NOISE) return false
         // Uniforme ET blanc : un bleu de pleine mer ou un vert de forêt est une donnée, pas un vide.
-        return r >= WHITE_MIN && g >= WHITE_MIN && b >= WHITE_MIN &&
-            abs(r - g) <= 8 && abs(g - b) <= 8
+        return channels.all { (r, g, b) ->
+            r >= WHITE_MIN && g >= WHITE_MIN && b >= WHITE_MIN && abs(r - g) <= 8 && abs(g - b) <= 8
+        }
     }
 }

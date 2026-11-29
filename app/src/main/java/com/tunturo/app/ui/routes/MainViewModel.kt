@@ -1051,7 +1051,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun selectBasemap(id: String) = viewModelScope.launch {
         val s = repo.settings.get() ?: return@launch
-        val problem = keyedProvidersOf(id, providers.value, composites.value).firstNotNullOfOrNull { keyProblemOf(it) }
+        // Une cle deja verifiee cette session ne se redemande pas : la requete retardait d'autant le
+        // changement de fond, a chaque fois.
+        val problem = keyedProvidersOf(id, providers.value, composites.value)
+            .filterNot { "${it.id}|${it.apiKey.orEmpty()}" in checkedBasemapKeys }
+            .firstNotNullOfOrNull { keyProblemOf(it) }
         if (problem != null) {
             _basemapKeyNotice.value = problem
             return@launch

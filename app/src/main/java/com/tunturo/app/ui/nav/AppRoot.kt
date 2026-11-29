@@ -1,18 +1,14 @@
 package com.tunturo.app.ui.nav
 
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.tunturo.app.ui.components.BusySpinner
 import com.tunturo.app.ui.routes.MainScreen
 import com.tunturo.app.routing.offline.ZoneUpdateNotice
 import com.tunturo.app.ui.settings.SETTINGS_TAB_ZONES
@@ -21,6 +17,8 @@ import com.tunturo.app.update.ReleaseInfo
 import com.tunturo.app.update.UpdateCheck
 import com.tunturo.app.update.UpdateFlow
 import com.tunturo.app.update.UpdateManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Les réglages s'affichent en superposition (Box), sans détruire MainScreen ni la carte.
@@ -29,12 +27,6 @@ import com.tunturo.app.update.UpdateManager
 @Composable
 fun AppRoot(autoCheckUpdates: Boolean) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    // Chaque demande de telechargement d'une zone, depuis les reglages : un compteur, que la carte suit.
-    // Les reglages se referment, et c'est la carte qui ouvre son cadrage - elle seule sait ou elle en est.
-    var downloadArea by rememberSaveable { mutableIntStateOf(0) }
-    // Les reglages se referment, la carte reprend la main, et le cadrage s'ouvre : trois etapes, et entre
-    // le tap et la derniere il se passe un temps que rien n'annoncait.
-    var cadrageEnAttente by remember { mutableStateOf(false) }
     // La notification "zone a mettre a jour" touchee : les reglages s'ouvrent sur l'onglet Carte, sous le calcul d'itineraire,
     // ou sont les zones (cf. ZoneUpdateCheck).
     var requestedSettingsTab by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -46,20 +38,15 @@ fun AppRoot(autoCheckUpdates: Boolean) {
         }
     }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-        MainScreen(onSettings = { showSettings = true }, settingsOpen = showSettings,
-            downloadAreaRequest = downloadArea,
-            onDownloadAreaReady = { cadrageEnAttente = false })
+        MainScreen(onSettings = { showSettings = true }, settingsOpen = showSettings)
         if (showSettings) {
             BackHandler { showSettings = false }
             SettingsScreen(
                 onBack = { showSettings = false },
-                onDownloadArea = { showSettings = false; downloadArea++; cadrageEnAttente = true },
                 requestedTab = requestedSettingsTab,
                 onRequestedTabShown = { requestedSettingsTab = null },
             )
         }
-        // Par-dessus les deux ecrans : c'est leur passage de l'un a l'autre qu'il annonce.
-        if (cadrageEnAttente) BusySpinner()
     }
 
     // Verification au demarrage, une seule fois par lancement : la cle du remember ne depend de rien, donc

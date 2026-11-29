@@ -318,71 +318,32 @@ class ExpertModeUiTest {
         compose.onAllNodesWithText(app.getString(res).uppercase(), substring = true).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * Les fonds de plan en tete de l'onglet Carte : deux lignes qui s'ouvrent en accordeon, et plus
-     * d'onglet Tuiles. Le gestionnaire de couches reste un reglage expert.
+     * Les cartes se gerent dans le gestionnaire de couches : l'onglet Carte n'a plus ni leurs lignes ni
+     * leurs gestes (importer, telecharger, creer un composite).
      */
-    @Test fun `les cartes en ligne s'ouvrent en accordeon avec leurs gestes`() {
+    @Test fun `l'onglet Carte n'a plus de lignes de cartes`() {
         reglagesEnMode(expert = false)
         val online = runBlocking { app.repository.providers.all().first() }.first { it.type != "MBTILES" }
-        fun shown() = compose.onAllNodesWithText(online.name).fetchSemanticsNodes().isNotEmpty()
-        compose.waitUntil(5_000) { present(R.string.settings_line_online_maps) }
-        assertTrue(present(R.string.settings_line_offline_maps))
-        assertFalse("replie", shown())
-        compose.onNodeWithText(app.getString(R.string.settings_line_online_maps), substring = true).performClick()
-        compose.waitUntil(5_000) { shown() }
-        assertTrue("exporter", present(R.string.action_export))
-        assertFalse("le type ne s'ecrit plus", compose.onAllNodesWithText(online.type).fetchSemanticsNodes().isNotEmpty())
-        // Un appui sur la ligne referme l'accordeon.
-        // Dans la marge de gauche de la ligne : le milieu porte ses gestes, et le libelle son "i".
-        compose.onNodeWithText(app.getString(R.string.settings_line_online_maps), substring = true)
-            .performTouchInput { click(Offset(4f, centerY)) }
-        compose.waitUntil(5_000) { !shown() }
+        compose.waitUntil(5_000) { present(R.string.settings_label_gps_marker_style) || present(R.string.settings_sw_planner) }
+        assertFalse(compose.onAllNodesWithText(online.name).fetchSemanticsNodes().isNotEmpty())
+        assertFalse(present(R.string.action_import))
+        assertFalse(present(R.string.offline_action_download))
+        assertFalse(present(R.string.layer_action_create_composite))
     }
 
-    @Test fun `les cartes hors ligne portent Importer et Telecharger sur leur ligne`() {
+    @Test fun `l'onglet Parcours ne se montre qu'en mode expert`() {
         reglagesEnMode(expert = false)
-        compose.waitUntil(5_000) { present(R.string.settings_line_offline_maps) }
-        assertFalse("ferme : pas de geste", present(R.string.offline_action_download))
-        compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps)).performClick()
-        compose.waitUntil(5_000) { present(R.string.offline_action_download) }
-        assertTrue(present(R.string.action_import))
-        assertFalse("le composite a sa propre ligne", present(R.string.action_create_composite))
-        // Ligne a ligne : les gestes sont dans la ligne meme, pas dans un en-tete en dessous.
-        val lineBounds = compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps))
-            .fetchSemanticsNode().boundsInRoot
-        val downloadBounds = compose.onNodeWithText(app.getString(R.string.offline_action_download), useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue("Telecharger sur la ligne", downloadBounds.center.y in lineBounds.top..lineBounds.bottom)
-        compose.onNodeWithText(app.getString(R.string.settings_line_offline_maps))
-            .performTouchInput { click(Offset(4f, centerY)) }
-        compose.waitUntil(5_000) { !present(R.string.offline_action_download) }
-    }
-
-    @Test fun `les cartes composites ont leur ligne, avec Nouveau qui ouvre l'editeur`() {
-        reglagesEnMode(expert = false)
-        compose.waitUntil(5_000) { present(R.string.settings_line_composite_maps) }
-        assertFalse("ferme : pas de geste", present(R.string.action_create_composite))
-        compose.onNodeWithText(app.getString(R.string.settings_line_composite_maps))
-            .performScrollTo().performTouchInput { click(Offset(4f, centerY)) }
-        compose.waitUntil(5_000) { present(R.string.action_create_composite) }
-        assertFalse("pas de telechargement ici", present(R.string.offline_action_download))
-        compose.onNodeWithText(app.getString(R.string.action_create_composite)).performScrollTo().performClick()
-        compose.waitUntil(5_000) { present(R.string.dialog_composite_title) }
-    }
-
-    @Test fun `l'onglet Parcours et le gestionnaire de couches ne se montrent qu'en mode expert`() {
-        reglagesEnMode(expert = false)
-        compose.waitUntil(5_000) { present(R.string.settings_line_online_maps) }
+        compose.waitUntil(5_000) { present(R.string.settings_tab_map) }
         assertFalse("onglet Parcours", present(R.string.settings_tab_routes))
-        defileVers(app.getString(R.string.settings_label_gps_marker_style))
-        assertFalse("gestionnaire de couches", present(R.string.settings_section_layer_manager))
     }
 
-    @Test fun `en mode expert, le gestionnaire de couches ouvre le groupe Presentation`() {
+    /** La largeur et l'opacite du panneau se reglent dans son en-tete : plus dans le groupe Presentation. */
+    @Test fun `en mode expert, le groupe Presentation n'a plus le gestionnaire de couches`() {
         reglagesEnMode(expert = true)
         compose.waitUntil(5_000) { present(R.string.settings_tab_routes) }
-        defileVers(app.getString(R.string.settings_section_layer_manager))
-        assertTrue(present(R.string.settings_section_layer_manager))
+        defileVers(app.getString(R.string.settings_sw_scale))
+        assertFalse(present(R.string.settings_label_panel_width))
+        assertFalse(present(R.string.settings_label_panel_opacity))
     }
 
     /** La discipline par defaut et l'itineraire hors ligne se deplient sous le calcul d'itineraire. */

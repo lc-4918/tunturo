@@ -153,10 +153,6 @@ import com.tunturo.app.ui.poi.PoiState
 fun MainScreen(
     onSettings: () -> Unit,
     settingsOpen: Boolean = false,
-    /** Compteur des demandes de telechargement d'une zone, venues des reglages (cf. AppRoot). */
-    downloadAreaRequest: Int = 0,
-    /** Le cadrage d'une zone est ouvert : ce qui l'attendait peut cesser de l'annoncer (cf. AppRoot). */
-    onDownloadAreaReady: () -> Unit = {},
     vm: MainViewModel = viewModel(),
     // La carte, en parametre pour qu'un test puisse composer l'ecran sans les natifs de MapLibre (cf.
     // MapSurface). En production, c'est la vraie : l'appel de AppRoot ne la nomme pas.
@@ -234,15 +230,6 @@ fun MainScreen(
             // Le cadrage de la zone s'ouvre sur la carte, panneau ferme, comme depuis les reglages.
             onDownloadArea = { chromeState.basemapControlOpen = false; offline.startDrawing { vm.closeProfile() } },
         )
-    }
-
-    // Une zone a telecharger, demandee depuis les reglages : le cadrage s'ouvre sur la carte, profil et
-    // tableau de bord refermes (cf. OfflineFlowState.startDrawing).
-    LaunchedEffect(downloadAreaRequest) {
-        if (downloadAreaRequest > 0) {
-            offline.startDrawing { vm.closeProfile() }
-            onDownloadAreaReady()
-        }
     }
 
     val renderLayers by vm.renderLayers.collectAsState()

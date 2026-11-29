@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListScope
@@ -18,8 +17,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -39,10 +36,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,17 +53,13 @@ import com.tunturo.app.ui.alert.DashboardFontDefaultSp
 import com.tunturo.app.ui.alert.DashboardFontMaxSp
 import com.tunturo.app.ui.alert.DashboardFontMinSp
 import com.tunturo.app.data.db.MaxGpsMarkerSizeDp
-import com.tunturo.app.data.db.MaxMapButtonSizeDp
 import com.tunturo.app.data.db.MaxOffTrackAlertM
 import com.tunturo.app.data.db.MinGpsMarkerSizeDp
-import com.tunturo.app.data.db.MinMapButtonSizeDp
 import com.tunturo.app.data.db.MinOffTrackAlertM
 import com.tunturo.app.data.db.MaxTrackLineWidthDp
 import com.tunturo.app.data.db.MinTrackLineWidthDp
 import com.tunturo.app.data.db.OffTrackAlertStepM
 import com.tunturo.app.data.db.SettingsEntity
-import com.tunturo.app.data.db.CompositeEntity
-import com.tunturo.app.data.db.ProviderEntity
 import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.domain.model.BubblePosition
 import com.tunturo.app.domain.model.GpsMarkerStyle
@@ -76,6 +67,13 @@ import com.tunturo.app.location.AlertWakeScreen
 import com.tunturo.app.location.alertSoundTitle
 import com.tunturo.app.ui.components.ColorPickerDialog
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.tunturo.app.data.db.MaxMapButtonSizeDp
+import com.tunturo.app.data.db.MinMapButtonSizeDp
 
 /**
  * L'onglet Carte : ce qui se voit sur la carte et ce qui s'y allume.
@@ -109,15 +107,13 @@ import kotlinx.coroutines.launch
  */
 internal fun LazyListScope.mapTab(
     cur: SettingsEntity, vm: SettingsViewModel, groupes: TabGroups,
-    providers: List<ProviderEntity>, composites: List<CompositeEntity>, basemaps: BasemapSettingsState,
     /** On arrive pour les zones de l'itineraire hors ligne : le calcul d'itineraire s'ouvre d'office. */
     revealRoutingZones: Boolean = false,
 ) {
     val onglet = SettingsTabScope(this, groupes)
     onglet.run {
-    // Les fonds de plan d'abord, en ligne puis hors ligne, sans titre au-dessus : c'est ce qu'on vient
-    // chercher le plus souvent dans cet onglet (cf. basemapBlocs).
-    basemapBlocs(cur, providers, composites, vm, basemaps)
+    // Les cartes elles-memes (en ligne, hors ligne, composites) se gerent dans le gestionnaire de couches,
+    // sur la carte : l'onglet ne regle plus que ce qui l'entoure.
 
     /*
      * Hors mode expert, ni groupe ni rubrique : une carte par bouton de la carte, espacees, et le repere de
@@ -130,12 +126,8 @@ internal fun LazyListScope.mapTab(
      * carte, au bouton a trois etats du coin bas-droit (cf. MapBottomRightControls).
      */
     if (!cur.expertMode) {
-        bloc {
-            Column {
-                Spacer(Modifier.height(MapCardGap))
-                MapButtonCards(cur, vm, revealRoutingZones)
-            }
-        }
+        // Premier bloc de l'onglet : pas d'ecart au-dessus.
+        bloc { MapButtonCards(cur, vm, revealRoutingZones) }
         bloc {
             Spacer(Modifier.height(MapCardGap))
             GpsMarkerSettings(cur, vm, expert = false)
@@ -161,9 +153,6 @@ internal fun LazyListScope.mapTab(
     bloc(R.string.settings_section_map_dressing) {
         GroupTitle(stringResource(R.string.settings_section_map_dressing))
         SettingsCard {
-            // Le gestionnaire de couches en tete : le panneau des fonds est ce qui se pose le plus sur la carte.
-            LayerManagerLine(cur, vm)
-            RowDivider()
             // Le bouton du gestionnaire de fonds n'est plus un interrupteur d'ici : il suit le mode d'acces
             // aux cartes, choisi a cote de celui du menu lateral (onglet Systeme, Interaction).
             SwitchLine(stringResource(R.string.settings_sw_scale), cur.showScale) { vm.save(cur.copy(showScale = it)) }

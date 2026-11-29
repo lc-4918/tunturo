@@ -126,16 +126,12 @@ const val SETTINGS_TAB_ZONES = SETTINGS_TAB_MAP
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    /** Ferme les reglages et ouvre le cadrage d'une zone a telecharger sur la carte. */
-    onDownloadArea: () -> Unit = {},
     /** L'onglet a montrer, demande d'ailleurs (la notification des zones) ; null si aucun. */
     requestedTab: Int? = null,
     onRequestedTabShown: () -> Unit = {},
     vm: SettingsViewModel = viewModel(),
 ) {
     val s by vm.settings.collectAsState()
-    val providers by vm.providers.collectAsState()
-    val composites by vm.composites.collectAsState()
     val status by vm.status.collectAsState()
     val backupWork by vm.backupWork.collectAsState()
     /*
@@ -150,9 +146,6 @@ fun SettingsScreen(
     val ctx = LocalContext.current
 
     val snackbar = remember { SnackbarHostState() }
-    val mbPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { vm.importMbtiles(it) }
-    }
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
             runCatching {
@@ -274,8 +267,8 @@ fun SettingsScreen(
     LaunchedEffect(routesVisible, tab) {
         if (!routesVisible && tab == SETTINGS_TAB_ROUTES) tab = SETTINGS_TAB_MAP
     }
-    val basemaps = rememberBasemapSettings(vm, onPickMbtiles = { mbPicker.launch("*/*") }, onDownloadArea = onDownloadArea)
-    BasemapSettingsDialogs(basemaps, cur, providers, composites, vm)
+    // La liste de cartes importee attend confirmation avant de remplacer les fonds.
+    ProvidersImportDialog(vm)
 
     // Palette propre a cet ecran : cartes claires sur fond bleute, cf. SettingsPalette.
     ProvideSettingsPalette(dark = isDarkTheme(cur.theme)) {
@@ -457,7 +450,7 @@ fun SettingsScreen(
                         when (currentTab) {
                             SETTINGS_TAB_MAP -> mapTab(
                                 cur, vm, groupesParOnglet.getOrPut(currentTab) { TabGroups() },
-                                providers, composites, basemaps, revealRoutingZones,
+                                revealRoutingZones,
                             )
                             // Les deux autres onglets restent d'une piece pour l'instant : un seul
                             // element de liste, donc composes en entier comme avant.

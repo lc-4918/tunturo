@@ -31,6 +31,13 @@ interface LayerDao {
     @Query("UPDATE layers SET folderId=:folderId WHERE id=:id") suspend fun move(id: Long, folderId: Long?)
     @Query("UPDATE layers SET schemaJson=:schema WHERE id=:id") suspend fun updateSchema(id: Long, schema: String)
     @Query("UPDATE layers SET visible=:v WHERE id=:id") suspend fun setVisible(id: Long, v: Boolean)
+    /**
+     * La visibilite de toutes les couches de ces dossiers, en UNE requete : la liste ne se reemet qu'une fois,
+     * et tous les interrupteurs basculent ensemble. Une ecriture par couche les faisait basculer un a un,
+     * dans le desordre, en plus d'une seconde pour 26 couches.
+     */
+    @Query("UPDATE layers SET visible=:visible WHERE folderId IN (:folderIds)")
+    suspend fun setVisibleInFolders(folderIds: Collection<Long>, visible: Boolean)
     @Query("UPDATE layers SET sortOrder=:o WHERE id=:id") suspend fun setSort(id: Long, o: Int)
     @Query("UPDATE layers SET color=:c WHERE id=:id") suspend fun setColor(id: Long, c: String)
     @Query("UPDATE layers SET slopeColored=:on WHERE id=:id") suspend fun setSlopeColored(id: Long, on: Boolean)

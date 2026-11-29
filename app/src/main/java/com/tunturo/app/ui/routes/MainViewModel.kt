@@ -738,7 +738,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFolderVisible(folderId: Long, visible: Boolean) = viewModelScope.launch {
         val ids = descendantFolderIds(folderId, folders.value)
         val affected = layers.value.filter { it.folderId in ids }
-        affected.forEach { repo.layers.setVisible(it.id, visible) }
+        repo.layers.setVisibleInFolders(ids, visible)
         if (!visible) {
             if (affected.any { it.id == _activeLayerId.value }) closeProfile()
             if (affected.any { it.id == _markerLayerId.value }) closeMarker()

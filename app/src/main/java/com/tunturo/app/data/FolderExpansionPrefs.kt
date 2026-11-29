@@ -15,6 +15,9 @@ object FolderExpansionPrefs {
 
     fun isExpanded(context: Context, folderId: Long): Boolean = folderId.toString() !in readCollapsed(context)
 
+    /** Les dossiers replies, lus d'un coup : la liste a plat du menu les consulte tous a chaque rendu. */
+    fun collapsedFolderIds(context: Context): Set<Long> = readCollapsed(context).mapNotNullTo(HashSet()) { it.toLongOrNull() }
+
     fun setExpanded(context: Context, folderId: Long, expanded: Boolean) {
         val collapsed = readCollapsed(context).toMutableSet()
         if (expanded) collapsed.remove(folderId.toString()) else collapsed.add(folderId.toString())

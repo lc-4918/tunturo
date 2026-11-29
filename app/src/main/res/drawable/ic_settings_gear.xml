@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Engrenage a 8 dents du bouton Parametres du menu lateral, recopie de la maquette validee
+     (tunturo_menu_lateral_rendu.html, icone "cog8") : couronne de 8 dents, rayon exterieur 10,5,
+     rayon interieur 8,3, et moyeu de rayon 3. Grille de 24, contour de 2, sans remplissage. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M10.06,3.93 L10.60,1.59 L13.40,1.59 L13.94,3.93 L16.34,4.92 L18.37,3.65 L20.35,5.63 L19.08,7.66 L20.07,10.06 L22.41,10.60 L22.41,13.40 L20.07,13.94 L19.08,16.34 L20.35,18.37 L18.37,20.35 L16.34,19.08 L13.94,20.07 L13.40,22.41 L10.60,22.41 L10.06,20.07 L7.66,19.08 L5.63,20.35 L3.65,18.37 L4.92,16.34 L3.93,13.94 L1.59,13.40 L1.59,10.60 L3.93,10.06 L4.92,7.66 L3.65,5.63 L5.63,3.65 L7.66,4.92 Z"
+        android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M15,12 A3,3 0 1,1 9,12 A3,3 0 1,1 15,12 Z"
+        android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

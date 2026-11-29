@@ -31,9 +31,8 @@
     <string name="merge_confirm">%1$s will be appended to %2$s, then deleted.</string>
     <string name="reverse_confirm_title">Reverse direction</string>
     <string name="reverse_confirm">The track timestamps will be lost: time running backwards is not a valid track.</string>
-    <string name="search_placeholder">Search a layer</string>
-    <string name="search_no_result">No layer by that name.</string>
-    <string name="action_clear_search">Clear search</string>
+    <string name="search_placeholder">Search a route</string>
+    <string name="search_no_result">No route found. Try another search.</string>
     <string name="settings_section_backup">Backup</string>
     <string name="settings_section_cache">Cache</string>
     <string name="settings_backup_create">Create a backup</string>
@@ -88,8 +87,6 @@
     <string name="action_enable">Enable</string>
     <string name="action_expand">Expand</string>
     <string name="action_expand_image">Expand</string>
-    <string name="action_hide">Hide</string>
-    <string name="action_hide_folder">Hide folder</string>
     <string name="action_import">Import</string>
     <string name="action_increase">+</string>
     <string name="action_menu">Menu</string>
@@ -99,8 +96,6 @@
     <string name="action_ok">OK</string>
     <string name="action_rename">Rename</string>
     <string name="action_reset_north">Reset to north</string>
-    <string name="action_show">Show</string>
-    <string name="action_show_folder">Show folder</string>
     <string name="action_zoom_to_layer">Zoom to layer</string>
     <string name="action_color_layers">Color all layers</string>
     <string name="action_center_on_location">Center on my location</string>
@@ -146,7 +141,6 @@
     <string name="label_root">- Root -</string>
     <string name="label_new_folder">New folder</string>
     <!-- Libelle court du bouton "Nouveau dossier" de l'en-tete du menu, a cote de "Importer". -->
-    <string name="label_folder_short">Folder</string>
     <!-- Recherche de lieu / adresse (geocodage) -->
     <string name="content_desc_geocode_search">Search for a place</string>
     <string name="geocode_search_placeholder">Search for a place</string>
@@ -871,4 +865,16 @@
     <string name="layer_add_online_map">Add an online map</string>
     <string name="layer_delete_map_title">Delete the map?</string>
     <string name="layer_delete_map_text">The map %1$s will be removed from the list. It cannot be recovered.</string>
+    <!-- Menu lateral : recherche, visibilite, suppression d'un itineraire -->
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="action_close_search">Close search</string>
+    <string name="action_show_all">Show all</string>
+    <string name="action_hide_all">Hide all</string>
+    <string name="label_visible_on_map">Visible on the map</string>
+    <string name="search_parent_root">Root</string>
+    <string name="dialog_delete_layer_title">Delete the route?</string>
+    <string name="dialog_delete_layer_text">%1$s will be removed from the library.</string>
 </resources>

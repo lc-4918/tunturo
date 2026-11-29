@@ -31,9 +31,8 @@
     <string name="merge_confirm">%1$s %2$s(r)i gehituko zaio, eta gero ezabatuko da.</string>
     <string name="reverse_confirm_title">Alderantzikatu noranzkoa</string>
     <string name="reverse_confirm">Denbora-markak galduko dira: atzera doan denbora ez da ibilbide baliozkoa.</string>
-    <string name="search_placeholder">Bilatu geruza bat</string>
-    <string name="search_no_result">Ez dago izen horretako geruzarik.</string>
-    <string name="action_clear_search">Garbitu bilaketa</string>
+    <string name="search_placeholder">Bilatu ibilbide bat</string>
+    <string name="search_no_result">Ez da ibilbiderik aurkitu. Aldatu bilaketa.</string>
     <string name="settings_section_backup">Babeskopia</string>
     <string name="settings_section_cache">Cachea</string>
     <string name="settings_backup_create">Sortu babeskopia</string>
@@ -88,8 +87,6 @@
     <string name="action_enable">Gaitu</string>
     <string name="action_expand">Zabaldu</string>
     <string name="action_expand_image">Handitu</string>
-    <string name="action_hide">Ezkutatu</string>
-    <string name="action_hide_folder">Ezkutatu karpeta</string>
     <string name="action_import">Inportatu</string>
     <string name="action_increase">+</string>
     <string name="action_menu">Menua</string>
@@ -99,8 +96,6 @@
     <string name="action_ok">Ados</string>
     <string name="action_rename">Berrizendatu</string>
     <string name="action_reset_north">Berbideratu iparraldera</string>
-    <string name="action_show">Erakutsi</string>
-    <string name="action_show_folder">Erakutsi karpeta</string>
     <string name="action_zoom_to_layer">Zooma geruzan</string>
     <string name="action_color_layers">Geruza guztien kolorea</string>
     <string name="action_center_on_location">Zentratu nire kokapenean</string>
@@ -146,7 +141,6 @@
     <string name="label_root">- Erroa -</string>
     <string name="label_new_folder">Karpeta berria</string>
     <!-- Libelle court du bouton "Nouveau dossier" de l'en-tete du menu, a cote de "Importer". -->
-    <string name="label_folder_short">Karpeta</string>
     <!-- Recherche de lieu / adresse (geocodage) -->
     <string name="content_desc_geocode_search">Bilatu leku bat</string>
     <string name="geocode_search_placeholder">Bilatu leku bat</string>
@@ -871,4 +865,16 @@
     <string name="layer_add_online_map">Lineako mapa bat gehitu</string>
     <string name="layer_delete_map_title">Mapa ezabatu?</string>
     <string name="layer_delete_map_text">%1$s mapa zerrendatik kenduko da. Ezin izango da berreskuratu.</string>
+    <!-- Menu lateral : recherche, visibilite, suppression d'un itineraire -->
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d emaitza</item>
+        <item quantity="other">%1$d emaitza</item>
+    </plurals>
+    <string name="action_close_search">Itxi bilaketa</string>
+    <string name="action_show_all">Erakutsi dena</string>
+    <string name="action_hide_all">Ezkutatu dena</string>
+    <string name="label_visible_on_map">Mapan ikusgai</string>
+    <string name="search_parent_root">Erroa</string>
+    <string name="dialog_delete_layer_title">Ibilbidea ezabatu?</string>
+    <string name="dialog_delete_layer_text">%1$s liburutegitik ezabatuko da.</string>
 </resources>

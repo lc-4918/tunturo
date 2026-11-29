@@ -27,6 +27,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.tunturo.app.R
 import com.tunturo.app.data.db.BasemapControlMode
 import com.tunturo.app.data.db.LayerEntity
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import com.tunturo.app.data.db.FolderEntity
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.location.LocationHub
 import com.tunturo.app.domain.geo.RecordingPhase
@@ -35,6 +41,7 @@ import com.tunturo.app.location.TrackWatch
 import com.tunturo.app.ui.planner.StepTarget
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.MapSurface
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -813,9 +820,9 @@ class MainScreenUiTest {
     }
 
     /**
-     * L'en-tete du menu porte "Importer" et "Dossier" en toutes lettres ; "Dossier" garde, pour la lecture
-     * d'ecran, le nom complet du geste. Et un dossier se lit tel qu'on l'a nomme : les capitales qui
-     * l'affichaient autrefois sont tombees.
+     * La barre du bas du menu porte "Importer" en toutes lettres ; le bouton carre du nouveau dossier n'a
+     * qu'une icone, et son nom complet pour la lecture d'ecran (maquette du 2026-11-29). Et un dossier se
+     * lit tel qu'on l'a nomme : les capitales qui l'affichaient autrefois sont tombees.
      */
     @Test fun `un dossier cree depuis le menu garde son nom tel qu'on l'a tape`() {
         reglages { it.copy(sideMenuMode = "both") }
@@ -824,7 +831,7 @@ class MainScreenUiTest {
         compose.onNodeWithContentDescription(libelle(R.string.action_menu)).performClick()
         attend { alEcran(R.string.search_placeholder) }
         assertTrue("Importer", texte(R.string.action_import))
-        assertTrue("Dossier", texte(R.string.label_folder_short))
+        assertTrue("Parametres", alEcran(R.string.settings_title))
 
         compose.onNodeWithContentDescription(libelle(R.string.label_new_folder)).performClick()
         attend { texte(R.string.action_create) }
@@ -832,5 +839,109 @@ class MainScreenUiTest {
         compose.onNodeWithText(libelle(R.string.action_create)).performClick()
         attend { texteBrut("Alpes du Nord") }
         assertFalse("plus de capitales", texteBrut("ALPES DU NORD"))
+    }
+
+    // ---------- Le menu lateral refait (maquette validee le 2026-11-29) ----------
+
+    private fun openDrawer() {
+        reglages { it.copy(sideMenuMode = "both") }
+        ecran()
+        attend { affiche(R.string.action_menu) }
+        compose.onNodeWithContentDescription(libelle(R.string.action_menu)).performClick()
+        attend { alEcran(R.string.search_placeholder) }
+    }
+
+    private fun insertFolder(name: String): Long = runBlocking { app.repository.folders.insert(FolderEntity(name = name)) }
+
+    private fun insertLibraryLayer(name: String, folderId: Long?, visible: Boolean = true): Long = runBlocking {
+        val fileName = "drawer-${name.hashCode()}.geojson"
+        java.io.File(java.io.File(app.filesDir, "layers").apply { mkdirs() }, fileName)
+            .writeText("""{"type":"FeatureCollection","features":[]}""")
+        app.repository.layers.insert(LayerEntity(name = name, folderId = folderId, geometryFile = fileName, visible = visible))
+    }
+
+    /**
+     * Fait venir une ligne du menu a l'ecran. La liste est virtualisee : une ligne hors de l'ecran n'est
+     * pas composee, et les tests precedents de la classe peuvent avoir allonge la bibliotheque.
+     */
+    private fun waitForTag(tag: String) {
+        attend {
+            runCatching { compose.onNodeWithTag("drawer_list").performScrollToNode(hasTestTag(tag)) }.isSuccess
+        }
+        compose.waitForIdle()
+    }
+
+    /** La recherche met la liste a plat, chaque resultat avec son dossier ; sa croix la referme et l'efface. */
+    @Test fun `drawer search lists hits flat with their folder and closes on its cross`() {
+        val folderId = insertFolder("Alpes")
+        insertLibraryLayer("Col du Galibier", folderId)
+        insertLibraryLayer("Mont Ventoux", null)
+        val ventouxId = runBlocking { app.repository.layers.all().first() }.first { it.name == "Mont Ventoux" }.id
+        openDrawer()
+        waitForTag("layer_row_$ventouxId")
+
+        compose.onNodeWithTag("drawer_search").performClick()
+        compose.onNodeWithTag("drawer_search_field").performTextInput("galibier")
+        attend { texteBrut(app.resources.getQuantityString(R.plurals.search_result_count, 1, 1)) }
+        assertTrue("le dossier parent dans la ligne secondaire", texteBrut("Alpes"))
+        assertFalse("ce qui ne repond pas sort de la liste", texteBrut("Mont Ventoux"))
+
+        compose.onNodeWithTag("drawer_search_field").performTextInput("zzz")
+        attend { texte(R.string.search_no_result) }
+
+        compose.onNodeWithTag("drawer_search_close").performClick()
+        waitForTag("layer_row_$ventouxId")
+        assertTrue("le champ est referme", compose.onAllNodesWithTag("drawer_search_field").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** L'interrupteur d'un dossier est allume des qu'une couche l'est, et l'eteindre les masque toutes. */
+    @Test fun `folder switch hides every layer under it`() {
+        val folderId = insertFolder("Raids")
+        val shown = insertLibraryLayer("Larzac", folderId, visible = true)
+        val hidden = insertLibraryLayer("Aubrac", folderId, visible = false)
+        openDrawer()
+        waitForTag("folder_visible_$folderId")
+
+        compose.onNodeWithTag("folder_visible_$folderId").assertIsOn().performClick()
+        // L'interrupteur se relit de la base : eteint, c'est que l'ecriture est faite.
+        attend { runCatching { compose.onNodeWithTag("folder_visible_$folderId").assertIsOff(); true }.getOrDefault(false) }
+        assertEquals(false, runBlocking { app.repository.layers.byId(shown)?.visible })
+        assertEquals(false, runBlocking { app.repository.layers.byId(hidden)?.visible })
+    }
+
+    /** Toucher un itineraire le cadre sur la carte : le menu se referme pour la montrer. */
+    @Test fun `tapping a route closes the drawer to show it`() {
+        val id = insertLibraryLayer("Boucle du Plantaurel", null)
+        openDrawer()
+        waitForTag("layer_row_$id")
+        compose.onNodeWithTag("layer_row_$id").performClick()
+        attend { !alEcran(R.string.search_placeholder) }
+    }
+
+    /** "Supprimer" demande confirmation : rien ne part avant le second appui. */
+    @Test fun `deleting a route asks for confirmation first`() {
+        val id = insertLibraryLayer("Sortie du dimanche", null)
+        openDrawer()
+        waitForTag("layer_menu_$id")
+        compose.onNodeWithTag("layer_menu_$id").performClick()
+        compose.onNode(hasText(libelle(R.string.action_delete)) and hasAnyAncestor(isPopup())).performClick()
+        attend { texte(R.string.dialog_delete_layer_title) }
+        assertNotNull("pas encore supprime", runBlocking { app.repository.layers.byId(id) })
+
+        compose.onNodeWithTag("delete_layer_confirm").performClick()
+        attend { runBlocking { app.repository.layers.byId(id) } == null }
+    }
+
+    /** "Deplacer..." est de retour dans le menu d'un itineraire, alternative au glisser-deposer. */
+    @Test fun `route menu offers move to a folder`() {
+        val folderId = insertFolder("Projets")
+        val id = insertLibraryLayer("Valence - Madrid", null)
+        openDrawer()
+        waitForTag("layer_menu_$id")
+        compose.onNodeWithTag("layer_menu_$id").performClick()
+        compose.onNode(hasText(libelle(R.string.action_move)) and hasAnyAncestor(isPopup())).performClick()
+        attend { texte(R.string.dialog_move_to_title) }
+        compose.onNode(hasText("Projets") and hasAnyAncestor(isDialog())).performClick()
+        attend { runBlocking { app.repository.layers.byId(id)?.folderId } == folderId }
     }
 }

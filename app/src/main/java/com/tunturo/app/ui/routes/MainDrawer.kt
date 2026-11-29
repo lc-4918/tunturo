@@ -1,7 +1,5 @@
 package com.tunturo.app.ui.routes
 
-import com.tunturo.app.ui.components.SheetRoundButton
-import com.tunturo.app.ui.theme.brandedText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import com.tunturo.app.data.FolderExpansionPrefs
@@ -14,22 +12,12 @@ import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.positionChange
 import com.tunturo.app.domain.model.RoutingProfile
-import com.tunturo.app.ui.settings.routingProfileIcon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -44,37 +32,25 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.graphics.toColorInt
 import com.tunturo.app.R
 import com.tunturo.app.data.db.FolderEntity
@@ -83,7 +59,6 @@ import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.ui.components.ColorPickerDialog
 import com.tunturo.app.ui.components.CompactOutlinedTextField
-import com.tunturo.app.ui.components.tintedFieldColors
 import com.tunturo.app.routing.GpxWriter
 import com.tunturo.app.ui.settings.ProvideSettingsPalette
 import com.tunturo.app.ui.settings.settingsPalette
@@ -101,61 +76,13 @@ import com.tunturo.app.ui.planner.DetailsRubrics
 import com.tunturo.app.ui.planner.ElevationRubric
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.ui.planner.PlannerViewer
-import kotlinx.coroutines.launch
 
 /**
- * Le menu lateral : l'arborescence des dossiers et des couches, ses lignes, son glisser-deposer.
+ * Le menu lateral : son contenu (DrawerContent), ses menus, ses fenetres de statistiques et ses boites.
  *
- * Sorti de `MainScreen`, ou il tenait sept cents lignes au milieu de la carte, du profil et des
- * infobulles. Rien n'y a change : ce sont les memes composables, appeles au meme endroit. Ce qui change
- * est qu'on peut desormais lire une ligne de l'arbre sans traverser tout le reste.
+ * Refait le 2026-11-29 d'apres la maquette validee : l'arbre mis a plat est dans DrawerTree, ses lignes
+ * dans DrawerRows, l'en-tete, la liste et la barre du bas dans DrawerList.
  */
-
-/** Zone de dépose visée dans la ligne survolée. */
-internal enum class HoverZone { BEFORE, INTO, AFTER }
-
-/** État d'un drag en cours : type/id de l'item déplacé et l'écart cumulé (non borné) depuis le début. */
-internal data class DragInfo(val kind: String, val id: Long, val offset: Float)
-
-/** Ligne actuellement survolée et zone visée dedans. */
-internal data class HoverTarget(val kind: String, val id: Long, val zone: HoverZone)
-
-/** Contexte partagé transmis à tout l'arbre pour le drag & drop (positions des lignes, item en cours de drag, cible de dépose). */
-internal class DragCtx(
-    val rowBounds: MutableMap<Pair<String, Long>, Float>,
-    val dragInfo: DragInfo?,
-    val hoverTarget: HoverTarget?,
-    val onStart: (String, Long) -> Unit,
-    val onDrag: (String, Long, Float) -> Unit,
-    val onEnd: (String, Long) -> Unit,
-)
-
-/** Vrai si `candidateId` est un descendant (direct ou indirect) de `ancestorId`, pour éviter les cycles au drop. */
-internal fun isDescendantFolder(candidateId: Long, ancestorId: Long, folders: List<FolderEntity>): Boolean {
-    var cur = folders.firstOrNull { it.id == candidateId }?.parentId
-    while (cur != null) {
-        if (cur == ancestorId) return true
-        cur = folders.firstOrNull { it.id == cur }?.parentId
-    }
-    return false
-}
-
-internal fun parentIdOf(
-    kind: String, id: Long, folders: List<FolderEntity>, layers: List<LayerEntity>,
-): Long? = when (kind) {
-    "folder" -> folders.firstOrNull { it.id == id }?.parentId
-    else -> layers.firstOrNull { it.id == id }?.folderId
-}
-
-/** Fusionne dossiers + couches d'un même parent en une seule liste triée par ordre unifié. */
-internal fun combinedChildren(parentId: Long?, folders: List<FolderEntity>, layers: List<LayerEntity>): List<Any> {
-    val f = folders.filter { it.parentId == parentId }
-    val l = layers.filter { it.folderId == parentId }
-    fun order(e: Any): Int = when (e) { is FolderEntity -> e.sortOrder; is LayerEntity -> e.sortOrder; else -> 0 }
-    fun typeRank(e: Any): Int = if (e is FolderEntity) 0 else 1
-    fun idOf(e: Any): Long = when (e) { is FolderEntity -> e.id; is LayerEntity -> e.id; else -> 0L }
-    return (f + l).sortedWith(compareBy({ order(it) }, { typeRank(it) }, { idOf(it) }))
-}
 
 /** Vibration plus marquée que le retour haptique système par défaut, pour le démarrage d'un drag. */
 internal fun strongHaptic(context: Context) {
@@ -174,137 +101,6 @@ internal fun strongHaptic(context: Context) {
 
 internal fun applyMove(vm: MainViewModel, kind: String, id: Long, target: Long?) {
     when (kind) { "folder" -> vm.moveFolder(id, target); "layer" -> vm.moveLayer(id, target) }
-}
-
-@Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun FolderNode(
-    folder: FolderEntity, allFolders: List<FolderEntity>, allLayers: List<LayerEntity>,
-    depth: Int, vm: MainViewModel, dctx: DragCtx,
-    onRename: (String, Long, String) -> Unit, onMove: (String, Long) -> Unit, onNewFolder: (Long?) -> Unit, onZoom: (String, Long) -> Unit,
-    importingIds: ImportSpinners, layerActions: LayerActions,
-    onStats: (FolderEntity) -> Unit, onDeleteFolder: (FolderEntity) -> Unit,
-) {
-    val appContext = LocalContext.current.applicationContext
-    var expanded by remember(folder.id) { mutableStateOf(FolderExpansionPrefs.isExpanded(appContext, folder.id)) }
-    val toggleExpanded = { expanded = !expanded; FolderExpansionPrefs.setExpanded(appContext, folder.id, expanded) }
-    var showColor by remember { mutableStateOf(false) }
-    // Les couches sur lesquelles portent les actions du dossier : sous-dossiers compris, comme la
-    // suppression et l'oeil. Calculees une fois, l'oeil et le choix de couleur en repondent tous deux.
-    val contents = layersUnder(folder.id, allFolders, allLayers)
-    val context = LocalContext.current
-    val isDragging = dctx.dragInfo?.kind == "folder" && dctx.dragInfo.id == folder.id
-    val offset = if (isDragging) dctx.dragInfo.offset else 0f
-    val hoverZone = dctx.hoverTarget?.takeIf { it.kind == "folder" && it.id == folder.id }?.zone
-
-    if (hoverZone == HoverZone.BEFORE) DropIndicatorLine()
-    DrawerRow(
-        depth = depth, dragging = isDragging, offset = offset, hovered = hoverZone == HoverZone.INTO,
-        onPositioned = { dctx.rowBounds["folder" to folder.id] = it },
-        dragGesture = Modifier.longPressDrag(
-            onStart = { strongHaptic(context); dctx.onStart("folder", folder.id) },
-            onDrag = { dctx.onDrag("folder", folder.id, it) },
-            onEnd = { dctx.onEnd("folder", folder.id) }),
-    ) {
-        val allVisible = contents.isEmpty() || contents.all { it.visible }
-        DrawerIcon(
-            if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
-            if (expanded) stringResource(R.string.action_collapse) else stringResource(R.string.action_expand),
-            size = DrawerChevronSize, onClick = toggleExpanded,
-        )
-        DrawerIcon(
-            if (allVisible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-            if (allVisible) stringResource(R.string.action_hide_folder) else stringResource(R.string.action_show_folder),
-            onClick = { vm.setFolderVisible(folder.id, !allVisible) },
-        )
-        /*
-         * Du nom du dossier jusqu'au menu (exclu), tout appui simple ouvre ou ferme le dossier : le caret
-         * seul etait une cible trop petite pour un geste aussi frequent. Pas d'infobulle ici, a la
-         * difference d'une couche : le nom d'un dossier se lit en l'ouvrant. L'appui long, lui, prend la
-         * ligne entiere pour la deplacer (cf. longPressDrag).
-         */
-        Row(
-            Modifier.weight(1f).fillMaxHeight()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = toggleExpanded,
-                )
-                .testTag("folder_toggle_${folder.id}"),
-            horizontalArrangement = Arrangement.spacedBy(DrawerRowGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Plus d'icone de dossier : le chevron dit deja qu'on peut l'ouvrir, et le nom en demi-gras le
-            // distingue des couches.
-            // Nom d'un dossier : demi-gras. Il ne porte pas de couleur, contrairement a une couche, et n'a que
-            // sa graisse pour se distinguer de ce qu'il contient. Plus de capitales : elles criaient, et
-            // allongeaient les noms au point de les couper plus tot que ceux des couches.
-            RowLabel(folder.name, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface,
-                FontWeight.SemiBold, modifier = Modifier.weight(1f), onClick = toggleExpanded)
-            // Nombre de couches sous le dossier, sous-dossiers compris : c'est ce que ses actions touchent
-            // (l'oeil, la couleur commune), et ce qu'un dossier replie cache.
-            if (contents.isNotEmpty()) {
-                Text("${contents.size}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                        .padding(horizontal = 7.dp, vertical = 2.dp))
-            }
-        }
-        // Plus de poignee : la ligne se deplace par un appui long n'importe ou sur elle.
-        RowEndActions {
-            RowMenu(onRename = { onRename("folder", folder.id, folder.name) }, onMove = { onMove("folder", folder.id) },
-                onNewSub = { onNewFolder(folder.id) }, onDelete = { onDeleteFolder(folder) },
-                onZoom = { onZoom("folder", folder.id) },
-                onColor = if (contents.isEmpty()) null else ({ showColor = true }),
-                onStats = { onStats(folder) },
-                onExportLayers = if (contents.isEmpty()) null else ({ layerActions.onExportFolder(folder) }))
-        }
-    }
-    if (hoverZone == HoverZone.AFTER) DropIndicatorLine()
-    // Coche posee sur la couleur commune aux couches du dossier, s'il y en a une : autrement elles sont de
-    // plusieurs couleurs, et en designer une comme "celle du dossier" serait faux.
-    if (showColor) {
-        ColorPickerDialog(
-            current = contents.map { it.color }.distinct().singleOrNull() ?: "",
-            onPick = { vm.setFolderColor(folder.id, it); showColor = false },
-            onDismiss = { showColor = false },
-        )
-    }
-    if (expanded) {
-        // Spinner d'import entre la ligne du dossier et sa première couche (SPEC).
-        importingIds.state(folder.id)?.let { ImportSpinnerRow(depth + 1, it) }
-        combinedChildren(folder.id, allFolders, allLayers).forEach { item ->
-            when (item) {
-                is FolderEntity -> key("folder", item.id) {
-                    FolderNode(item, allFolders, allLayers, depth + 1, vm, dctx, onRename, onMove, onNewFolder, onZoom,
-                        importingIds, layerActions, onStats, onDeleteFolder)
-                }
-                is LayerEntity -> key("layer", item.id) { LayerRow(item, depth + 1, vm, dctx, onRename, onZoom, layerActions) }
-            }
-        }
-    }
-}
-
-/** Ligne « import en cours » : petit spinner, indenté comme les couches du dossier. */
-@Composable
-internal fun ImportSpinnerRow(depth: Int, elevation: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().height(DrawerRowHeight)
-            .padding(start = DrawerRowPadH + DrawerIndent * depth + DrawerHitSize + DrawerRowGap + 7.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(10.dp))
-        // Le libelle dit CE QU'ON ATTEND, et non ce qu'on a demande : l'altimetrie interroge deux services
-        // distants et peut durer, la ou le reste de l'import ne tient qu'a la machine. Sans cette
-        // distinction, un import qui semble bloque n'est qu'un import qui attend le reseau.
-        Text(
-            stringResource(if (elevation) R.string.elevation_in_progress else R.string.import_in_progress),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 /**
@@ -332,124 +128,6 @@ internal fun layerDiscipline(layer: LayerEntity, defaultProfile: RoutingProfile)
 
 /** La discipline par defaut des reglages, lue par les lignes de couche sans traverser tout l'arbre. */
 internal val LocalDefaultDiscipline = staticCompositionLocalOf { RoutingProfile.HYBRID_BIKE }
-
-/** Icone de la discipline si la couche porte une trace (cf. [layerDiscipline]), sinon repere de point. */
-@Composable
-internal fun LayerRow(
-    layer: LayerEntity, depth: Int, vm: MainViewModel, dctx: DragCtx,
-    onRename: (String, Long, String) -> Unit, onZoom: (String, Long) -> Unit,
-    actions: LayerActions,
-) {
-    LayerLine(
-        kind = "layer", id = layer.id,
-        depth = depth, color = layer.color, name = layer.name, visible = layer.visible,
-        icon = layerDiscipline(layer, LocalDefaultDiscipline.current)
-            ?.let { rememberVectorPainter(routingProfileIcon(it)) }
-            ?: painterResource(R.drawable.ic_layer_place),
-        onToggle = { vm.setLayerVisible(layer, it) }, onColor = { vm.setLayerColor(layer, it) }, dctx = dctx,
-        onRename = { onRename("layer", layer.id, layer.name) },
-        onDelete = { vm.deleteLayer(layer) }, onZoom = { onZoom("layer", layer.id) },
-        layerActions = actions, layer = layer,
-    )
-}
-
-/** Ligne couche : œil + symbole couleur + nom + menu ; l'appui long la deplace. */
-@Composable
-internal fun LayerLine(
-    kind: String, id: Long,
-    depth: Int, color: String, name: String, visible: Boolean,
-    icon: Painter,
-    onToggle: (Boolean) -> Unit, onColor: (String) -> Unit, dctx: DragCtx,
-    onRename: () -> Unit, onDelete: () -> Unit, onZoom: () -> Unit,
-    // Une couche et ce qu'on peut en faire ; null pour un dossier, dont le menu n'a ni sortie ni retouche.
-    layerActions: LayerActions? = null, layer: LayerEntity? = null,
-) {
-    var showColor by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val isDragging = dctx.dragInfo?.kind == kind && dctx.dragInfo.id == id
-    val offset = if (isDragging) dctx.dragInfo.offset else 0f
-    val hoverZone = dctx.hoverTarget?.takeIf { it.kind == kind && it.id == id }?.zone
-
-    if (hoverZone == HoverZone.BEFORE) DropIndicatorLine()
-    DrawerRow(
-        depth = depth, dragging = isDragging, offset = offset, hovered = false,
-        onPositioned = { dctx.rowBounds[kind to id] = it },
-        dragGesture = Modifier.longPressDrag(
-            onStart = { strongHaptic(context); dctx.onStart(kind, id) },
-            onDrag = { dctx.onDrag(kind, id, it) },
-            onEnd = { dctx.onEnd(kind, id) }),
-    ) {
-        // Place du chevron d'un dossier, laissee vide : sans elle, l'oeil d'une couche remonterait sous
-        // celui de son dossier et l'arbre perdrait sa colonne.
-        Spacer(Modifier.width(DrawerChevronSize))
-        DrawerIcon(
-            if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-            if (visible) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
-            onClick = { onToggle(!visible) },
-        )
-        // Le symbole palit avec le nom quand la couche est masquee : une ligne eteinte doit se lire
-        // eteinte d'un bout a l'autre, pas seulement a son oeil barre.
-        DrawerIcon(
-            painter = icon, contentDescription = stringResource(R.string.action_color),
-            tint = Color(color.toColorInt()).copy(alpha = if (visible) 1f else 0.4f),
-            onClick = { showColor = true },
-        )
-        RowLabel(name, MaterialTheme.typography.bodyMedium,
-            if (visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-            null, modifier = Modifier.weight(1f))
-        RowEndActions {
-            RowMenu(
-                // Sans "Deplacer" : une couche se range en la glissant (appui long sur sa ligne), et l'entree
-                // du menu faisait la meme chose en deux ecrans de plus.
-                onRename = onRename, onMove = null, onNewSub = null, onDelete = onDelete, onZoom = onZoom,
-                layer = layer, layerActions = layerActions,
-            )
-        }
-    }
-    if (hoverZone == HoverZone.AFTER) DropIndicatorLine()
-    if (showColor) ColorPickerDialog(color, onPick = { onColor(it); showColor = false }, onDismiss = { showColor = false })
-}
-
-/**
- * Champ de recherche du menu lateral : la loupe DANS le champ, la croix a l'autre bout.
- *
- * Les deux icones sont a l'interieur du contour, et non posees de part et d'autre : dehors, la loupe
- * mangeait la marge gauche et le champ n'etait plus centre entre les deux bords du tiroir. Dedans, elles
- * appartiennent au champ - ce qu'elles decrivent - et les marges redeviennent egales.
- *
- * La croix n'apparait qu'une fois la saisie commencee : c'est le seul moment ou elle a quelque chose a
- * faire.
- */
-@Composable
-internal fun SearchField(query: String, focus: FocusRequester, onQuery: (String) -> Unit) {
-    CompactOutlinedTextField(
-        value = query, onValueChange = onQuery, singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s)
-            .height(44.dp).focusRequester(focus),
-        textStyle = MaterialTheme.typography.bodyMedium,
-        // Meme champ que ceux du calcul d'itineraire : fond teinte, contour discret au repos.
-        colors = tintedFieldColors(),
-        placeholder = {
-            Text(stringResource(R.string.search_placeholder), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-        leadingIcon = {
-            Icon(Icons.Filled.Search, null, Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                Box(
-                    Modifier.size(DrawerHitSize).clip(CircleShape).clickable { onQuery("") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.action_clear_search),
-                        Modifier.size(DrawerIconSize), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        },
-    )
-}
 
 /**
  * Ce que porte un dossier, en chiffres.
@@ -749,218 +427,6 @@ private fun LayerWaysSection(
     }
 }
 
-@Composable
-internal fun DropIndicatorLine() {
-    Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary))
-}
-
-/*
- * Mesures du menu lateral, d'apres la maquette "Trailog - theme et maquettes" (rangee "Menu lateral").
- * Elles sont ici et non a l'appel : une ligne d'arbre est faite de cinq elements que trois composables se
- * partagent, et les voir cote a cote est le seul moyen de garder la grille droite.
- *
- * Une ligne fait 44 dp, les icones ont 32 dp de cible : l'arbre se visait mal du bout du doigt a 40 dp et
- * 30 de cible. Les tailles de texte, elles, sont celles du theme (bodyMedium), plus aucune a part.
- */
-/** Hauteur d'une ligne de l'arbre - et, pendant un glisser-deposer, le pas qui dit quelle ligne est survolee. */
-internal val DrawerRowHeight = 44.dp
-
-/** Retrait de chaque niveau d'imbrication. */
-internal val DrawerIndent = 20.dp
-
-/** Marge de bord d'une ligne, a gauche comme a droite. */
-internal val DrawerRowPadH = 8.dp
-
-/** Ecart entre deux elements d'une ligne (chevron, oeil, symbole, nom...). */
-internal val DrawerRowGap = 2.dp
-
-/** Chevron, oeil, symbole : deux tailles voisines - l'oeil et le symbole portent la ligne, le chevron
- *  n'est qu'un accessoire de pliage. */
-internal val DrawerChevronSize = 18.dp
-
-internal val DrawerIconSize = 20.dp
-
-/** Cible tactile posee autour de ces petites icones : ce qu'on peut prendre sans grossir le dessin. */
-internal val DrawerHitSize = 32.dp
-
-/**
- * Un bouton de l'en-tete du menu : icone et libelle dans une pastille de 40 dp.
- *
- * [primary] : l'aplat bleu clair du geste qu'on vient chercher ici (importer). Sinon un simple contour -
- * le bouton existe, mais ne tire pas l'oeil.
- */
-@Composable
-internal fun HeaderButton(
-    icon: ImageVector, label: String, primary: Boolean, contentDescription: String? = null, onClick: () -> Unit,
-) = HeaderButton(rememberVectorPainter(icon), label, primary, contentDescription, onClick)
-
-@Composable
-internal fun HeaderButton(
-    icon: Painter, label: String, primary: Boolean, contentDescription: String? = null, onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.height(HeaderActionsHeight).clip(CircleShape)
-            .then(
-                if (primary) Modifier.background(scheme.primaryContainer)
-                else Modifier.border(1.dp, scheme.outlineVariant, CircleShape)
-            )
-            .clickable(onClick = onClick)
-            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
-            .padding(start = if (primary) 12.dp else 10.dp, end = if (primary) 16.dp else 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = if (primary) scheme.onPrimaryContainer else scheme.onSurfaceVariant)
-        Text(label, style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (primary) scheme.onPrimaryContainer else scheme.onSurface, maxLines = 1)
-    }
-}
-
-/**
- * Un bouton rond de l'en-tete, icone seule. Allume ([active]), il prend l'aplat bleu clair : c'est ainsi
- * que la recherche dit qu'elle filtre ce qui est dessous.
- */
-@Composable
-internal fun HeaderIconButton(
-    icon: ImageVector, label: String, active: Boolean = false,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .background(if (active) scheme.primaryContainer else Color.Transparent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (active) scheme.onPrimaryContainer else tint)
-    }
-}
-
-/**
- * Une ligne de l'arbre du menu lateral : le retrait de son niveau, et ce que le drag lui fait.
- *
- * Le retrait (20 dp par niveau) est plus court que l'indentation d'une liste ordinaire : cet arbre descend
- * a trois ou quatre niveaux sur un ecran de telephone, et il ne doit pas manger la moitie de la largeur au
- * dernier.
- */
-@Composable
-internal fun DrawerRow(
-    depth: Int, dragging: Boolean, offset: Float, hovered: Boolean,
-    onPositioned: (Float) -> Unit,
-    /** Le geste de deplacement de la ligne (cf. [longPressDrag]), pose avant sa translation. */
-    dragGesture: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .onGloballyPositioned { onPositioned(it.positionInRoot().y) }
-            .then(dragGesture)
-            .zIndex(if (dragging) 1f else 0f)
-            .graphicsLayer { translationY = offset; alpha = if (dragging) 0.85f else 1f }
-            .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
-            .height(DrawerRowHeight)
-            .padding(start = DrawerRowPadH + DrawerIndent * depth, end = DrawerRowPadH / 2),
-        horizontalArrangement = Arrangement.spacedBy(DrawerRowGap),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/**
- * Icone d'une ligne d'arbre : petite au dessin, large au doigt.
- *
- * Le dessin fait 15 dp comme dans la maquette, la zone tapee 26 : sans cet ecart, il faudrait choisir
- * entre une ligne haute de 48 dp et des cibles qu'on rate. La cible reste sous le minimum Material,
- * assume - une ligne d'arbre en aligne cinq, et l'arbre en empile une vingtaine.
- */
-@Composable
-internal fun DrawerIcon(
-    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String?, size: Dp = DrawerIconSize,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit,
-) {
-    Box(Modifier.size(DrawerHitSize).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(imageVector, contentDescription, Modifier.size(size), tint = tint)
-    }
-}
-
-/** Meme icone, dessinee a partir d'un trace du projet (repere d'une couche de points, cf. ic_layer_place). */
-@Composable
-internal fun DrawerIcon(
-    painter: androidx.compose.ui.graphics.painter.Painter,
-    contentDescription: String?, tint: Color, onClick: () -> Unit,
-) {
-    Box(Modifier.size(DrawerHitSize).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painter, contentDescription, Modifier.size(DrawerIconSize), tint = tint)
-    }
-}
-
-/** Les deux prises de fin de ligne, poignee et menu, serrees l'une contre l'autre. */
-@Composable
-internal fun RowEndActions(content: @Composable RowScope.() -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/**
- * Glisser-deposer d'une ligne entiere, pris par un appui long n'importe ou sur elle (plus de poignee).
- *
- * Le geste se lit sur la passe INITIALE, avant les cibles de la ligne (nom, oeil, chevron) et avant le
- * defilement de l'arbre :
- * - tant que l'appui long n'est pas acquis, rien n'est consomme : un appui bref reste un clic sur ce qu'il
- *   touche, et un doigt qui bouge au-dela du seuil fait defiler l'arbre, comme avant ;
- * - une fois l'appui long acquis, tout est consomme jusqu'au lever du doigt : le relacher n'ouvre ni ne
- *   ferme le dossier, et l'arbre ne defile pas sous la ligne qu'on deplace.
- *
- * Pose AVANT le graphicsLayer de la ligne (cf. [DrawerRow]) : les positions se lisent dans le repere de la
- * ligne immobile, pas dans celui de la ligne translatee qui suit le doigt.
- */
-@Composable
-internal fun Modifier.longPressDrag(onStart: () -> Unit, onDrag: (Float) -> Unit, onEnd: () -> Unit): Modifier {
-    // pointerInput(Unit) ne relance jamais son bloc : sans rememberUpdatedState, la coroutine de geste
-    // resterait figée sur les callbacks de la toute première composition (hoverTarget alors toujours null).
-    val currentOnStart by rememberUpdatedState(onStart)
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnEnd by rememberUpdatedState(onEnd)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Null : le delai d'appui long s'est ecoule, doigt pose et immobile. Faux : geste ordinaire.
-            val ordinaryGesture = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                var ordinary = false
-                while (!ordinary) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                        .firstOrNull { it.id == down.id }
-                    ordinary = change == null || !change.pressed || change.isConsumed ||
-                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                }
-                ordinary
-            }
-            if (ordinaryGesture != null) return@awaitEachGesture
-            currentOnStart()
-            var total = 0f
-            var pointerHeld = true
-            while (pointerHeld) {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                    .firstOrNull { it.id == down.id }
-                if (change == null) break
-                pointerHeld = change.pressed
-                if (pointerHeld) {
-                    total += change.positionChange().y
-                    currentOnDrag(total)
-                }
-                change.consume()
-            }
-            currentOnEnd()
-        }
-    }
-}
-
 /** 3 points : menu contextuel (appui simple). */
 @Composable
 internal fun RowMenu(
@@ -974,21 +440,31 @@ internal fun RowMenu(
     onStats: (() -> Unit)? = null,
     // Propre au dossier, et seulement s'il porte au moins une couche : un dossier vide n'a rien a exporter.
     onExportLayers: (() -> Unit)? = null,
+    // Propres au dossier, et seulement s'il porte au moins une couche : tout montrer ou tout cacher d'un
+    // coup, la ou l'interrupteur ne fait que basculer.
+    onShowAll: (() -> Unit)? = null,
+    onHideAll: (() -> Unit)? = null,
+    buttonTestTag: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Box(Modifier.size(DrawerHitSize).clickable { open = true }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more), Modifier.size(DrawerIconSize),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        RowMenuButton(onClick = { open = true }, testTag = buttonTestTag)
+        // Ancre au bouton, en pop-up, et pas plus etroit que 200 dp : les libelles ne se coupent pas.
         DropdownMenu(
             expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = 200.dp),
             shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             // Un dossier cadre TOUTES ses couches, pas une : le libelle le dit au pluriel.
             MenuEntry(Icons.Outlined.CenterFocusWeak,
                 stringResource(if (onNewSub != null) R.string.action_zoom_to_layers else R.string.action_zoom_to_layer)) {
                 open = false; onZoom()
+            }
+            if (onShowAll != null) {
+                MenuEntry(Icons.Outlined.Visibility, stringResource(R.string.action_show_all)) { open = false; onShowAll() }
+            }
+            if (onHideAll != null) {
+                MenuEntry(Icons.Outlined.VisibilityOff, stringResource(R.string.action_hide_all)) { open = false; onHideAll() }
             }
             if (onStats != null) {
                 MenuEntry(Icons.Outlined.BarChart, stringResource(R.string.action_folder_stats)) { open = false; onStats() }
@@ -1136,62 +612,6 @@ internal fun DrawerContent(
     var renameTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var moveTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    val rowPx = with(LocalDensity.current) { DrawerRowHeight.toPx() }
-    val scope = rememberCoroutineScope()
-
-    // Positions (Y, coord. racine) de chaque ligne affichée, pour détecter au vol la ligne survolée pendant un drag.
-    val rowBounds = remember { mutableStateMapOf<Pair<String, Long>, Float>() }
-    var dragInfo by remember { mutableStateOf<DragInfo?>(null) }
-    val hoverTarget: HoverTarget? = dragInfo?.let { info ->
-        val startTop = rowBounds[info.kind to info.id] ?: return@let null
-        val centerY = startTop + rowPx / 2f + info.offset
-        val hit = rowBounds.entries.firstOrNull { (k, top) ->
-            centerY in top..(top + rowPx) && !(k.first == info.kind && k.second == info.id)
-        } ?: return@let null
-        val (key, top) = hit
-        val rel = (centerY - top) / rowPx
-        val zone = when {
-            rel < 0.25f -> HoverZone.BEFORE
-            rel > 0.75f -> HoverZone.AFTER
-            key.first == "folder" -> HoverZone.INTO
-            rel < 0.5f -> HoverZone.BEFORE
-            else -> HoverZone.AFTER
-        }
-        // Empêche de déposer un dossier dans lui-même ou dans l'un de ses propres descendants (créerait un cycle).
-        if (info.kind == "folder") {
-            val prospectiveParent = if (zone == HoverZone.INTO) key.second else parentIdOf(key.first, key.second, folders, layers)
-            if (prospectiveParent == info.id || (prospectiveParent != null && isDescendantFolder(prospectiveParent, info.id, folders))) {
-                return@let null
-            }
-        }
-        HoverTarget(key.first, key.second, zone)
-    }
-    val dctx = DragCtx(
-        rowBounds = rowBounds,
-        dragInfo = dragInfo,
-        hoverTarget = hoverTarget,
-        onStart = { kind, id -> dragInfo = DragInfo(kind, id, 0f) },
-        onDrag = { kind, id, total -> if (dragInfo?.kind == kind && dragInfo?.id == id) dragInfo = dragInfo!!.copy(offset = total) },
-        onEnd = { kind, id ->
-            val info = dragInfo
-            val target = hoverTarget
-            if (info != null && info.kind == kind && info.id == id && target != null) {
-                val position = when (target.zone) {
-                    HoverZone.BEFORE -> DropPosition.BEFORE
-                    HoverZone.INTO -> DropPosition.INTO
-                    HoverZone.AFTER -> DropPosition.AFTER
-                }
-                // Garde la ligne "en drag" (donc à sa position de dépose) jusqu'à ce que l'écriture soit faite,
-                // pour éviter qu'elle ne revienne un instant à sa place d'origine avant de sauter à la nouvelle.
-                scope.launch {
-                    vm.reorderDrop(kind, id, target.kind, target.id, position)
-                    dragInfo = null
-                }
-            } else {
-                dragInfo = null
-            }
-        },
-    )
 
     val openRename: (String, Long, String) -> Unit = { k, id, n -> renameTarget = k to id; renameValue = n }
     val openMove: (String, Long) -> Unit = { k, id -> moveTarget = k to id }
@@ -1289,134 +709,158 @@ internal fun DrawerContent(
     var searchOpen by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    // Refermer le champ efface la recherche : la garder filtrerait la liste sans que rien a l'ecran ne dise
+    // pourquoi elle est incomplete.
+    val closeSearch: () -> Unit = { searchOpen = false; searchQuery = ""; focusManager.clearFocus() }
     // Tiroir referme : la recherche se referme avec lui. On rouvre le menu pour consulter l'arborescence,
-    // pas pour retrouver un filtre pose la fois d'avant - et le bouton allume, seul temoin de ce filtre,
-    // n'est plus la pour le dire.
-    LaunchedEffect(open) {
-        if (!open && searchOpen) {
-            searchOpen = false
-            searchQuery = ""
-            focusManager.clearFocus()
-        }
+    // pas pour retrouver un filtre pose la fois d'avant.
+    LaunchedEffect(open) { if (!open && searchOpen) closeSearch() }
+
+    // L'etat d'ouverture des dossiers : lu une fois des preferences, ecrit a chaque bascule.
+    val appContext = drawerCtx.applicationContext
+    var collapsedFolders by remember { mutableStateOf(FolderExpansionPrefs.collapsedFolderIds(appContext)) }
+    val setExpanded: (Long, Boolean) -> Unit = { folderId, expanded ->
+        collapsedFolders = if (expanded) collapsedFolders - folderId else collapsedFolders + folderId
+        FolderExpansionPrefs.setExpanded(appContext, folderId, expanded)
+    }
+    var colorTarget by remember { mutableStateOf<LayerEntity?>(null) }
+    var folderColorTarget by remember { mutableStateOf<FolderEntity?>(null) }
+    var deleteLayerTarget by remember { mutableStateOf<LayerEntity?>(null) }
+
+    val dragState = remember { DrawerDragState() }
+    val listState = rememberLazyListState()
+    val tree = remember(folders, layers) { DrawerTree(folders, layers) }
+    val query = searchQuery.trim()
+    val draggedFolderId = dragState.draggedFolderId
+    val items = remember(tree, collapsedFolders, importing, elevating, query, draggedFolderId) {
+        if (query.isNotEmpty()) tree.search(query)
+        else tree.flatten(
+            isExpanded = { it !in collapsedFolders },
+            importState = importingIds::state,
+            collapsedFolderId = draggedFolderId,
+        )
+    }
+    val currentOnZoom by rememberUpdatedState(onZoom)
+    val callbacks = remember(vm) {
+        DrawerListCallbacks(
+            onToggleFolder = { folderId -> setExpanded(folderId, folderId in collapsedFolders) },
+            onExpandFolder = { folderId -> if (folderId in collapsedFolders) setExpanded(folderId, true) },
+            onFolderVisible = { folderId, visible -> vm.setFolderVisible(folderId, visible) },
+            onLayerVisible = { layer, visible -> vm.setLayerVisible(layer, visible) },
+            // Toucher un itineraire cadre la carte dessus, sans le selectionner (decision de Luc, 2026-11-29).
+            onZoomLayer = { layer ->
+                focusManager.clearFocus()
+                currentOnZoom(DrawerItem.KIND_LAYER, layer.id)
+            },
+            onLayerColor = { colorTarget = it },
+            onMove = { kind, id -> moveTarget = kind to id },
+            onDrop = { kind, id, targetKind, targetId, position -> vm.reorderDrop(kind, id, targetKind, targetId, position) },
+        )
+    }
+    val folderMenu: @Composable (DrawerItem.Folder) -> Unit = { item ->
+        val folder = item.folder
+        val hasLayers = item.layerCount > 0
+        RowMenu(
+            onRename = { openRename(DrawerItem.KIND_FOLDER, folder.id, folder.name) },
+            onMove = { openMove(DrawerItem.KIND_FOLDER, folder.id) },
+            onNewSub = { openNewFolder(folder.id) },
+            onDelete = { deleteFolderTarget = folder },
+            onZoom = { onZoom(DrawerItem.KIND_FOLDER, folder.id) },
+            onColor = if (hasLayers) ({ folderColorTarget = folder }) else null,
+            onStats = { statsTarget = folder },
+            onExportLayers = if (hasLayers) ({ layerActions.onExportFolder(folder) }) else null,
+            onShowAll = if (hasLayers) ({ vm.setFolderVisible(folder.id, true) }) else null,
+            onHideAll = if (hasLayers) ({ vm.setFolderVisible(folder.id, false) }) else null,
+            buttonTestTag = "folder_menu_${folder.id}",
+        )
+    }
+    // "Deplacer vers..." est de retour dans le menu d'un itineraire : c'est la seule facon de le ranger
+    // sans glisser-deposer, que TalkBack ne permet pas (decision de Luc, 2026-11-29). Pas d'entree de
+    // couleur : elle se change en touchant le symbole de la ligne.
+    val layerMenu: @Composable (LayerEntity) -> Unit = { layer ->
+        RowMenu(
+            onRename = { openRename(DrawerItem.KIND_LAYER, layer.id, layer.name) },
+            onMove = { openMove(DrawerItem.KIND_LAYER, layer.id) },
+            onNewSub = null,
+            onDelete = { deleteLayerTarget = layer },
+            onZoom = { onZoom(DrawerItem.KIND_LAYER, layer.id) },
+            layer = layer, layerActions = layerActions,
+            buttonTestTag = "layer_menu_${layer.id}",
+        )
     }
 
-    // L'infobulle du nom entier : une a la fois, fermee par tout appui dans le menu (cf. TooltipHolder).
-    val bulles = remember { TooltipHolder() }
-    LaunchedEffect(open) { if (!open) bulles.close() }
-    CompositionLocalProvider(
-        LocalTooltipHolder provides bulles,
-        LocalDefaultDiscipline provides RoutingProfile.of(settings.routingProfile),
-    ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().closesTooltips(bulles)) {
-        // En-tete, sur deux lignes : le logo, le titre et la croix ; puis les gestes de la bibliotheque, la roue
-        // crantee des reglages au bout, apres la loupe (demande de Luc, 2026-11-15).
-        // Meme marge de droite (Spacing.s) que la ligne des gestes : la croix tombe pile au-dessus de la
-        // roue crantee, qui ont le meme diametre (demande de Luc, 2026-11-16).
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(start = Spacing.l, end = Spacing.s, top = Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-        ) {
-            // Titre d'ecran : "Tunturo", dans la police du nom (cf. brandedText). Le titre personnalise a quitte
-            // les reglages (2026-11-18) : un titre choisi autrefois ne pourrait plus se changer, il ne s'affiche
-            // donc plus.
-            val title = stringResource(R.string.drawer_default_title)
-            // Le logo B1, volontairement grand : c'est l'enseigne de l'application (esquisse, TM-3).
-            Icon(painterResource(R.drawable.ic_tunturo_logo), null, Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.primary)
-            Text(brandedText(title), style = MaterialTheme.typography.headlineSmall, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            // La meme croix que les panneaux du calcul d'itineraire et du tableau de bord ; son libelle dit
-            // ce qu'elle ferme, pour TalkBack comme pour ne pas la confondre avec celle d'un panneau ouvert.
-            SheetRoundButton(Icons.Filled.Close, stringResource(R.string.action_close_menu), onClose,
-                Modifier.testTag("drawer_close"))
-        }
-        // Les gestes de la bibliotheque, sans bande grise : c'est l'aplat du bouton "Importer" qui les
-        // designe. Pas de filet entre l'en-tete et l'arborescence (essai valide par Luc, 2026-11-15).
-        //
-        // "Importer" est le geste qu'on vient chercher ici : il porte l'aplat. "Dossier" a le sien en
-        // contour, et son libelle plutot que l'icone seule - une icone de dossier "plus" ne se lisait
-        // pas. La recherche est a l'oppose : elle ne cree ni n'importe rien, elle change la facon de LIRE
-        // ce qui est en dessous, et le vide entre elle et les autres dit cette difference.
-        Row(
-            Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.s, bottom = Spacing.m),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeaderButton(painterResource(R.drawable.ic_settings_import), stringResource(R.string.action_import), primary = true,
-                onClick = onImport)
-            HeaderButton(Icons.Outlined.CreateNewFolder, stringResource(R.string.label_folder_short), primary = false,
-                contentDescription = stringResource(R.string.label_new_folder)) { openNewFolder(null) }
-            Spacer(Modifier.weight(1f))
-            HeaderIconButton(Icons.Filled.Search, stringResource(R.string.search_placeholder), active = searchOpen) {
-                searchOpen = !searchOpen
-                // Refermer la barre efface la recherche : la garder filtrerait l'arborescence sans que rien
-                // a l'ecran ne dise pourquoi elle est incomplete.
-                if (!searchOpen) { searchQuery = ""; focusManager.clearFocus() }
+    CompositionLocalProvider(LocalDefaultDiscipline provides RoutingProfile.of(settings.routingProfile)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            DrawerHeader(
+                searchOpen = searchOpen,
+                onSearch = { if (searchOpen) closeSearch() else searchOpen = true },
+                onClose = onClose,
+            )
+            // Recherche : elle remplace l'arbre par la liste a plat de ce qu'elle trouve, plutot que de
+            // deplier les dossiers autour des resultats. Un itineraire trouve est un itineraire qu'on veut
+            // voir MAINTENANT - c'est pour ne pas avoir a parcourir son rangement qu'on a tape son nom.
+            if (searchOpen) {
+                // Le focus est pris A L'OUVERTURE, et la seule : demande a chaque recomposition, le champ
+                // reprendrait le clavier des qu'on le lache.
+                LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+                DrawerSearchField(searchQuery, searchFocus, onQuery = { searchQuery = it }, onClose = closeSearch)
             }
-            // Les reglages, apres la loupe : un petit bouton rond aux couleurs du theme.
-            SheetRoundButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), onSettings,
-                Modifier.testTag("drawer_settings"))
-        }
-
-        // Recherche : elle remplace l'arbre par la liste a plat de ce qu'elle trouve, plutot que de
-        // deplier les dossiers autour des resultats. Une couche trouvee est une couche qu'on veut voir
-        // MAINTENANT - son rangement, on le connait deja, c'est meme pour ne pas avoir a le parcourir
-        // qu'on a tape son nom.
-        if (searchOpen) {
-            // Le focus est pris A L'OUVERTURE, et la seule : demande a chaque recomposition, le champ
-            // reprendrait le clavier des qu'on le lache.
-            LaunchedEffect(Unit) { searchFocus.requestFocus() }
-            SearchField(searchQuery, searchFocus) { searchQuery = it }
-        }
-
-        /*
-         * Un toucher dans l'arborescence rend le focus au tiroir, donc referme le clavier.
-         *
-         * Sur la passe INITIALE et sans consommer l'evenement : la ligne touchee le recoit ensuite
-         * normalement. Un simple clickable englobant, lui, aurait vole les taps des lignes.
-         */
-        Column(
-            Modifier.weight(1f).fillMaxWidth()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val e = awaitPointerEvent(PointerEventPass.Initial)
-                            if (e.type == PointerEventType.Press) focusManager.clearFocus()
+            /*
+             * Un toucher dans la liste rend le focus au tiroir, donc referme le clavier.
+             *
+             * Sur la passe INITIALE et sans consommer l'evenement : la ligne touchee le recoit ensuite
+             * normalement. Un simple clickable englobant, lui, aurait vole les appuis des lignes.
+             */
+            DrawerLibraryList(
+                tree = tree, items = items, searchQuery = query,
+                imperial = settings.units == "imperial", listState = listState, dragState = dragState,
+                callbacks = callbacks, folderMenu = folderMenu, layerMenu = layerMenu,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Press) focusManager.clearFocus()
+                            }
                         }
-                    }
-                }
-                .verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
-        ) {
-            val query = searchQuery.trim()
-            if (query.isNotEmpty()) {
-                val found = layers.filter { TreeSearch.matches(it.name, query) }
-                if (found.isEmpty()) {
-                    Text(
-                        stringResource(R.string.search_no_result), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
-                }
-                found.forEach { item ->
-                    key("found", item.id) {
-                        LayerRow(item, 0, vm, dctx, openRename, onZoom, layerActions)
-                    }
-                }
-                return@Column
-            }
-            importingIds.state(null)?.let { ImportSpinnerRow(0, it) }
-            combinedChildren(null, folders, layers).forEach { item ->
-                when (item) {
-                    is FolderEntity -> key("folder", item.id) {
-                        FolderNode(item, folders, layers, 0, vm, dctx, openRename, openMove, openNewFolder, onZoom, importingIds,
-                            layerActions, onStats = { statsTarget = it }) { deleteFolderTarget = it }
-                    }
-                    is LayerEntity -> key("layer", item.id) { LayerRow(item, 0, vm, dctx, openRename, onZoom, layerActions) }
-                }
-            }
+                    },
+            )
+            DrawerActionBar(onImport = onImport, onNewFolder = { openNewFolder(null) }, onSettings = onSettings)
         }
     }
+
+    colorTarget?.let { layer ->
+        ColorPickerDialog(layer.color, onPick = { vm.setLayerColor(layer, it); colorTarget = null },
+            onDismiss = { colorTarget = null })
+    }
+
+    // Coche posee sur la couleur commune aux couches du dossier, s'il y en a une : autrement elles sont de
+    // plusieurs couleurs, et en designer une comme "celle du dossier" serait faux.
+    folderColorTarget?.let { folder ->
+        val contents = layersUnder(folder.id, folders, layers)
+        ColorPickerDialog(
+            current = contents.map { it.color }.distinct().singleOrNull() ?: "",
+            onPick = { vm.setFolderColor(folder.id, it); folderColorTarget = null },
+            onDismiss = { folderColorTarget = null },
+        )
+    }
+
+    deleteLayerTarget?.let { layer ->
+        AlertDialog(
+            onDismissRequest = { deleteLayerTarget = null },
+            title = { Text(stringResource(R.string.dialog_delete_layer_title)) },
+            text = { Text(stringResource(R.string.dialog_delete_layer_text, layer.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deleteLayer(layer)
+                        deleteLayerTarget = null
+                    },
+                    modifier = Modifier.testTag("delete_layer_confirm"),
+                ) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteLayerTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 
     exportTarget?.let { layer ->
@@ -1510,7 +954,7 @@ internal fun DrawerContent(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     TextButton(onClick = { applyMove(vm, kind, id, null); moveTarget = null }) { Text(stringResource(R.string.label_root)) }
-                    folders.forEach { f -> TextButton(onClick = { applyMove(vm, kind, id, f.id); moveTarget = null }) { Text(f.name) } }
+                    tree.moveDestinations(kind, id).forEach { f -> TextButton(onClick = { applyMove(vm, kind, id, f.id); moveTarget = null }) { Text(f.name) } }
                 }
             },
             confirmButton = {}, dismissButton = { TextButton(onClick = { moveTarget = null }) { Text(stringResource(R.string.action_close)) } },

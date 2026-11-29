@@ -31,9 +31,8 @@
     <string name="merge_confirm">%1$s wird an %2$s angehängt und dann gelöscht.</string>
     <string name="reverse_confirm_title">Richtung umkehren</string>
     <string name="reverse_confirm">Die Zeitstempel gehen verloren: rückwärts laufende Zeit ergibt keine gültige Spur.</string>
-    <string name="search_placeholder">Ebene suchen</string>
-    <string name="search_no_result">Keine Ebene mit diesem Namen.</string>
-    <string name="action_clear_search">Suche löschen</string>
+    <string name="search_placeholder">Route suchen</string>
+    <string name="search_no_result">Keine Route gefunden. Ändere die Suche.</string>
     <string name="settings_section_backup">Sicherung</string>
     <string name="settings_section_cache">Cache</string>
     <string name="settings_backup_create">Sicherung erstellen</string>
@@ -88,8 +87,6 @@
     <string name="action_enable">Aktivieren</string>
     <string name="action_expand">Ausklappen</string>
     <string name="action_expand_image">Vergrößern</string>
-    <string name="action_hide">Ausblenden</string>
-    <string name="action_hide_folder">Ordner ausblenden</string>
     <string name="action_import">Importieren</string>
     <string name="action_increase">+</string>
     <string name="action_menu">Menü</string>
@@ -99,8 +96,6 @@
     <string name="action_ok">OK</string>
     <string name="action_rename">Umbenennen</string>
     <string name="action_reset_north">Nach Norden ausrichten</string>
-    <string name="action_show">Einblenden</string>
-    <string name="action_show_folder">Ordner einblenden</string>
     <string name="action_zoom_to_layer">Auf Ebene zoomen</string>
     <string name="action_color_layers">Farbe aller Ebenen</string>
     <string name="action_center_on_location">Auf meinen Standort zentrieren</string>
@@ -146,7 +141,6 @@
     <string name="label_root">- Stammverzeichnis -</string>
     <string name="label_new_folder">Neuer Ordner</string>
     <!-- Libelle court du bouton "Nouveau dossier" de l'en-tete du menu, a cote de "Importer". -->
-    <string name="label_folder_short">Ordner</string>
     <!-- Recherche de lieu / adresse (geocodage) -->
     <string name="content_desc_geocode_search">Ort suchen</string>
     <string name="geocode_search_placeholder">Ort suchen</string>
@@ -871,4 +865,16 @@
     <string name="layer_add_online_map">Online-Karte hinzufügen</string>
     <string name="layer_delete_map_title">Karte löschen?</string>
     <string name="layer_delete_map_text">Die Karte %1$s wird aus der Liste entfernt. Sie kann nicht wiederhergestellt werden.</string>
+    <!-- Menu lateral : recherche, visibilite, suppression d'un itineraire -->
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d Treffer</item>
+        <item quantity="other">%1$d Treffer</item>
+    </plurals>
+    <string name="action_close_search">Suche schließen</string>
+    <string name="action_show_all">Alle einblenden</string>
+    <string name="action_hide_all">Alle ausblenden</string>
+    <string name="label_visible_on_map">Auf der Karte sichtbar</string>
+    <string name="search_parent_root">Stammordner</string>
+    <string name="dialog_delete_layer_title">Route löschen?</string>
+    <string name="dialog_delete_layer_text">%1$s wird aus der Bibliothek gelöscht.</string>
 </resources>

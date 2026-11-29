@@ -31,9 +31,8 @@
     <string name="merge_confirm">%1$s s\'afegirà a %2$s i després s\'eliminarà.</string>
     <string name="reverse_confirm_title">Inverteix el sentit</string>
     <string name="reverse_confirm">Es perdran les marques de temps: un temps que retrocedeix no és una traça vàlida.</string>
-    <string name="search_placeholder">Cerca una capa</string>
-    <string name="search_no_result">Cap capa amb aquest nom.</string>
-    <string name="action_clear_search">Esborra la cerca</string>
+    <string name="search_placeholder">Cerca un itinerari</string>
+    <string name="search_no_result">No s\'ha trobat cap itinerari. Modifiqueu la cerca.</string>
     <string name="settings_section_backup">Còpia de seguretat</string>
     <string name="settings_section_cache">Memòria cau</string>
     <string name="settings_backup_create">Crea una còpia</string>
@@ -88,8 +87,6 @@
     <string name="action_enable">Activa</string>
     <string name="action_expand">Desplega</string>
     <string name="action_expand_image">Amplia</string>
-    <string name="action_hide">Amaga</string>
-    <string name="action_hide_folder">Amaga la carpeta</string>
     <string name="action_import">Importa</string>
     <string name="action_increase">+</string>
     <string name="action_menu">Menú</string>
@@ -99,8 +96,6 @@
     <string name="action_ok">D\'acord</string>
     <string name="action_rename">Reanomena</string>
     <string name="action_reset_north">Reorienta al nord</string>
-    <string name="action_show">Mostra</string>
-    <string name="action_show_folder">Mostra la carpeta</string>
     <string name="action_zoom_to_layer">Zoom a la capa</string>
     <string name="action_color_layers">Color de les capes</string>
     <string name="action_center_on_location">Centra en la meva posició</string>
@@ -146,7 +141,6 @@
     <string name="label_root">- Arrel -</string>
     <string name="label_new_folder">Nova carpeta</string>
     <!-- Libelle court du bouton "Nouveau dossier" de l'en-tete du menu, a cote de "Importer". -->
-    <string name="label_folder_short">Carpeta</string>
     <!-- Recherche de lieu / adresse (geocodage) -->
     <string name="content_desc_geocode_search">Cerca un lloc</string>
     <string name="geocode_search_placeholder">Cerca un lloc</string>
@@ -871,4 +865,16 @@
     <string name="layer_add_online_map">Afegir un mapa en línia</string>
     <string name="layer_delete_map_title">Suprimir el mapa?</string>
     <string name="layer_delete_map_text">El mapa %1$s es traurà de la llista. No es podrà recuperar.</string>
+    <!-- Menu lateral : recherche, visibilite, suppression d'un itineraire -->
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d resultat</item>
+        <item quantity="other">%1$d resultats</item>
+    </plurals>
+    <string name="action_close_search">Tanca la cerca</string>
+    <string name="action_show_all">Mostra-ho tot</string>
+    <string name="action_hide_all">Amaga-ho tot</string>
+    <string name="label_visible_on_map">Visible al mapa</string>
+    <string name="search_parent_root">Arrel</string>
+    <string name="dialog_delete_layer_title">Voleu suprimir l\'itinerari?</string>
+    <string name="dialog_delete_layer_text">%1$s se suprimirà de la biblioteca.</string>
 </resources>

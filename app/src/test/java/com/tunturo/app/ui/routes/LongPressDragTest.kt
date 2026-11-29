@@ -32,6 +32,7 @@ class LongPressDragTest {
     private var starts = 0
     private var ends = 0
     private var lastOffset = 0f
+    private var startY = 0f
     private var childClicks = 0
 
     /** Une ligne porteuse du geste, et dedans une cible cliquable qui la remplit (le nom d'un dossier). */
@@ -39,7 +40,11 @@ class LongPressDragTest {
         MaterialTheme {
             Box(
                 Modifier.fillMaxWidth().height(44.dp)
-                    .longPressDrag(onStart = { starts++ }, onDrag = { lastOffset = it }, onEnd = { ends++ })
+                    .longPressDrag(
+                        onStart = { startY = it.y; starts++; true },
+                        onDrag = { lastOffset = it.y - startY },
+                        onEnd = { ends++ },
+                    )
                     .testTag("row"),
             ) {
                 Box(Modifier.fillMaxWidth().height(44.dp).clickable { childClicks++ }.testTag("child"))

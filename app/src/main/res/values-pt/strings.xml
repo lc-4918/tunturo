@@ -31,9 +31,8 @@
     <string name="merge_confirm">%1$s será acrescentado a %2$s e depois eliminado.</string>
     <string name="reverse_confirm_title">Inverter o sentido</string>
     <string name="reverse_confirm">As marcas de tempo serão perdidas: um tempo que recua não é um trilho válido.</string>
-    <string name="search_placeholder">Procurar uma camada</string>
-    <string name="search_no_result">Nenhuma camada com esse nome.</string>
-    <string name="action_clear_search">Limpar a pesquisa</string>
+    <string name="search_placeholder">Procurar um percurso</string>
+    <string name="search_no_result">Nenhum percurso encontrado. Altere a pesquisa.</string>
     <string name="settings_section_backup">Cópia de segurança</string>
     <string name="settings_section_cache">Cache</string>
     <string name="settings_backup_create">Criar uma cópia</string>
@@ -88,8 +87,6 @@
     <string name="action_enable">Ativar</string>
     <string name="action_expand">Expandir</string>
     <string name="action_expand_image">Ampliar</string>
-    <string name="action_hide">Ocultar</string>
-    <string name="action_hide_folder">Ocultar pasta</string>
     <string name="action_import">Importar</string>
     <string name="action_increase">+</string>
     <string name="action_menu">Menu</string>
@@ -99,8 +96,6 @@
     <string name="action_ok">OK</string>
     <string name="action_rename">Renomear</string>
     <string name="action_reset_north">Reorientar para norte</string>
-    <string name="action_show">Mostrar</string>
-    <string name="action_show_folder">Mostrar pasta</string>
     <string name="action_zoom_to_layer">Zoom na camada</string>
     <string name="action_color_layers">Cor das camadas</string>
     <string name="action_center_on_location">Centrar na minha posição</string>
@@ -146,7 +141,6 @@
     <string name="label_root">- Raiz -</string>
     <string name="label_new_folder">Nova pasta</string>
     <!-- Libelle court du bouton "Nouveau dossier" de l'en-tete du menu, a cote de "Importer". -->
-    <string name="label_folder_short">Pasta</string>
     <!-- Recherche de lieu / adresse (geocodage) -->
     <string name="content_desc_geocode_search">Procurar um local</string>
     <string name="geocode_search_placeholder">Procurar um local</string>
@@ -871,4 +865,16 @@
     <string name="layer_add_online_map">Adicionar um mapa online</string>
     <string name="layer_delete_map_title">Eliminar o mapa?</string>
     <string name="layer_delete_map_text">O mapa %1$s será retirado da lista. Não poderá ser recuperado.</string>
+    <!-- Menu lateral : recherche, visibilite, suppression d'un itineraire -->
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d resultado</item>
+        <item quantity="other">%1$d resultados</item>
+    </plurals>
+    <string name="action_close_search">Fechar a pesquisa</string>
+    <string name="action_show_all">Mostrar tudo</string>
+    <string name="action_hide_all">Ocultar tudo</string>
+    <string name="label_visible_on_map">Visível no mapa</string>
+    <string name="search_parent_root">Raiz</string>
+    <string name="dialog_delete_layer_title">Eliminar o percurso?</string>
+    <string name="dialog_delete_layer_text">%1$s será eliminado da biblioteca.</string>
 </resources>

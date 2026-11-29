@@ -49,6 +49,36 @@ internal object BasemapPanelSwipe {
             (panelWidthPx > 0f && offsetPx > panelWidthPx * CLOSE_FRACTION && velocityPxPerS > -CLOSE_VELOCITY_PX_PER_S)
 }
 
+/** Ou en est le glissement du panneau ouvert : pas encore decide, a lui, ou laisse au contenu. */
+internal enum class PanelDragClaim { Pending, Horizontal, Released }
+
+internal object BasemapPanelDragClaim {
+    /**
+     * Le panneau prend-il le geste ? Le contenu (grille qui defile, rangement a l'appui long) voit les memes
+     * evenements : le panneau les reclame des que la course horizontale franchit [slopPx] et domine. Une course
+     * d'abord verticale revient au defilement ; un doigt reste pose plus de [longPressMs] sans bouger revient
+     * au rangement des vignettes.
+     */
+    fun claim(totalXPx: Float, totalYPx: Float, elapsedMs: Long, slopPx: Float, longPressMs: Long): PanelDragClaim {
+        val horizontal = kotlin.math.abs(totalXPx)
+        val vertical = kotlin.math.abs(totalYPx)
+        return when {
+            horizontal > slopPx && horizontal > vertical -> PanelDragClaim.Horizontal
+            vertical > slopPx -> PanelDragClaim.Released
+            elapsedMs > longPressMs -> PanelDragClaim.Released
+            else -> PanelDragClaim.Pending
+        }
+    }
+
+    /**
+     * Ferme, le panneau glisse-t-il jusqu'a sa place hors de l'ecran, ou y saute-t-il ? Il ne glisse que
+     * lorsqu'on vient de le fermer : si seule sa largeur change (reglages lus au demarrage), il saute, sans
+     * quoi la difference de largeur apparait au bord de l'ecran le temps de l'animation.
+     */
+    fun closingSlides(justClosed: Boolean, offsetPx: Float, panelWidthPx: Int): Boolean =
+        justClosed && offsetPx < panelWidthPx
+}
+
 /** La bande du bord droit qui ouvre le gestionnaire de fonds au glissement (repere des tests d'ecran). */
 internal const val BasemapEdgeSwipeTag = "basemap-edge-swipe"
 

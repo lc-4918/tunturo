@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.settings
 
+import com.tunturo.app.ui.components.DeleteIconButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.tunturo.app.ui.theme.smallButtonBackground
@@ -66,7 +67,7 @@ import com.tunturo.app.data.db.CompositeEntity
 import com.tunturo.app.data.db.CompositeSortOrder
 import com.tunturo.app.data.db.DefaultDemOpacityPct
 import com.tunturo.app.data.db.ProviderEntity
-import com.tunturo.app.map.flagAssetModel
+import com.tunturo.app.map.basemapFlagModel
 import com.tunturo.app.map.flagCodeFor
 import com.tunturo.app.map.offline.OfflineThumbnails
 import java.io.File
@@ -187,7 +188,7 @@ internal fun ProvidersImportDialog(vm: SettingsViewModel) {
     val code = flagCodeFor(p)
     if (code != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(model = flagAssetModel(code), contentDescription = null, contentScale = ContentScale.Crop,
+            AsyncImage(model = basemapFlagModel(code), contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)))
             Spacer(Modifier.width(8.dp))
             Text(p.name)
@@ -247,7 +248,10 @@ internal fun ProvidersImportDialog(vm: SettingsViewModel) {
  */
 @Composable internal fun BasemapEditor(
     p: ProviderEntity, onBack: () -> Unit, onSave: (ProviderEntity) -> Unit, mbtilesDirPath: String?,
+    /** La suppression de la carte, apres confirmation ; null quand elle ne se supprime pas d'ici. */
+    onDelete: (() -> Unit)? = null,
 ) {
+    var confirmDelete by remember(p.id) { mutableStateOf(false) }
     var name by remember(p.id) { mutableStateOf(p.name) }
     var url by remember(p.id) { mutableStateOf(p.urlTemplate) }
     var key by remember(p.id) { mutableStateOf(p.apiKey ?: "") }
@@ -273,13 +277,14 @@ internal fun ProvidersImportDialog(vm: SettingsViewModel) {
                 } else {
                     FieldRow(stringResource(R.string.settings_field_url)) { SettingsTextField(url, "") { url = it } }
                     FieldRow(stringResource(R.string.settings_field_api_key)) { SettingsTextField(key, "") { key = it } }
-                    // Plage de zoom servie par le fond, au curseur double : les niveaux vont de 0 a 22 et se
-                    // choisissent l'un par rapport a l'autre. Meme libelle que l'ecran de telechargement.
-                    RangeSliderRow(
+                    // Plage de zoom servie par le fond, au curseur double dans une bulle qu'ouvre la fourchette :
+                    // les niveaux vont de 0 a 22 et se choisissent l'un par rapport a l'autre. Meme libelle que
+                    // l'ecran de telechargement.
+                    RangeBubbleValueRow(
                         label = stringResource(R.string.offline_config_zoom_label),
                         value = "${zoom.start.toInt()} - ${zoom.endInclusive.toInt()}",
                         range = zoom, bounds = 0f..22f, steps = 21,
-                        onRange = { zoom = it },
+                        onRange = { zoom = it }, tag = "basemap_editor_zoom",
                     )
                 }
                 // Force de l'ombrage, propre au relief : enregistree apres un court repos du doigt, chaque
@@ -316,8 +321,35 @@ internal fun ProvidersImportDialog(vm: SettingsViewModel) {
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) { Text(stringResource(R.string.action_save)) }
             }
-            Spacer(Modifier.height(12.dp))
+            // Supprimer a gauche, Retour a droite - le meme geste que la fleche de l'en-tete.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onDelete != null) {
+                    DeleteIconButton(stringResource(R.string.action_delete), onClick = { confirmDelete = true },
+                        modifier = Modifier.testTag("basemap_editor_delete"))
+                }
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = onBack, modifier = Modifier.testTag("basemap_editor_back")) {
+                    Text(stringResource(R.string.action_back))
+                }
+            }
         }
+    }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.layer_delete_map_title)) },
+            text = { Text(stringResource(R.string.layer_delete_map_text, p.name)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() },
+                    modifier = Modifier.testTag("basemap_editor_delete_confirm")) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }
 

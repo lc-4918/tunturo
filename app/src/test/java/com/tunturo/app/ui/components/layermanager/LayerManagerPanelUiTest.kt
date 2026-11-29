@@ -11,6 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -124,6 +127,25 @@ class LayerManagerPanelUiTest {
         assertTrue(exists(LayerManagerTags.Add))
     }
 
+    @Test fun `le plus des cartes en ligne ouvre l'editeur d'une nouvelle carte, sur Monde comme sur Pays`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.ActionAddOnline).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(NewOnlineMapTags.Dialog))
+        assertFalse("Monde : pas de liste des pays", exists(NewOnlineMapTags.CountrySelect))
+        compose.onNodeWithText(string(R.string.action_save)).assertIsNotEnabled()
+    }
+
+    @Test fun `ouvert depuis la page Pays, l'editeur propose l'emprise Pays et sa liste`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.COUNTRY)).performClick()
+        compose.onNodeWithTag(LayerManagerTags.ActionAddOnline).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(NewOnlineMapTags.CountrySelect))
+    }
+
     /** Ferme puis rouvert, il revient a sa page principale, comme lorsqu'il etait recree a chaque ouverture. */
     @Test fun `ferme, le panneau revient a sa page principale`() {
         panel()
@@ -167,6 +189,20 @@ class LayerManagerPanelUiTest {
         compose.waitForIdle()
         assertFalse(exists(LayerManagerTags.SliderPopup))
         assertTrue(exists(LayerManagerTags.Back))
+    }
+
+    @Test fun `chaque info-bulle de curseur commence par une ligne icone et titre`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        compose.waitForIdle()
+        assertTrue(exists("${LayerManagerTags.Opacity}_title"))
+        assertTrue(compose.onAllNodesWithText(string(R.string.layer_slider_title_opacity)).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        compose.onNodeWithTag(LayerManagerTags.Width).performClick()
+        compose.waitForIdle()
+        assertTrue(exists("${LayerManagerTags.Width}_title"))
+        assertTrue(compose.onAllNodesWithText(string(R.string.settings_label_panel_width)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun `la bascule montre le mode vise et se retient a part pour chaque page`() {
@@ -286,7 +322,7 @@ class LayerManagerPanelUiTest {
         CatalogTab.entries.forEach { compose.onNodeWithTag(LayerManagerTags.tabLabel(it), useUnmergedTree = true).assertIsDisplayed() }
     }
 
-    @Test fun `le message d'une page vide se pose sur un fond, lisible a faible opacite`() {
+    @Test fun `le message d'une page vide s'affiche a faible opacite`() {
         settings = settings.copy(opacityPct = 20)
         panel()
         openCatalog()
@@ -304,6 +340,66 @@ class LayerManagerPanelUiTest {
         compose.waitForIdle()
         compose.onNodeWithTag(LayerManagerTags.ActionImport).assertIsDisplayed()
         compose.onNodeWithTag(LayerManagerTags.tabLabel(CatalogTab.OFFLINE), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // ---------------- Lisibilite (halo, puces) ----------------
+
+    @Test fun `a 70 % de largeur, le titre OpenStreetMap tient sur une ligne`() {
+        providers = providers.map { if (it.id == "osm") it.copy(name = "OpenStreetMap") else it }
+        settings = settings.copy(widthPct = 70)
+        panel()
+        openCatalog()
+        val title = compose.onNodeWithTag("layer_title_provider:osm", useUnmergedTree = true).fetchSemanticsNode()
+        val tile = compose.onNodeWithTag("layer_tile_provider:osm").fetchSemanticsNode().boundsInRoot
+        val heightDp = with(compose.density) { title.boundsInRoot.height.toDp() }
+        // Une ligne plus 12 dp de marges : sur deux lignes, le titre passerait 40 dp (15 et 14 sp y passent).
+        assertTrue("titre sur deux lignes ($heightDp)", heightDp < 32.dp)
+        assertTrue("deux colonnes", with(compose.density) { tile.width.toDp() } > 100.dp)
+    }
+
+    @Test fun `la croix de la page principale ferme le panneau`() {
+        panel()
+        compose.onNodeWithTag(LayerManagerTags.Close).performClick()
+        assertTrue(closed)
+    }
+
+    @Test fun `le halo ne double pas les textes pour le lecteur d'ecran`() {
+        settings = settings.copy(opacityPct = 20)
+        panel()
+        openCatalog()
+        // Le libelle d'un onglet et celui d'une puce ne se lisent qu'une fois, malgre leur copie en halo.
+        assertEquals(1, compose.onAllNodesWithText(string(R.string.layer_tab_offline), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText(string(R.string.layer_scope_country), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test fun `les puces Monde et Pays disent laquelle est choisie`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.WORLD)).assertIsSelected()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.COUNTRY)).assertIsNotSelected().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.COUNTRY)).assertIsSelected()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.WORLD)).assertIsNotSelected()
+    }
+
+    @Test fun `Creer se pose a gauche sur la page des composites, et Importer et Telecharger a droite hors ligne`() {
+        panel()
+        openCatalog()
+        val panelBounds = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        val create = compose.onNodeWithTag(LayerManagerTags.ActionCreate)
+        create.assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(string(R.string.action_create), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(create.fetchSemanticsNode().boundsInRoot.right < panelBounds.center.x)
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        listOf(LayerManagerTags.ActionImport, LayerManagerTags.ActionDownload).forEach {
+            assertTrue(it, compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left > panelBounds.center.x)
+        }
+        // Des icones seules, decrites pour le lecteur d'ecran.
+        compose.onNodeWithContentDescription(string(R.string.action_import)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.offline_action_download)).assertIsDisplayed()
     }
 
     @Test fun `la barre du bas passe aux composites, avec le bouton de creation`() {

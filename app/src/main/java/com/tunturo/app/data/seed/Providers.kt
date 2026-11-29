@@ -15,7 +15,7 @@ const val DATATOURISME_API_KEY = "e9db2b7f-a884-4c5d-9d84-eb7b1cc0bbe8"
 
 /**
  * Fonds de carte par défaut. Repris de tefeciste/2024 js/map.js + OSM (défaut),
- * OpenFreeMap, MapTiler, overlays Waymarked Trails et DEM pour le relief.
+ * OpenFreeMap, overlays Waymarked Trails et DEM pour le relief.
  * Tous éditables ensuite (URL + clé) dans les réglages.
  * {KEY} est remplacé par apiKey ; {s} est étendu selon subdomains.
  *
@@ -51,17 +51,11 @@ object Providers {
             ProviderEntity("google_relief", "Google Relief", "Monde", "XYZ",
                 "https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}",
                 subdomains = "0,1,2,3", maxZoom = 20, sortOrder = n()),
-            ProviderEntity("thunder_cycle", "OSM Cycle (Thunderforest)", "Monde", "XYZ",
-                "https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey={KEY}",
-                apiKey = "", maxZoom = 18, enabled = false, sortOrder = n()),
-            ProviderEntity("thunder_outdoors", "Thunderforest Outdoors", "Monde", "XYZ",
-                "https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={KEY}",
-                apiKey = "", maxZoom = 20, enabled = false, sortOrder = n()),
+            // OSM Cycle et Outdoors (Thunderforest) retires le 2026-11-29 : livres sans cle, ils ne
+            // s'affichaient pas (cf. migration 85 -> 86).
             ProviderEntity("openfreemap", "OpenFreeMap Liberty", "Monde", "VECTOR",
                 "https://tiles.openfreemap.org/styles/liberty", enabled = false, sortOrder = n()),
-            ProviderEntity("maptiler_outdoor", "MapTiler Outdoor", "Monde", "VECTOR",
-                "https://api.maptiler.com/maps/outdoor-v2/style.json?key={KEY}",
-                apiKey = "", enabled = false, sortOrder = n()),
+            // MapTiler Outdoor retire le 2026-11-29, meme raison (cf. migration 85 -> 86).
             ProviderEntity("freemap_outdoor", "Freemap Outdoor", "Monde", "XYZ",
                 "https://outdoor.tiles.freemap.sk/{z}/{x}/{y}", enabled = false, sortOrder = n()),
 
@@ -120,14 +114,8 @@ object Providers {
                 maxZoom = 17, enabled = false, sortOrder = n()),
             ProviderEntity("be", "Topo", "Pays", "XYZ",
                 "https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png", maxZoom = 18, enabled = false, sortOrder = n()),
-            // Le seul point d'entrée qui serve topowebb sans clé est le cache de minkarta, en WMTS KVP.
-            // Les deux autres sont morts : /open/topowebb-ccby/.../token/{KEY}/ répond 401 (jeton exigé,
-            // l'offre ccby ayant migré derrière le portail développeur), et l'URL RESTful annoncée par le
-            // GetCapabilities (maps.lantmateriet.se/topowebb/v1.1/wmts/...) répond 401 elle aussi.
-            // Variante atténuée disponible au même endroit : LAYER=topowebb_nedtonad.
-            ProviderEntity("se", "Topowebb", "Pays", "WMTS",
-                "https://minkarta.lantmateriet.se/map/topowebbcache?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=topowebb&STYLE=default&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png",
-                maxZoom = 18, enabled = false, sortOrder = n()),
+            // Suede (Topowebb de Lantmateriet) retiree le 2026-11-29 : cache public mort (404), service ouvert
+            // derriere un compte et ferme le 2026-12-31, seule suite payante (cf. migration 85 -> 86).
             ProviderEntity("hr", "TK25", "Pays", "WMS",
                 "https://geoportal.dgu.hr/services/tk/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=TK25&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}",
                 maxZoom = 18, enabled = false, sortOrder = n()),
@@ -177,17 +165,6 @@ object Providers {
             ProviderEntity("pl", "Raster", "Pays", "WMS",
                 "https://mapy.geoportal.gov.pl/wss/service/img/guest/TOPO/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Raster&STYLES=&FORMAT=image/png&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}",
                 maxZoom = 15, enabled = false, sortOrder = n()),
-            // La DGT ne publie aucun service pour son SCN50k : sa page ne propose que des telechargements,
-            // et ni son MapServer (seuls sc500k et hipsometria repondent), ni son GeoServer, ni son OGC API
-            // n'en portent le raster. Le CIGeoE, qui produit le 25k et le 50k, ne libere que son 1:500 000,
-            // le reste est "sob consulta". Ce raster de la Carta Militar M888 1:25 000 passe donc par la
-            // facade WMS d'un MapServer ArcGIS de l'APAmbiente, publique et sans cle. LAYERS=0 et non 5 :
-            // la facade renumerote les couches, la 5 du REST y est le decoupage des freguesias.
-            // minZoom 13 : en dessous le 25k est tassé et illisible. maxZoom 16 : au-dela c'est du flou.
-            // Continent seulement, Madere et les Acores renvoient une image blanche.
-            ProviderEntity("pt", "M888", "Pays", "WMS",
-                "https://sniambgeoogc.apambiente.pt/getogc/services/Visualizador/CartBase/MapServer/WMSServer?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=0&STYLES=&FORMAT=image/png&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}",
-                minZoom = 13, maxZoom = 16, enabled = false, sortOrder = n()),
         )
     }
 }

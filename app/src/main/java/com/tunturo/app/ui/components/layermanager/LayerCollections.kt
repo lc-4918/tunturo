@@ -48,9 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +77,9 @@ internal val GridTileMinSize = 78.dp
 
 /** Cote fixe de la miniature d'une ligne de liste, le meme sur toutes les lignes. */
 internal val ListThumbnailSize = 44.dp
+
+/** L'arrondi de la miniature d'une ligne de liste (celui de [LayerThumbnail] par defaut). */
+private val ListThumbnailCornerRadius = 8.dp
 
 /** Ce que le gestionnaire sait des cartes pour les dessiner. */
 internal class LayerDrawingContext(
@@ -228,33 +230,40 @@ internal fun MainLayerCollection(
     }
 }
 
-/** Le titre pose sur l'image : blanc, gras, ombre portee, sur un leger degrade noir en bas de l'image. */
+/**
+ * Le titre pose sur l'image : blanc, gras, en bas a gauche, sans fond. Deux ombres portees le detachent de
+ * l'image (cf. [overlayTitleShadows]) : la plus large sur une copie dessinee dessous.
+ */
 @Composable
 private fun OverlayTitle(name: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f))))
-            .padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 4.dp),
-    ) {
-        Text(
-            name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium.merge(
-                TextStyle(
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp,
-                    shadow = Shadow(Color.Black, Offset(0f, 1f), blurRadius = 4f),
-                ),
-            ),
-        )
+    val (mainShadow, wideShadow) = overlayTitleShadows()
+    val style = MaterialTheme.typography.labelMedium.merge(
+        TextStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = OverlayTitleFontSize, lineHeight = OverlayTitleLineHeight),
+    )
+    Box(modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
+        if (wideShadow != null) {
+            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style.copy(shadow = wideShadow),
+                modifier = Modifier.clearAndSetSemantics { })
+        }
+        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style.copy(shadow = mainShadow))
     }
 }
 
-private val TileShape = RoundedCornerShape(12.dp)
+/**
+ * La taille des titres poses sur les miniatures : « OpenStreetMap » tient sur une ligne dans une tuile de
+ * mosaique, panneau a 70 % sur un ecran de 360 dp (deux colonnes de 112 dp).
+ */
+internal val OverlayTitleFontSize = 13.sp
+private val OverlayTitleLineHeight = 15.sp
+
+private val TileCornerRadius = 12.dp
+private val TileShape = RoundedCornerShape(TileCornerRadius)
 
 @Composable
 private fun MainTile(item: LayerItem, drawing: LayerDrawingContext, modifier: Modifier, onSelect: () -> Unit) {
     val active = item.basemapId == drawing.currentBasemapId
     Box(
-        modifier.aspectRatio(1f).clip(TileShape)
+        modifier.aspectRatio(1f).thumbnailShadow(LocalLayerPanelLook.current.thumbnailShadow, TileCornerRadius).clip(TileShape)
             .clickable(role = Role.Button, onClick = onSelect)
             .semantics { if (active) selected = true }
             .testTag("layer_tile_${item.key}"),
@@ -279,8 +288,9 @@ private fun MainRow(item: LayerItem, drawing: LayerDrawingContext, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        LayerThumbnail(item, drawing.providers, drawing.mbtilesDir, size = ListThumbnailSize, showKindBadge = true)
-        Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        LayerThumbnail(item, drawing.providers, drawing.mbtilesDir, size = ListThumbnailSize, showKindBadge = true,
+            modifier = Modifier.thumbnailShadow(LocalLayerPanelLook.current.thumbnailShadow, ListThumbnailCornerRadius))
+        HaloText(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f))
     }
 }
@@ -325,7 +335,7 @@ internal fun CatalogCollection(
     }
 }
 
-/** La pastille de l'etat : coche pleine pour une carte activee, rond vide sinon - jamais de grise. */
+/** La pastille de l'etat : coche pleine pour une carte activee, rond blanc translucide sinon - jamais de grise. */
 @Composable
 private fun EnabledMark(enabled: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -333,7 +343,7 @@ private fun EnabledMark(enabled: Boolean, modifier: Modifier = Modifier) {
         modifier.padding(4.dp).size(20.dp).clip(CircleShape)
             .then(
                 if (enabled) Modifier.background(colors.primary)
-                else Modifier.background(Color.Black.copy(alpha = 0.33f)).border(2.dp, Color.White, CircleShape),
+                else Modifier.background(Color.White.copy(alpha = 0.35f)).border(2.dp, Color.White, CircleShape),
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -345,7 +355,7 @@ private fun EnabledMark(enabled: Boolean, modifier: Modifier = Modifier) {
 private fun CatalogTile(item: LayerItem, drawing: LayerDrawingContext, onToggle: () -> Unit, onDetails: () -> Unit) {
     val state = stringResource(if (item.enabled) R.string.layer_state_enabled else R.string.layer_state_disabled)
     Box(
-        Modifier.aspectRatio(1f).clip(TileShape)
+        Modifier.aspectRatio(1f).thumbnailShadow(LocalLayerPanelLook.current.thumbnailShadow, TileCornerRadius).clip(TileShape)
             .clickable(role = Role.Checkbox, onClick = onToggle)
             .semantics { stateDescription = state }
             .testTag("layer_tile_${item.key}"),
@@ -374,15 +384,16 @@ private fun CatalogRow(item: LayerItem, drawing: LayerDrawingContext, onToggle: 
     ) {
         LayerThumbnail(
             item, drawing.providers, drawing.mbtilesDir, size = ListThumbnailSize,
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.layer_show_details),
-                onClick = onDetails).testTag("layer_thumbnail_button_${item.key}"),
+            modifier = Modifier.thumbnailShadow(LocalLayerPanelLook.current.thumbnailShadow, ListThumbnailCornerRadius)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.layer_show_details),
+                    onClick = onDetails).testTag("layer_thumbnail_button_${item.key}"),
         )
         Column(Modifier.weight(1f)) {
-            Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HaloText(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Une seule meta, et pour les seules cartes hors ligne : la place que prend le fichier.
             offlineSizeBytes(item, drawing.mbtilesDir)?.let { bytes ->
-                Text(Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                HaloText(Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.bodySmall,
+                    color = LocalLayerPanelPalette.current.inactiveContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Switch(checked = item.enabled, onCheckedChange = { onToggle() }, modifier = Modifier.testTag("layer_switch_${item.key}"))

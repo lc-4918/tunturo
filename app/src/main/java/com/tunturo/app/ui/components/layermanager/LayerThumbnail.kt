@@ -42,7 +42,8 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import com.tunturo.app.data.db.ProviderEntity
-import com.tunturo.app.map.flagAssetModel
+import com.tunturo.app.map.VectorThumbnails
+import com.tunturo.app.map.basemapFlagModel
 import com.tunturo.app.map.flagCodeFor
 import com.tunturo.app.map.offline.OfflineThumbnails
 import com.tunturo.app.map.offline.TileHttp
@@ -83,7 +84,7 @@ internal fun mbtilesFileOf(provider: ProviderEntity, mbtilesDir: File): File =
     if (provider.urlTemplate.startsWith("mbtiles://")) File(provider.urlTemplate.removePrefix("mbtiles://"))
     else File(mbtilesDir, provider.urlTemplate)
 
-/** Ce que la miniature d'un fond en ligne charge : sa tuile d'apercu (cf. [BasemapPreview]), ou rien. */
+/** Ce que la miniature d'un fond en ligne a tuiles image charge : sa tuile d'apercu (cf. [BasemapPreview]), ou rien. */
 @Composable
 internal fun rememberOnlineThumbnailModel(provider: ProviderEntity): Any? {
     val context = LocalContext.current
@@ -110,10 +111,17 @@ internal sealed interface ProviderModel {
 
 @Composable
 internal fun rememberProviderModel(provider: ProviderEntity, mbtilesDir: File): ProviderModel {
+    val context = LocalContext.current
+    if (VectorThumbnails.handles(provider)) {
+        // Un style vectoriel n'a pas de tuile image : une petite carte dessinee de son style, gardee en cache.
+        val model by produceState<ProviderModel>(ProviderModel.Pending, provider.id, provider.urlTemplate, provider.apiKey) {
+            value = VectorThumbnails.ensure(context, provider)?.let { ProviderModel.Ready(it) } ?: ProviderModel.None
+        }
+        return model
+    }
     if (provider.type != "MBTILES") {
         return rememberOnlineThumbnailModel(provider)?.let { ProviderModel.Ready(it) } ?: ProviderModel.None
     }
-    val context = LocalContext.current
     val model by produceState<ProviderModel>(ProviderModel.Pending, provider.id, provider.urlTemplate, mbtilesDir) {
         val file = OfflineThumbnails.ensurePreview(context, mbtilesFileOf(provider, mbtilesDir))
         value = file?.let { ProviderModel.Ready("file://${it.absolutePath}") } ?: ProviderModel.None
@@ -211,7 +219,13 @@ private fun ProviderImage(provider: ProviderEntity, mbtilesDir: File, modifier: 
             var state by remember(model) { mutableStateOf(ThumbnailState.LOADING) }
             AsyncImage(
                 model = model.model, contentDescription = null, contentScale = ContentScale.Crop,
-                onState = { state = thumbnailStateOf(it) },
+                onState = {
+                    state = thumbnailStateOf(it)
+                    // Coil ne dit rien d'un echec : sans cette ligne, une miniature absente ne s'explique pas.
+                    if (it is AsyncImagePainter.State.Error) {
+                        android.util.Log.w("LayerThumbnail", "miniature de ${provider.id} impossible", it.result.throwable)
+                    }
+                },
                 modifier = modifier.fillMaxSize(),
             )
             state
@@ -253,7 +267,7 @@ private fun FlagBadge(code: String, thumbnailSide: Dp, modifier: Modifier = Modi
             .background(Color.White)
             .testTag("layer_flag_$code"),
     ) {
-        AsyncImage(model = flagAssetModel(code), contentDescription = null, contentScale = ContentScale.Crop,
+        AsyncImage(model = basemapFlagModel(code), contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize())
     }
 }

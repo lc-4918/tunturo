@@ -49,4 +49,24 @@ class BasemapPanelSwipeTest {
         assertFalse(BasemapPanelSwipe.edgeSwipeOpensDrawer(BasemapPanelSwipe.OPEN_THRESHOLD_PX - 1f))
         assertFalse("vers la gauche", BasemapPanelSwipe.edgeSwipeOpensDrawer(-200f))
     }
+
+    @Test fun `une course horizontale qui domine et franchit le seuil est reclamee par le panneau`() {
+        assertEquals(PanelDragClaim.Horizontal, BasemapPanelDragClaim.claim(30f, 12f, 50, 24f, 400))
+        assertEquals(PanelDragClaim.Pending, BasemapPanelDragClaim.claim(20f, 5f, 50, 24f, 400))
+    }
+
+    @Test fun `une course d'abord verticale revient au defilement de la grille`() {
+        assertEquals(PanelDragClaim.Released, BasemapPanelDragClaim.claim(10f, 30f, 50, 24f, 400))
+        assertEquals("diagonale a egalite", PanelDragClaim.Released, BasemapPanelDragClaim.claim(30f, 30f, 50, 24f, 400))
+    }
+
+    @Test fun `un doigt reste pose au-dela de l'appui long revient au rangement`() {
+        assertEquals(PanelDragClaim.Released, BasemapPanelDragClaim.claim(5f, 2f, 450, 24f, 400))
+    }
+
+    @Test fun `ferme, le panneau ne glisse que lorsqu'on vient de le fermer`() {
+        assertTrue(BasemapPanelDragClaim.closingSlides(justClosed = true, offsetPx = 100f, panelWidthPx = 700))
+        assertFalse("largeur changee au demarrage", BasemapPanelDragClaim.closingSlides(false, 650f, 700))
+        assertFalse("deja range", BasemapPanelDragClaim.closingSlides(true, 700f, 700))
+    }
 }

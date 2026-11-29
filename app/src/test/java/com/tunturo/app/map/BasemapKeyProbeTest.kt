@@ -20,6 +20,19 @@ class BasemapKeyProbeTest {
     private fun fond(id: String, gabarit: String, type: String = "XYZ") =
         ProviderEntity(id, id, "Monde", type, gabarit)
 
+    // ---------- Cle absente ----------
+
+    @Test fun `un fond a cle sans cle saisie manque de cle, sans requete`() {
+        val thunder = fond("thunder", "https://t/{z}/{x}/{y}.png?apikey={KEY}")
+        assertTrue(BasemapKeyProbe.missingKey(thunder))
+        assertTrue(BasemapKeyProbe.missingKey(thunder.copy(apiKey = "  ")))
+        assertFalse(BasemapKeyProbe.missingKey(thunder.copy(apiKey = "abc")))
+    }
+
+    @Test fun `un fond sans cle dans son gabarit ne manque de rien`() {
+        assertFalse(BasemapKeyProbe.missingKey(fond("osm", "https://t/{z}/{x}/{y}.png")))
+    }
+
     // ---------- Qui merite d'etre sonde ----------
 
     /** Sans {KEY} dans son gabarit, il n'y a rien a refuser : sonder OSM couterait une requete a chaque

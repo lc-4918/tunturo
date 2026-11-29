@@ -66,11 +66,6 @@ class LayerManagerLogicTest {
         assertTrue(labelsFitInEqualSlots(0, emptyList(), 10))
     }
 
-    @Test fun `les boutons d'action perdent leur libelle quand ils ne tiennent plus`() {
-        assertTrue(buttonsFitInRow(availablePx = 200, labelWidthsPx = listOf(50, 60), fixedPx = 40, gapPx = 10))
-        assertFalse(buttonsFitInRow(availablePx = 199, labelWidthsPx = listOf(50, 60), fixedPx = 40, gapPx = 10))
-    }
-
     @Test fun `deplacer un element dans une liste`() {
         val list = listOf("a", "b", "c", "d")
         assertEquals(listOf("b", "c", "a", "d"), list.moved(0, 2))
@@ -116,10 +111,16 @@ class LayerManagerLogicTest {
         assertEquals(null, expandedMapPlan(LayerItem.Provider(relief), providers))
     }
 
-    @Test fun `sous 65 % d'opacite, les boutons portent un halo`() {
-        assertTrue(translucentPanel(20))
-        assertTrue(translucentPanel(64))
-        assertFalse(translucentPanel(65))
-        assertFalse(translucentPanel(100))
+    @Test fun `la page Pays suit l'ordre choisi, France, Espagne, Belgique, Suisse puis par proximite`() {
+        val shuffled = com.tunturo.app.data.seed.Providers.defaults().shuffled(java.util.Random(7))
+        val codes = catalogItems(CatalogTab.ONLINE, OnlineScope.COUNTRY, shuffled, emptyList())
+            .map { com.tunturo.app.map.flagCodeFor((it as LayerItem.Provider).provider) }
+        assertEquals(listOf("fr", "es", "be", "ch"), codes.take(4))
+        assertEquals(CountryPageOrder, codes)
+    }
+
+    @Test fun `les cartes retirees ne font plus partie des cartes livrees`() {
+        val ids = com.tunturo.app.data.seed.Providers.defaults().map { it.id }
+        com.tunturo.app.data.db.MigrationSql.RETIRED_BASEMAP_IDS.forEach { assertFalse(it, it in ids) }
     }
 }

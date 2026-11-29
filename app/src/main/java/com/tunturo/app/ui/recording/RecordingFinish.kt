@@ -1,5 +1,7 @@
 package com.tunturo.app.ui.recording
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.tunturo.app.ui.components.DeleteIconButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -23,12 +25,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -234,21 +233,21 @@ fun RecordingFinishDialog(
             },
             confirmButton = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(
-                        onClick = { confirmDiscard = true },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        modifier = Modifier.testTag("recording_discard"),
-                    ) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
+                    // La poubelle de l'application, sans aplat (cf. DeleteIconButton).
+                    DeleteIconButton(stringResource(R.string.action_delete), onClick = { confirmDiscard = true },
+                        modifier = Modifier.testTag("recording_discard"))
                     Spacer(Modifier.weight(1f))
-                    FilledTonalButton(onClick = onDismiss) { Text(stringResource(R.string.action_continue)) }
+                    // Marges resserrees et libelles sur une ligne : "Enregistrer" se coupait en deux sur un
+                    // telephone etroit.
+                    FilledTonalButton(onClick = onDismiss, contentPadding = FinishButtonPadding) {
+                        Text(stringResource(R.string.action_continue), maxLines = 1, softWrap = false)
+                    }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = { onSave(RecordingSession.FinishChoice(name.trim(), folder, profile.key, smooth)) },
                         enabled = name.isNotBlank(),
-                    ) { Text(stringResource(R.string.action_save)) }
+                        contentPadding = FinishButtonPadding,
+                    ) { Text(stringResource(R.string.action_save), maxLines = 1, softWrap = false) }
                 }
             },
         )
@@ -258,6 +257,9 @@ fun RecordingFinishDialog(
         )
     }
 }
+
+/** Les marges des deux boutons de la fin d'enregistrement : moins larges que celles de Material (24 dp). */
+private val FinishButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 /** La confirmation de la corbeille : le parcours ne sera pas range, et ne se recupere pas. */
 @Composable

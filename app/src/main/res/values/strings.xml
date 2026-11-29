@@ -468,6 +468,7 @@
     <string name="settings_providers_subtitle">URL, clés d\'API, niveaux de zoom</string>
     <string name="settings_label_panel_width">Largeur du panneau</string>
     <string name="settings_label_panel_opacity">Opacité du panneau</string>
+    <string name="layer_slider_title_opacity">Opacité</string>
     <string name="settings_label_opacity">Opacité</string>
     <string name="settings_label_smoothing">Lissage du profil</string>
     <string name="settings_label_vertical_scale">Échelle verticale</string>
@@ -855,4 +856,15 @@
     <string name="backup_section_maps">Cartes</string>
     <string name="backup_section_maps_desc">Enregistre la liste de cartes.</string>
     <string name="backup_not_recognized">Ce fichier n\'est ni une sauvegarde Tunturo ni une liste de cartes. Rien n\'a été modifié.</string>
+    <string name="basemap_key_missing">La carte %1$s demande une clé d\'API, absente : saisissez-la dans son éditeur.</string>
+    <string name="basemap_key_refused">Le service de %1$s refuse la clé d\'API (invalide, expirée ou quota épuisé).</string>
+    <string name="layer_new_online_map">Nouvelle carte en ligne</string>
+    <string name="layer_new_map_extent">Emprise</string>
+    <string name="layer_new_map_choose_country">Choisir un pays</string>
+    <string name="action_check">Vérifier</string>
+    <string name="layer_new_map_check_ok">Connexion valide</string>
+    <string name="layer_new_map_check_failed">Connexion impossible</string>
+    <string name="layer_add_online_map">Ajouter une carte en ligne</string>
+    <string name="layer_delete_map_title">Supprimer la carte ?</string>
+    <string name="layer_delete_map_text">La carte %1$s sera retirée de la liste. Elle ne pourra pas être récupérée.</string>
 </resources>

@@ -137,6 +137,8 @@ internal fun MapDetailsDialog(
 @Composable
 internal fun ProviderEditorDialog(
     provider: ProviderEntity, mbtilesDir: File, onSave: (ProviderEntity) -> Unit, onDismiss: () -> Unit,
+    /** La suppression, offerte pour une carte en ligne (cf. LayerManagerPanel) ; null sinon. */
+    onDelete: (() -> Unit)? = null,
 ) {
     // Largeur fixee, et non tiree du contenu : l'editeur des reglages remplit la largeur qu'on lui donne,
     // et une boite qui se regle sur lui ne trouve jamais sa taille (mise en page sans fin).
@@ -153,6 +155,7 @@ internal fun ProviderEditorDialog(
                     provider, onBack = onDismiss,
                     onSave = { onSave(it); onDismiss() },
                     mbtilesDirPath = mbtilesDir.absolutePath,
+                    onDelete = onDelete?.let { delete -> { delete(); onDismiss() } },
                 )
             }
         }
@@ -170,7 +173,7 @@ internal fun CompositeEditor(
 
 /** Les editeurs viennent des reglages et prennent leur palette, tiree du theme en cours. */
 @Composable
-private fun WithSettingsPalette(content: @Composable () -> Unit) {
+internal fun WithSettingsPalette(content: @Composable () -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     ProvideSettingsPalette(dark, content)
 }

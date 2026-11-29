@@ -8,4 +8,19 @@
         <domain includeSubdomains="true">opencache.statkart.no</domain>
         <domain includeSubdomains="true">geoportal.dgu.hr</domain>
     </domain-config>
+    <!--
+        Racines absentes d'Android 12 et avant (constate sur le S10e le 2026-11-29) : sans elles, la carte et
+        la miniature de ces fonds echouent a la connexion. Copiees du magasin Mozilla, limitees a ces hotes.
+        - Telia Root CA v2 (Maastokartta, Finlande), SHA-256 242B69742FCB1E5B...
+        - Certum Trusted Root CA (Raster, Pologne), SHA-256 FE7696573855773E...
+    -->
+    <domain-config>
+        <domain includeSubdomains="true">maanmittauslaitos.fi</domain>
+        <domain includeSubdomains="true">geoportal.gov.pl</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/telia_root_ca_v2" />
+            <certificates src="@raw/certum_trusted_root_ca" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

@@ -2,16 +2,9 @@ package com.tunturo.app.ui.components.layermanager
 
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +22,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -42,9 +34,6 @@ import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -84,6 +73,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -135,6 +125,7 @@ internal object LayerManagerTags {
     const val Relief = "layer_header_relief"
     const val Add = "layer_header_add"
     const val Back = "layer_header_back"
+    const val Close = "layer_header_close"
     const val Opacity = "layer_header_opacity"
     const val Width = "layer_header_width"
     const val ViewToggle = "layer_header_view_toggle"
@@ -148,6 +139,7 @@ internal object LayerManagerTags {
     const val ActionImport = "layer_action_import"
     const val ActionDownload = "layer_action_download"
     const val ActionCreate = "layer_action_create"
+    const val ActionAddOnline = "layer_action_add_online"
     fun actionLabel(tag: String) = "${tag}_label"
 }
 
@@ -187,6 +179,7 @@ internal fun LayerManagerPanel(
     var detailsKey by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LayerItem?>(null) }
     var creatingComposite by remember { mutableStateOf(false) }
+    var creatingOnlineMap by remember { mutableStateOf(false) }
     var downloadRefused by remember { mutableStateOf(false) }
 
     LaunchedEffect(open) {
@@ -198,6 +191,7 @@ internal fun LayerManagerPanel(
             detailsKey = null
             editing = null
             creatingComposite = false
+            creatingOnlineMap = false
             downloadRefused = false
         }
     }
@@ -207,16 +201,19 @@ internal fun LayerManagerPanel(
     val drawing = LayerDrawingContext(providers, mbtilesDir, settings.currentBasemapId)
     val grid = if (catalogOpen) settings.catalogGrid else settings.mainGrid
 
-    // Surface (et non Box+background) : elle fournit la couleur de contenu du theme aux textes et icones.
+    val palette = layerPanelPalette()
+    // Surface (et non Box+background) : elle fournit la couleur de contenu aux textes et icones. L'opacite
+    // ne touche que le fond, jamais le contenu.
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = liveOpacity / 100f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = palette.content,
         modifier = Modifier.fillMaxWidth(liveWidth / 100f).fillMaxHeight().testTag(LayerManagerTags.Panel),
     ) {
         // Sans le plancher tactile de 48 dp de Material : l'en-tete doit tenir a 40 % de la largeur.
         CompositionLocalProvider(
             LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
-            LocalTranslucentPanel provides translucentPanel(liveOpacity),
+            LocalLayerPanelLook provides layerPanelLook(liveOpacity),
+            LocalLayerPanelPalette provides palette,
         ) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 if (catalogOpen) {
@@ -236,6 +233,7 @@ internal fun LayerManagerPanel(
                             else downloadRefused = true
                         },
                         onCreate = { creatingComposite = true },
+                        onAddOnlineMap = { creatingOnlineMap = true },
                     )
                 } else {
                     MainHeader(
@@ -255,10 +253,8 @@ internal fun LayerManagerPanel(
                             CatalogTab.ONLINE -> null
                         }
                         if (items.isEmpty() && empty != null) {
-                            // Panneau transparent, un halo detache le message de la carte, comme les boutons.
-                            Text(stringResource(empty), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(16.dp).halo(12.dp).padding(8.dp)
+                            HaloText(stringResource(empty), style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
                                     .testTag(LayerManagerTags.EmptyMessage))
                         } else {
                             CatalogCollection(
@@ -294,10 +290,15 @@ internal fun LayerManagerPanel(
     }
     when (val item = editing) {
         is LayerItem.Provider -> ProviderEditorDialog(item.provider, mbtilesDir,
-            onSave = actions.onSaveProvider, onDismiss = { editing = null })
+            onSave = actions.onSaveProvider, onDismiss = { editing = null },
+            onDelete = item.provider.takeIf { isOnlineMap(it) }?.let { provider -> { actions.onDeleteProvider(provider) } })
         is LayerItem.Composite -> CompositeEditor(item.composite, providers,
             onSave = { actions.onSaveComposite(it); editing = null }, onDismiss = { editing = null })
         null -> Unit
+    }
+    if (creatingOnlineMap) {
+        NewOnlineMapDialog(providers, initialCountry = scope == OnlineScope.COUNTRY,
+            onSave = actions.onSaveProvider, onDismiss = { creatingOnlineMap = false })
     }
     if (creatingComposite) {
         CompositeEditor(null, providers,
@@ -330,6 +331,9 @@ private fun toggle(item: LayerItem, actions: LayerManagerActions) = when (item) 
 }
 
 /** Ce qui se supprime : une carte hors ligne importee ou telechargee, un composite. */
+/** Une carte en ligne : ni un fichier hors ligne, ni le relief. Elle se supprime depuis son editeur. */
+internal fun isOnlineMap(provider: ProviderEntity): Boolean = provider.type != "MBTILES" && provider.type != "DEM"
+
 private fun deleteActionOf(item: LayerItem, actions: LayerManagerActions): (() -> Unit)? = when (item) {
     is LayerItem.Provider -> item.provider.takeIf { it.type == "MBTILES" && !it.builtin }
         ?.let { provider -> { actions.onDeleteProvider(provider) } }
@@ -355,7 +359,7 @@ private fun HeaderRow(content: @Composable androidx.compose.foundation.layout.Ro
 @Composable
 private fun HeaderIcon(icon: ImageVector, description: String, tag: String, active: Boolean = false, onClick: () -> Unit) {
     IconButton(
-        onClick = onClick, modifier = Modifier.halo(CircleShapeRadius).size(HeaderButtonSize).testTag(tag),
+        onClick = onClick, modifier = Modifier.size(HeaderButtonSize).testTag(tag),
         colors = when {
             active -> IconButtonDefaults.iconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
@@ -364,7 +368,7 @@ private fun HeaderIcon(icon: ImageVector, description: String, tag: String, acti
             else -> IconButtonDefaults.iconButtonColors()
         },
     ) {
-        Icon(icon, description, Modifier.size(HeaderIconSize))
+        HaloIcon(rememberVectorPainter(icon), description, Modifier.size(HeaderIconSize))
     }
 }
 
@@ -386,7 +390,8 @@ private fun MainHeader(
         Spacer(Modifier.weight(1f))
         ViewToggle(grid, onToggleGrid)
         Spacer(Modifier.width(2.dp))
-        SheetCloseButton(onClick = onClose)
+        // La croix de tous les panneaux, celle du menu lateral : son rond gris suffit a la detacher de la carte.
+        SheetCloseButton(onClick = onClose, modifier = Modifier.testTag(LayerManagerTags.Close))
     }
 }
 
@@ -403,12 +408,14 @@ private fun CatalogHeader(
         Spacer(Modifier.weight(1f))
         SliderButton(
             icon = Icons.Filled.Opacity, description = stringResource(R.string.settings_label_panel_opacity),
+            title = stringResource(R.string.layer_slider_title_opacity),
             tag = LayerManagerTags.Opacity, open = openSlider == HeaderSlider.OPACITY,
             onOpen = { onOpenSlider(HeaderSlider.OPACITY) }, onDismiss = { onOpenSlider(null) },
             value = opacity, range = LayerPanelBounds.OpacityPct, onValue = onOpacity, onDone = onOpacityDone,
         )
         SliderButton(
             icon = LayerManagerIcons.PanelWidth, description = stringResource(R.string.settings_label_panel_width),
+            title = stringResource(R.string.settings_label_panel_width),
             tag = LayerManagerTags.Width, open = openSlider == HeaderSlider.WIDTH,
             onOpen = { onOpenSlider(HeaderSlider.WIDTH) }, onDismiss = { onOpenSlider(null) },
             value = width, range = LayerPanelBounds.WidthPct, onValue = onWidth, onDone = onWidthDone,
@@ -425,14 +432,14 @@ private fun CatalogHeader(
 private fun ReliefToggle(on: Boolean, onToggle: () -> Unit) {
     IconToggleButton(
         checked = on, onCheckedChange = { onToggle() },
-        modifier = Modifier.halo(CircleShapeRadius).size(HeaderButtonSize).testTag(LayerManagerTags.Relief),
+        modifier = Modifier.size(HeaderButtonSize).testTag(LayerManagerTags.Relief),
         colors = IconButtonDefaults.iconToggleButtonColors(
             contentColor = LocalContentColor.current,
             checkedContentColor = MaterialTheme.colorScheme.primary,
             checkedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
         ),
     ) {
-        Icon(if (on) Icons.Filled.Terrain else Icons.Outlined.Terrain,
+        HaloIcon(rememberVectorPainter(if (on) Icons.Filled.Terrain else Icons.Outlined.Terrain),
             stringResource(R.string.content_desc_relief_toggle), Modifier.size(HeaderIconSize))
     }
 }
@@ -449,12 +456,12 @@ private class BelowAnchorPosition(private val gapPx: Int) : PopupPositionProvide
 }
 
 /**
- * Un bouton-curseur de l'en-tete : l'icone seule, sans fond ; au tap, une info-bulle horizontale sous elle,
- * le curseur et sa valeur. Un tap ailleurs la ferme.
+ * Un bouton-curseur de l'en-tete : l'icone seule, sans fond ; au tap, une info-bulle sous elle : une premiere
+ * ligne avec l'icone et [title], puis le curseur et sa valeur. Un tap ailleurs la ferme.
  */
 @Composable
 private fun SliderButton(
-    icon: ImageVector, description: String, tag: String, open: Boolean,
+    icon: ImageVector, description: String, title: String, tag: String, open: Boolean,
     onOpen: () -> Unit, onDismiss: () -> Unit,
     value: Int, range: IntRange, onValue: (Int) -> Unit, onDone: () -> Unit,
 ) {
@@ -472,12 +479,19 @@ private fun SliderButton(
                     tonalElevation = 3.dp, shadowElevation = 6.dp,
                     modifier = Modifier.testTag(LayerManagerTags.SliderPopup),
                 ) {
+                    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)) {
                     Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("${tag}_title"),
+                    ) {
+                        Icon(icon, null, Modifier.size(20.dp))
+                        Text(title, style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(icon, null, Modifier.size(20.dp))
                         Slider(
                             value = value.toFloat(),
                             onValueChange = { onValue(it.roundToInt().coerceIn(range)) },
@@ -487,6 +501,7 @@ private fun SliderButton(
                         )
                         Text("$value %", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                             modifier = Modifier.widthIn(min = 44.dp).testTag("${tag}_value"))
+                    }
                     }
                 }
             }
@@ -498,81 +513,67 @@ private fun SliderButton(
 /* Rangee d'actions et barre inferieure des pages de cartes                                         */
 /* ------------------------------------------------------------------------------------------------ */
 
-private class ActionSpec(val icon: Painter, val label: String, val tag: String, val tonal: Boolean, val onClick: () -> Unit)
-
 /**
- * Sous l'en-tete : les puces Monde / Pays des cartes en ligne, les gestes Importer et Telecharger des cartes
- * hors ligne, la creation d'un composite. Les libelles tombent quand ils ne tiennent plus : l'icone reste,
- * decrite pour le lecteur d'ecran.
+ * Sous l'en-tete : les puces Monde / Pays des cartes en ligne, les icones Importer et Telecharger (a droite)
+ * des cartes hors ligne, la puce Creer (a gauche) des composites.
  */
 @Composable
 private fun CatalogActionRow(
     tab: CatalogTab, scope: OnlineScope, onScope: (OnlineScope) -> Unit,
-    onImport: () -> Unit, onDownload: () -> Unit, onCreate: () -> Unit,
+    onImport: () -> Unit, onDownload: () -> Unit, onCreate: () -> Unit, onAddOnlineMap: () -> Unit,
 ) {
-    val actions = when (tab) {
-        CatalogTab.ONLINE -> emptyList()
-        CatalogTab.OFFLINE -> listOf(
-            ActionSpec(rememberVectorPainter(Icons.Filled.FileUpload), stringResource(R.string.action_import), LayerManagerTags.ActionImport, false, onImport),
-            ActionSpec(rememberVectorPainter(Icons.Outlined.CloudDownload), stringResource(R.string.offline_action_download), LayerManagerTags.ActionDownload, false, onDownload),
-        )
-        CatalogTab.COMPOSITES -> listOf(
-            ActionSpec(rememberVectorPainter(Icons.Filled.Add), stringResource(R.string.layer_action_create_composite), LayerManagerTags.ActionCreate, true, onCreate),
-        )
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).padding(start = 10.dp, end = 6.dp)) {
-        val measurer = rememberTextMeasurer()
-        val style = MaterialTheme.typography.labelLarge
-        val density = LocalDensity.current
-        val showLabels = with(density) {
-            buttonsFitInRow(
-                availablePx = constraints.maxWidth,
-                labelWidthsPx = actions.map { measurer.measure(it.label, style).size.width },
-                fixedPx = (18 + 6 + 24).dp.roundToPx(), gapPx = 4.dp.roundToPx(),
-            )
-        }
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (tab == CatalogTab.ONLINE) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when (tab) {
+            CatalogTab.ONLINE -> {
                 OnlineScope.entries.forEach { option ->
-                    FilterChip(
-                        selected = scope == option, onClick = { onScope(option) },
-                        label = { Text(stringResource(if (option == OnlineScope.WORLD) R.string.layer_scope_world else R.string.layer_scope_country), maxLines = 1) },
-                        // Panneau transparent : un halo, pour que la puce se detache de la carte.
-                        modifier = Modifier.halo(8.dp).testTag(LayerManagerTags.scope(option)),
+                    LayerChip(
+                        label = stringResource(if (option == OnlineScope.WORLD) R.string.layer_scope_world else R.string.layer_scope_country),
+                        selected = scope == option, role = Role.Tab, onClick = { onScope(option) },
+                        modifier = Modifier.testTag(LayerManagerTags.scope(option)),
                     )
                 }
+                // Tout a droite : la creation d'une carte en ligne, sur la page Monde comme sur la page Pays.
+                Spacer(Modifier.weight(1f))
+                HeaderIcon(Icons.Filled.Add, stringResource(R.string.layer_add_online_map), LayerManagerTags.ActionAddOnline,
+                    onClick = onAddOnlineMap)
             }
-            Spacer(Modifier.weight(1f))
-            actions.forEach { ActionButton(it, showLabels) }
+            CatalogTab.OFFLINE -> {
+                Spacer(Modifier.weight(1f))
+                HeaderIcon(Icons.Filled.FileUpload, stringResource(R.string.action_import), LayerManagerTags.ActionImport, onClick = onImport)
+                HeaderIcon(Icons.Outlined.CloudDownload, stringResource(R.string.offline_action_download), LayerManagerTags.ActionDownload, onClick = onDownload)
+            }
+            CatalogTab.COMPOSITES -> LayerChip(
+                label = stringResource(R.string.action_create), selected = false, role = Role.Button, onClick = onCreate,
+                modifier = Modifier.testTag(LayerManagerTags.ActionCreate),
+            )
         }
     }
 }
 
+private val ChipShape = RoundedCornerShape(12.dp)
+
+/**
+ * Une puce du panneau (Monde, Pays, Creer) : un fond opaque qui suit exactement son contour arrondi, une
+ * bordure, sans halo exterieur. La puce choisie prend un fond vert clair, et son libelle n'a pas de halo.
+ */
 @Composable
-private fun ActionButton(action: ActionSpec, showLabel: Boolean) {
-    if (showLabel) {
-        val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-            Icon(action.icon, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(LayerManagerTags.actionLabel(action.tag)))
-        }
-        val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-        val modifier = Modifier.halo(20.dp).testTag(action.tag)
-        if (action.tonal) FilledTonalButton(onClick = action.onClick, contentPadding = padding, modifier = modifier, content = content)
-        else TextButton(onClick = action.onClick, contentPadding = padding, modifier = modifier, content = content)
-    } else {
-        if (action.tonal) {
-            FilledTonalIconButton(onClick = action.onClick, modifier = Modifier.halo(CircleShapeRadius).size(HeaderButtonSize).testTag(action.tag)) {
-                Icon(action.icon, action.label, Modifier.size(20.dp))
-            }
-        } else {
-            IconButton(
-                onClick = action.onClick, modifier = Modifier.halo(CircleShapeRadius).size(HeaderButtonSize).testTag(action.tag),
-                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-            ) {
-                Icon(action.icon, action.label, Modifier.size(20.dp))
-            }
-        }
+private fun LayerChip(label: String, selected: Boolean, role: Role, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalLayerPanelPalette.current
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    Box(
+        modifier.clip(ChipShape)
+            .background(if (selected) palette.chipSelectedFill else palette.chipFill, ChipShape)
+            .border(2.dp, palette.chipBorder, ChipShape)
+            .selectable(selected = selected, role = role, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Text(label, style = style, color = palette.content, maxLines = 1)
+        else HaloText(label, style = style, color = palette.content, maxLines = 1)
     }
 }
 
@@ -603,7 +604,7 @@ private fun CatalogBottomBar(selected: CatalogTab, onSelect: (CatalogTab) -> Uni
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(BottomBarHeight).testTag(LayerManagerTags.BottomBar)) {
             val measurer = rememberTextMeasurer()
-            val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+            val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
             val showLabels = with(LocalDensity.current) {
                 labelsFitInEqualSlots(constraints.maxWidth, labels.values.map { measurer.measure(it, style).size.width },
                     (BottomItemPaddingH * 2).roundToPx())
@@ -623,39 +624,34 @@ private fun CatalogBottomBar(selected: CatalogTab, onSelect: (CatalogTab) -> Uni
     }
 }
 
-/** L'attenuation des elements inactifs de la barre du bas. */
-internal const val InactiveBottomItemAlpha = 0.55f
-
 /** La petite marge laissee de part et d'autre d'un libelle de la barre du bas, pour juger s'il tient. */
 private val BottomItemPaddingH = 4.dp
 
 /**
- * Un element de la barre du bas : ni fond inactif, ni fond actif. Seule la couleur dit l'element actif :
- * son icone, et son libelle s'il est affiche, prennent la couleur d'accent du theme.
+ * Un element de la barre du bas : ni fond inactif, ni fond actif. L'actif est plus fonce et en gras ; icone
+ * et libelle portent un halo.
  */
 @Composable
 private fun BottomBarItem(
     icon: Painter, label: String, showLabel: Boolean, selected: Boolean, onClick: () -> Unit,
     modifier: Modifier, labelTag: String, indicatorTag: String,
 ) {
-    val colors = MaterialTheme.colorScheme
-    // L'accent du theme et la couleur du texte sont proches (deux verts sombres en theme clair) : l'actif
-    // prend l'accent, les autres une teinte attenuee, pour que la difference se voie.
-    val content = if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = InactiveBottomItemAlpha)
+    val palette = LocalLayerPanelPalette.current
+    val content = if (selected) palette.content else palette.inactiveContent
     Box(
         modifier.fillMaxHeight().selectable(selected = selected, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.halo(12.dp).padding(horizontal = BottomItemPaddingH, vertical = 4.dp).testTag(indicatorTag),
+            Modifier.padding(horizontal = BottomItemPaddingH, vertical = 4.dp).testTag(indicatorTag),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, if (showLabel) null else label, Modifier.size(22.dp), tint = content)
+            HaloIcon(icon, if (showLabel) null else label, Modifier.size(24.dp), tint = content)
             if (showLabel) {
-                Text(
+                HaloText(
                     label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                     color = content,
                     modifier = Modifier.padding(top = 2.dp).testTag(labelTag),
                 )
@@ -663,48 +659,3 @@ private fun BottomBarItem(
         }
     }
 }
-
-/**
- * Le panneau est-il assez transparent pour que la carte gene la lecture ? Sous 65 % d'opacite, les
- * boutons de l'en-tete, de la rangee sous lui (Monde / Pays, gestes), de la barre du bas et le message
- * d'une page vide portent un halo (cf. [halo]) ; a partir de 65 %, le panneau suffit a les porter.
- */
-internal const val LowOpacityThresholdPct = 65
-
-internal fun translucentPanel(opacityPct: Int): Boolean = opacityPct < LowOpacityThresholdPct
-
-/** Le rayon qui fait d'un halo un disque, quelle que soit la taille du bouton. */
-private val CircleShapeRadius = 1000.dp
-
-/**
- * Le halo d'un bouton, quand le panneau est transparent : une lueur a la couleur de la surface du theme,
- * dense au coeur et qui s'eteint au-dela des bords, sur laquelle l'icone et le libelle se detachent de la
- * carte. Rien quand le panneau est assez opaque.
- *
- * @param cornerRadius l'arrondi de la forme du bouton ([CircleShapeRadius] pour un rond).
- */
-@Composable
-private fun Modifier.halo(cornerRadius: Dp): Modifier {
-    if (!LocalTranslucentPanel.current) return this
-    val color = MaterialTheme.colorScheme.surface
-    return drawBehind {
-        val spread = 7.dp.toPx()
-        val radius = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
-        val steps = 7
-        // Des contours de plus en plus larges et de plus en plus pales : un degrade sans flou a calculer.
-        for (step in steps downTo 1) {
-            val grow = spread * step / steps
-            drawRoundRect(
-                color = color.copy(alpha = 0.13f),
-                topLeft = Offset(-grow, -grow),
-                size = Size(size.width + 2 * grow, size.height + 2 * grow),
-                cornerRadius = CornerRadius(radius + grow),
-            )
-        }
-        drawRoundRect(color = color.copy(alpha = 0.55f), cornerRadius = CornerRadius(radius))
-    }
-}
-
-/** Vrai quand le panneau est transparent (cf. [translucentPanel]) : les boutons s'y adaptent. */
-internal val LocalTranslucentPanel = compositionLocalOf { false }
-

@@ -466,6 +466,7 @@
     <string name="settings_providers_subtitle">URL, chiavi API, livelli di zoom</string>
     <string name="settings_label_panel_width">Larghezza del pannello</string>
     <string name="settings_label_panel_opacity">Opacità del pannello</string>
+    <string name="layer_slider_title_opacity">Opacità</string>
     <string name="settings_label_opacity">Opacità</string>
     <string name="settings_label_smoothing">Livellamento del profilo</string>
     <string name="settings_label_vertical_scale">Scala verticale</string>
@@ -853,4 +854,15 @@
     <string name="backup_section_maps">Mappe</string>
     <string name="backup_section_maps_desc">Salva l\'elenco delle mappe.</string>
     <string name="backup_not_recognized">Questo file non è né un backup di Tunturo né un elenco di mappe. Non è stato modificato nulla.</string>
+    <string name="basemap_key_missing">La mappa %1$s richiede una chiave API, che manca: inseriscila nel suo editor.</string>
+    <string name="basemap_key_refused">Il servizio di %1$s rifiuta la chiave API (non valida, scaduta o quota esaurita).</string>
+    <string name="layer_new_online_map">Nuova mappa online</string>
+    <string name="layer_new_map_extent">Estensione</string>
+    <string name="layer_new_map_choose_country">Scegli un paese</string>
+    <string name="action_check">Verifica</string>
+    <string name="layer_new_map_check_ok">Connessione valida</string>
+    <string name="layer_new_map_check_failed">Connessione impossibile</string>
+    <string name="layer_add_online_map">Aggiungi una mappa online</string>
+    <string name="layer_delete_map_title">Eliminare la mappa?</string>
+    <string name="layer_delete_map_text">La mappa %1$s sarà rimossa dall\'elenco. Non potrà essere recuperata.</string>
 </resources>

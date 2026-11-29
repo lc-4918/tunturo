@@ -203,3 +203,42 @@ internal fun RowBubble(
         )
     }
 }
+
+/**
+ * Une plage de valeurs reglee dans une bulle : le libelle, la fourchette au bout de la ligne ("0 - 20"), et
+ * un appui sur la fourchette qui ouvre le curseur double (cf. [RangeSliderRow]). Les niveaux de zoom d'une
+ * carte : reglés une fois, ils n'ont pas a tenir une ligne de curseur entiere.
+ */
+@Composable
+internal fun ColumnScopeMarker.RangeBubbleValueRow(
+    label: String, value: String,
+    range: ClosedFloatingPointRange<Float>, bounds: ClosedFloatingPointRange<Float>,
+    onRange: (ClosedFloatingPointRange<Float>) -> Unit, tag: String, steps: Int = 0,
+) {
+    var open by remember { mutableStateOf(false) }
+    SetRow(label) {
+        Box {
+            Box(Modifier.clip(MaterialTheme.shapes.small).clickable { open = true }
+                .padding(horizontal = 4.dp, vertical = 6.dp).testTag("${tag}_value")) {
+                ValueText(value)
+            }
+            if (open) {
+                Popup(
+                    alignment = Alignment.BottomEnd,
+                    offset = IntOffset(0, 0),
+                    onDismissRequest = { open = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Card(
+                        modifier = Modifier.width(260.dp).testTag("${tag}_bubble"),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = settingsPalette.card),
+                    ) {
+                        RangeSliderRow(label, value, range, bounds, onRange, steps)
+                    }
+                }
+            }
+        }
+    }
+}

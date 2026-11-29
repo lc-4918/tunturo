@@ -1028,10 +1028,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Gestionnaire de couches (ordre des cartes, reglages du panneau) ----------
 
-    /** Change le fond de plan courant (bouton du Basemap Control ou tap sur un item du panneau). */
+    /**
+     * Change le fond de plan courant (tap sur une carte du gestionnaire de couches).
+     *
+     * Un fond dont la cle d'API manque, ou que son service refuse, n'est pas choisi : la carte reste sur le
+     * fond courant et [basemapKeyNotice] dit pourquoi. Sans cela, on choisissait une carte grise.
+     */
     fun selectBasemap(id: String) = viewModelScope.launch {
         val s = repo.settings.get() ?: return@launch
+        val problem = keyedProvidersOf(id, providers.value, composites.value).firstNotNullOfOrNull { keyProblemOf(it) }
+        if (problem != null) {
+            _basemapKeyNotice.value = problem
+            return@launch
+        }
+        // Verifiee a l'instant : le style qui va se construire n'a pas a la redemander.
+        keyedProvidersOf(id, providers.value, composites.value).forEach { checkedBasemapKeys += "${it.id}|${it.apiKey.orEmpty()}" }
         repo.settings.upsert(s.copy(defaultBasemapId = id))
+    }
+
+    /** Le message a donner sur la cle d'un fond (cf. [selectBasemap]), une fois lu par l'ecran. */
+    private val _basemapKeyNotice = MutableStateFlow<BasemapKeyNotice?>(null)
+    val basemapKeyNotice: StateFlow<BasemapKeyNotice?> = _basemapKeyNotice.asStateFlow()
+
+    fun clearBasemapKeyNotice() { _basemapKeyNotice.value = null }
+
+    /**
+     * Le probleme de cle d'un fond, ou null s'il n'en a pas : cle absente (sans requete), ou refus explicite
+     * du service. Un doute (pas de reseau, delai, 500) laisse passer : hors ligne, le cache s'affiche encore.
+     */
+    private suspend fun keyProblemOf(provider: ProviderEntity): BasemapKeyNotice? = when {
+        BasemapKeyProbe.missingKey(provider) -> BasemapKeyNotice(provider.name, BasemapKeyNotice.Reason.MISSING)
+        BasemapKeyProbe.probe(provider) == BasemapKeyProbe.Verdict.REFUSED ->
+            BasemapKeyNotice(provider.name, BasemapKeyNotice.Reason.REFUSED)
+        else -> null
     }
 
     /**
@@ -1204,33 +1233,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Composite désigné par le fond actif, s'il en est un et qu'il est activé ; null sinon (fond simple). */
 
     /**
-     * Fonds dont le service a explicitement refuse notre cle, cette session-ci.
-     *
-     * En memoire et non en base : un quota se remet a zero et une cle se remplace, l'application doit donc
-     * revenir d'elle-meme sur le fond demande au lancement suivant. Ecrire le repli dans les reglages
-     * reviendrait a decider a la place de l'utilisateur, et definitivement.
+     * Les fonds dont la cle a deja ete verifiee cette session (identifiant et cle) : au lancement, le fond
+     * retenu est verifie une fois, et une cle changee l'est de nouveau.
      */
-    private val refusedBasemaps = mutableSetOf<String>()
+    private val checkedBasemapKeys = mutableSetOf<String>()
 
     /**
-     * Le fond a afficher, avec repli sur OSM si son service refuse notre cle.
-     *
-     * Depuis que le fond de demarrage est Mapbox Outdoors, tout le premier ecran depend d'une cle tierce a
-     * quota : sans ce repli, le jour ou elle tombe, l'application s'ouvre sur une carte GRISE sans que rien
-     * ne dise pourquoi. OSM ne demande aucune cle - c'est le seul repli qui ne puisse pas tomber pour la
-     * meme raison.
-     *
-     * Le repli ne se declenche que sur un REFUS EXPLICITE (cf. BasemapKeyProbe) : hors ligne, les tuiles
-     * deja en cache s'affichent encore, et basculer sur OSM n'apporterait qu'une carte tout aussi vide.
+     * Au lancement, le fond retenu peut avoir perdu sa cle (refusee, quota epuise) : on l'affiche quand meme,
+     * sans repli sur un autre fond (demande de Luc, 2026-11-29), et le message dit pourquoi la carte reste
+     * grise.
      */
-    private suspend fun withKeyFallback(base: ProviderEntity, provs: List<ProviderEntity>): ProviderEntity {
-        if (!BasemapKeyProbe.needsKey(base)) return base
-        val osm = provs.firstOrNull { it.id == "osm" } ?: return base
-        if (base.id in refusedBasemaps) return osm
-        return when (BasemapKeyProbe.probe(base)) {
-            BasemapKeyProbe.Verdict.REFUSED -> { refusedBasemaps += base.id; osm }
-            else -> base
-        }
+    private suspend fun announceKeyProblem(base: ProviderEntity) {
+        if (!BasemapKeyProbe.needsKey(base)) return
+        if (!checkedBasemapKeys.add("${base.id}|${base.apiKey.orEmpty()}")) return
+        keyProblemOf(base)?.let { _basemapKeyNotice.value = it }
     }
 
     private suspend fun buildStyle(s: SettingsEntity, provs: List<ProviderEntity>, comps: List<CompositeEntity>): StyleBuilder.Result? {
@@ -1255,7 +1271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val choisi = provs.firstOrNull { it.id == s.defaultBasemapId && it.type != "DEM" }
             ?: provs.firstOrNull { it.type != "DEM" } ?: return null
-        val base = withKeyFallback(choisi, provs)
-        return StyleBuilder.build(base, emptyList(), toggledDem, repo.mbtilesDir(s))
+        announceKeyProblem(choisi)
+        return StyleBuilder.build(choisi, emptyList(), toggledDem, repo.mbtilesDir(s))
     }
 }

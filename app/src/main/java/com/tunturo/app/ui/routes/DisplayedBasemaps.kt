@@ -52,3 +52,23 @@ internal fun displayedProviders(
             ?: provs.firstOrNull { it.type != "DEM" }
     )
 }
+
+/**
+ * Les fonds d'une selection (un fond, ou les deux couches d'un composite) qui demandent une cle d'API, du
+ * dessous vers le dessus. Vide quand rien n'en demande, ou quand l'identifiant ne designe rien.
+ */
+internal fun keyedProvidersOf(
+    basemapId: String, providers: List<ProviderEntity>, composites: List<CompositeEntity>,
+): List<ProviderEntity> {
+    val selected = compositeIdFromBasemapId(basemapId)
+        ?.let { id -> composites.firstOrNull { it.id == id } }
+        ?.let { composite -> listOfNotNull(composite.backgroundProviderId, composite.foregroundProviderId) }
+        ?: listOf(basemapId)
+    return selected.mapNotNull { id -> providers.firstOrNull { it.id == id } }
+        .filter { com.tunturo.app.map.BasemapKeyProbe.needsKey(it) }
+}
+
+/** Ce qu'on dit d'un fond dont la cle pose probleme : son nom, et si la cle manque ou est refusee. */
+data class BasemapKeyNotice(val mapName: String, val reason: Reason) {
+    enum class Reason { MISSING, REFUSED }
+}

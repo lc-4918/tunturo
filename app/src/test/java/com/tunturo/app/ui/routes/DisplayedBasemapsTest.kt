@@ -109,4 +109,29 @@ class DisplayedBasemapsTest {
     @Test fun `un composite absent de la liste ne se trouve pas`() {
         assertEquals(null, activeComposite(reglages(compositeBasemapId(9)), listOf(composite(3, "ign", "osm"))))
     }
+
+    // ---------- Les fonds a cle d'une selection ----------
+
+    private fun aCle(id: String) = ProviderEntity(id = id, name = id, groupName = "Monde", type = "XYZ",
+        urlTemplate = "https://t/{z}/{x}/{y}.png?apikey={KEY}")
+
+    @Test fun `un fond a cle choisi seul est le seul a verifier`() {
+        val thunder = aCle("thunder")
+        assertEquals(listOf(thunder), keyedProvidersOf("thunder", listOf(osm, thunder), emptyList()))
+        assertEquals(emptyList<ProviderEntity>(), keyedProvidersOf("osm", listOf(osm, thunder), emptyList()))
+    }
+
+    @Test fun `un composite fait verifier ses couches a cle, du dessous vers le dessus`() {
+        val thunder = aCle("thunder")
+        val maptiler = aCle("maptiler")
+        val composite = CompositeEntity(id = 3, name = "c", backgroundProviderId = "maptiler", foregroundProviderId = "thunder")
+        assertEquals(listOf(maptiler, thunder),
+            keyedProvidersOf(compositeBasemapId(3), listOf(osm, thunder, maptiler), listOf(composite)))
+        val withOsm = composite.copy(backgroundProviderId = "osm")
+        assertEquals(listOf(thunder), keyedProvidersOf(compositeBasemapId(3), listOf(osm, thunder), listOf(withOsm)))
+    }
+
+    @Test fun `une selection qui ne designe rien n'a rien a verifier`() {
+        assertEquals(emptyList<ProviderEntity>(), keyedProvidersOf("disparu", listOf(osm), emptyList()))
+    }
 }

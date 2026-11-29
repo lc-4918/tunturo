@@ -106,7 +106,6 @@ internal object BasemapPreview {
         "at" to (47.5600 to 13.6500),
         "no" to (61.5000 to 8.5000),
         "be" to (50.2500 to 5.6000),
-        "se" to (68.3500 to 18.8300),
         "hr" to (44.8800 to 15.6200),
         "ch" to (46.6200 to 8.0400),
         "de" to (47.4900 to 11.1000),
@@ -115,7 +114,15 @@ internal object BasemapPreview {
         "cz" to (50.7300 to 15.7400),
         "gb" to (54.4600 to -3.0900),
         "pl" to (49.3000 to 19.9500),
-        "pt" to (38.8000 to -9.3900),
+    )
+
+    /**
+     * Les endroits propres a un fond, avant celui de son pays. Le Scan 25 de l'IGN se montre sur un sommet
+     * (Chamechaude, 2082 m, en Chartreuse, presque au centre de sa tuile au zoom 13) : rochers, courbes et
+     * cote, ce qu'il dessine de mieux, plutot que la ville de Grenoble.
+     */
+    private val ProviderSpots = mapOf(
+        "ign_fr" to (45.2878 to 5.7878),
     )
 
     /** Les types dont une tuile se demande par une simple URL. */
@@ -129,13 +136,14 @@ internal object BasemapPreview {
         else -> Kind.RASTER
     }
 
-    /** L'endroit de l'apercu d'un fond (latitude, longitude) : celui de son pays, ou Grenoble. */
-    fun spot(provider: ProviderEntity): Pair<Double, Double> = flagCodeFor(provider)?.let { CountrySpots[it] } ?: DefaultSpot
+    /** L'endroit de l'apercu d'un fond (latitude, longitude) : le sien, celui de son pays, ou Grenoble. */
+    fun spot(provider: ProviderEntity): Pair<Double, Double> =
+        ProviderSpots[provider.id] ?: flagCodeFor(provider)?.let { CountrySpots[it] } ?: DefaultSpot
 
     /** La tuile de l'apercu, ou null quand le fond ne se montre pas par une tuile image. */
     fun tile(provider: ProviderEntity): Tile? {
         if (provider.type !in TiledTypes) return null
-        val (lat, lon) = flagCodeFor(provider)?.let { CountrySpots[it] } ?: DefaultSpot
+        val (lat, lon) = spot(provider)
         val zoom = PreviewZoom.coerceIn(provider.minZoom, provider.maxZoom.coerceAtLeast(provider.minZoom))
         val (x, y) = TileMath.tileAt(lon, lat, zoom)
         return Tile(x, y, zoom)

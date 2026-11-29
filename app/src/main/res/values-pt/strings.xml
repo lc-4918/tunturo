@@ -466,6 +466,7 @@
     <string name="settings_providers_subtitle">URL, chaves de API, níveis de zoom</string>
     <string name="settings_label_panel_width">Largura do painel</string>
     <string name="settings_label_panel_opacity">Opacidade do painel</string>
+    <string name="layer_slider_title_opacity">Opacidade</string>
     <string name="settings_label_opacity">Opacidade</string>
     <string name="settings_label_smoothing">Suavização do perfil</string>
     <string name="settings_label_vertical_scale">Escala vertical</string>
@@ -853,4 +854,15 @@
     <string name="backup_section_maps">Mapas</string>
     <string name="backup_section_maps_desc">Guarda a lista de mapas.</string>
     <string name="backup_not_recognized">Este ficheiro não é uma cópia de segurança do Tunturo nem uma lista de mapas. Nada foi alterado.</string>
+    <string name="basemap_key_missing">O mapa %1$s precisa de uma chave de API, que falta: introduza-a no seu editor.</string>
+    <string name="basemap_key_refused">O serviço de %1$s recusa a chave de API (inválida, expirada ou quota esgotada).</string>
+    <string name="layer_new_online_map">Novo mapa online</string>
+    <string name="layer_new_map_extent">Extensão</string>
+    <string name="layer_new_map_choose_country">Escolher um país</string>
+    <string name="action_check">Verificar</string>
+    <string name="layer_new_map_check_ok">Ligação válida</string>
+    <string name="layer_new_map_check_failed">Ligação impossível</string>
+    <string name="layer_add_online_map">Adicionar um mapa online</string>
+    <string name="layer_delete_map_title">Eliminar o mapa?</string>
+    <string name="layer_delete_map_text">O mapa %1$s será retirado da lista. Não poderá ser recuperado.</string>
 </resources>

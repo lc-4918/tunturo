@@ -12,7 +12,6 @@ private val NATIONAL_FLAG_CODES = mapOf(
     "at" to "at",
     "no" to "no",
     "be" to "be",
-    "se" to "se",
     "hr" to "hr",
     "ch" to "ch",
     "de" to "de",
@@ -21,12 +20,17 @@ private val NATIONAL_FLAG_CODES = mapOf(
     "cz" to "cz",
     "gb" to "gb",
     "pl" to "pl",
-    "pt" to "pt",
 )
 
-/** Code pays du drapeau à afficher pour ce fond de plan, ou null si aucun (icône globe générique). */
+/** Code pays du drapeau à afficher pour ce fond de plan, ou null si aucun (icône globe générique) :
+ *  celui qu'il porte (carte importée, cf. ProviderEntity.countryCode), sinon celui de son identifiant
+ *  pour une carte semée du groupe "Pays". */
 fun flagCodeFor(provider: ProviderEntity): String? =
-    if (provider.groupName == "Pays") NATIONAL_FLAG_CODES[provider.id] else null
+    FlagStore.normalize(provider.countryCode)
+        ?: if (provider.groupName == "Pays") NATIONAL_FLAG_CODES[provider.id] else null
+
+/** Modèle Coil du drapeau d'une carte : l'asset livré, ou le drapeau téléchargé (cf. FlagStore). */
+fun basemapFlagModel(code: String): String = FlagStore.model(code)
 
 /** Modèle Coil pointant vers l'asset SVG bundlé du drapeau (aucun appel réseau). */
 fun flagAssetModel(code: String): String = "file:///android_asset/flags/$code.svg"

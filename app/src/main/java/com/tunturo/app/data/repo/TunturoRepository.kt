@@ -34,7 +34,10 @@ import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.routing.FolderExport
 import com.tunturo.app.routing.GpxWriter
 import com.tunturo.app.routing.Router
+import com.tunturo.app.map.FlagStore
+import com.tunturo.app.map.flagCodeFor
 import com.tunturo.app.map.offline.MbtilesWriter
+import com.tunturo.app.map.offline.TileHttp
 import com.tunturo.app.map.offline.OfflineDownloadResult
 import com.tunturo.app.map.offline.OfflineStage
 import com.tunturo.app.map.offline.OfflineThumbnails
@@ -94,6 +97,18 @@ class TunturoRepository(private val ctx: Context) {
     val settings = db.settings()
     val pois = db.pois()
     val settingsFlow = settings.flow()
+
+    /**
+     * Telecharge les drapeaux qui manquent aux cartes nationales de [candidates] (toutes les cartes en base
+     * par defaut) : ceux d'une carte importee d'un pays dont l'application ne livre pas le drapeau. Appele a
+     * l'import, puis au demarrage pour rattraper un import fait sans reseau ou une sauvegarde restauree.
+     */
+    suspend fun downloadMissingFlags(candidates: List<ProviderEntity>? = null) = withContext(Dispatchers.IO) {
+        val list = candidates ?: providers.all().first()
+        val codes = list.mapNotNull { flagCodeFor(it) }
+        if (FlagStore.missingCodes(codes).isEmpty()) return@withContext
+        FlagStore.download(codes) { url -> TileHttp.fetch(url).body }
+    }
 
     /**
      * Supprime un fond - un fond telecharge, ou ajoute a la main -, et rend le fond par defaut a celui des

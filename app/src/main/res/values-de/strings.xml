@@ -466,6 +466,7 @@
     <string name="settings_providers_subtitle">URLs, API-Schlüssel, Zoomstufen</string>
     <string name="settings_label_panel_width">Breite des Panels</string>
     <string name="settings_label_panel_opacity">Deckkraft des Panels</string>
+    <string name="layer_slider_title_opacity">Deckkraft</string>
     <string name="settings_label_opacity">Deckkraft</string>
     <string name="settings_label_smoothing">Profilglättung</string>
     <string name="settings_label_vertical_scale">Vertikale Skala</string>
@@ -853,4 +854,15 @@
     <string name="backup_section_maps">Karten</string>
     <string name="backup_section_maps_desc">Speichert die Kartenliste.</string>
     <string name="backup_not_recognized">Diese Datei ist weder eine Tunturo-Sicherung noch eine Kartenliste. Es wurde nichts geändert.</string>
+    <string name="basemap_key_missing">Die Karte %1$s braucht einen API-Schlüssel, der fehlt: tragen Sie ihn in ihrem Editor ein.</string>
+    <string name="basemap_key_refused">Der Dienst von %1$s lehnt den API-Schlüssel ab (ungültig, abgelaufen oder Kontingent erschöpft).</string>
+    <string name="layer_new_online_map">Neue Online-Karte</string>
+    <string name="layer_new_map_extent">Ausdehnung</string>
+    <string name="layer_new_map_choose_country">Land wählen</string>
+    <string name="action_check">Prüfen</string>
+    <string name="layer_new_map_check_ok">Verbindung gültig</string>
+    <string name="layer_new_map_check_failed">Verbindung fehlgeschlagen</string>
+    <string name="layer_add_online_map">Online-Karte hinzufügen</string>
+    <string name="layer_delete_map_title">Karte löschen?</string>
+    <string name="layer_delete_map_text">Die Karte %1$s wird aus der Liste entfernt. Sie kann nicht wiederhergestellt werden.</string>
 </resources>

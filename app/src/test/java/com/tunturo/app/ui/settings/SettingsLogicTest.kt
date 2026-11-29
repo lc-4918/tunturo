@@ -102,6 +102,14 @@ class SettingsLogicTest {
         assertTrue("l'Espagne est a l'ouest de Grenoble", spain.x < france.x)
     }
 
+    @Test fun `le Scan 25 se montre sur un sommet, Chamechaude, et non sur Grenoble`() {
+        val scan25 = provider(id = "ign_fr", type = "WMTS", group = "Pays")
+        assertEquals(45.2878 to 5.7878, BasemapPreview.spot(scan25))
+        val tile = BasemapPreview.tile(scan25)!!
+        assertEquals(TileMath.tileAt(5.7878, 45.2878, 13), tile.x to tile.y)
+        assertTrue("pas la tuile de Grenoble", tile.x to tile.y != TileMath.tileAt(5.7245, 45.1885, 13))
+    }
+
     @Test fun `le zoom de l'apercu reste dans ce que le fond sert`() {
         assertEquals(10, BasemapPreview.tile(provider(maxZoom = 10))!!.z)
         assertEquals(15, BasemapPreview.tile(provider(minZoom = 15, maxZoom = 18))!!.z)

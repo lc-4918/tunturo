@@ -1124,6 +1124,83 @@ class MigrationsTest {
         db.close()
     }
 
+    // ---------- 85 -> 86 : la Suede, Thunderforest, MapTiler et le Portugal sont retires ----------
+
+    @Test fun `85 vers 86 retire la carte du Portugal semee et rend le fond d'origine s'il etait choisi`() {
+        val db = freshDb("m8586d")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('pt', 1), ('es', 1)")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, defaultBasemapId TEXT NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 'pt')")
+        MigrationSql.RETIRED_BASEMAPS_REMOVED.forEach(db::execSQL)
+        assertEquals("es", scalar(db, "SELECT group_concat(id) FROM providers") { it.getString(0) })
+        assertEquals(SettingsEntity().defaultBasemapId, scalar(db, "SELECT defaultBasemapId FROM settings") { it.getString(0) })
+        db.close()
+    }
+
+    @Test fun `85 vers 86 retire aussi Thunderforest et MapTiler, et rien d'autre`() {
+        val db = freshDb("m8586c")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('thunder_cycle', 1), ('thunder_outdoors', 1), ('maptiler_outdoor', 1), ('openfreemap', 1)")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, defaultBasemapId TEXT NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 'thunder_outdoors')")
+        MigrationSql.RETIRED_BASEMAPS_REMOVED.forEach(db::execSQL)
+        assertEquals("openfreemap", scalar(db, "SELECT group_concat(id) FROM providers") { it.getString(0) })
+        assertEquals(SettingsEntity().defaultBasemapId, scalar(db, "SELECT defaultBasemapId FROM settings") { it.getString(0) })
+        db.close()
+    }
+
+    @Test fun `85 vers 86 retire la carte de Suede semee et rend le fond d'origine s'il etait choisi`() {
+        val db = freshDb("m8586")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('se', 1), ('osm', 1), ('fi', 1)")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, defaultBasemapId TEXT NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 'se')")
+        MigrationSql.RETIRED_BASEMAPS_REMOVED.forEach(db::execSQL)
+        assertEquals(0, scalar(db, "SELECT COUNT(*) FROM providers WHERE id = 'se'") { it.getInt(0) })
+        assertEquals(2, scalar(db, "SELECT COUNT(*) FROM providers") { it.getInt(0) })
+        assertEquals(SettingsEntity().defaultBasemapId, scalar(db, "SELECT defaultBasemapId FROM settings") { it.getString(0) })
+        db.close()
+    }
+
+    @Test fun `85 vers 86 garde un autre fond choisi et un fond ajoute a la main`() {
+        val db = freshDb("m8586b")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('se', 0)")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, defaultBasemapId TEXT NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 'ign_fr')")
+        MigrationSql.RETIRED_BASEMAPS_REMOVED.forEach(db::execSQL)
+        assertEquals(1, scalar(db, "SELECT COUNT(*) FROM providers WHERE id = 'se'") { it.getInt(0) })
+        assertEquals("ign_fr", scalar(db, "SELECT defaultBasemapId FROM settings") { it.getString(0) })
+        db.close()
+    }
+
+    // ---------- 86 -> 87 : le code pays d'une carte ----------
+
+    @Test fun `86 vers 87 ajoute le code pays, vide pour les cartes existantes`() {
+        val db = freshDb("m8687")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('ign_fr', 1)")
+        db.execSQL(MigrationSql.ADD_PROVIDER_COUNTRY_CODE)
+        assertEquals(1, scalar(db, "SELECT COUNT(*) FROM providers WHERE countryCode IS NULL") { it.getInt(0) })
+        db.execSQL("UPDATE providers SET countryCode = 'ad'")
+        assertEquals("ad", scalar(db, "SELECT countryCode FROM providers") { it.getString(0) })
+        db.close()
+    }
+
+    @Test fun `86 vers 87 retire le Portugal reste dans une base deja passee en 86`() {
+        val db = freshDb("m8687b")
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, builtin INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO providers VALUES ('pt', 1), ('ign_fr', 1)")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, defaultBasemapId TEXT NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 'pt')")
+        db.execSQL(MigrationSql.ADD_PROVIDER_COUNTRY_CODE)
+        MigrationSql.RETIRED_BASEMAPS_REMOVED.forEach(db::execSQL)
+        assertEquals("ign_fr", scalar(db, "SELECT group_concat(id) FROM providers") { it.getString(0) })
+        assertEquals(SettingsEntity().defaultBasemapId, scalar(db, "SELECT defaultBasemapId FROM settings") { it.getString(0) })
+        db.close()
+    }
+
     /** Une base 84 minimale, ouverte comme Room l'ouvre (SupportSQLiteDatabase). */
     private fun supportDb(name: String, create: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit) =
         androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(

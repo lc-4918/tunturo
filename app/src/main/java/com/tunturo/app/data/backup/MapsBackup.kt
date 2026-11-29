@@ -1,6 +1,7 @@
 package com.tunturo.app.data.backup
 
 import com.tunturo.app.data.db.ProviderEntity
+import com.tunturo.app.map.flagCodeFor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,6 +24,9 @@ data class ProviderExportEntry(
     val minZoom: Int = 0, val maxZoom: Int = 19, val tileSize: Int = 256,
     val attribution: String? = null, val transparent: Boolean = false,
     val enabled: Boolean = true, val builtin: Boolean = true,
+    // Le code pays du drapeau (cf. ProviderEntity.countryCode), absent des exports d'avant la v0.42. Ecrit
+    // aussi pour une carte semee, depuis son identifiant : le fichier se suffit ainsi a lui-meme.
+    val countryCode: String? = null,
 )
 
 /** @param kind le type de fichier ([MapsBackup.KIND]) ; absent des exports d'avant la v0.41. */
@@ -48,7 +52,7 @@ object MapsBackup {
         ProvidersExportFile(kind = KIND, version = VERSION, providers = providers.map {
             ProviderExportEntry(it.id, it.name, it.groupName, it.type, it.urlTemplate, it.apiKey,
                 it.subdomains, it.minZoom, it.maxZoom, it.tileSize, it.attribution, it.transparent,
-                it.enabled, it.builtin)
+                it.enabled, it.builtin, flagCodeFor(it))
         }),
     )
 

@@ -8,6 +8,7 @@ import com.tunturo.app.routing.offline.BrouterSegments
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
+import com.tunturo.app.map.FlagStore
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.gif.GifDecoder
@@ -84,12 +85,20 @@ open class TunturoApp : Application(), SingletonImageLoader.Factory {
         TrackRecorder.attach(filesDir)
         // Les chemins d'images d'une sauvegarde Trailog designent le dossier de Trailog (cf. LocalImagePath).
         LocalImagePath.imagesDirectory = java.io.File(filesDir, "images")
+        // Les drapeaux livres, et le dossier de ceux qu'une carte importee fait telecharger (cf. FlagStore).
+        FlagStore.init(
+            bundled = assets.list("flags").orEmpty().map { it.removeSuffix(".svg") }.toSet(),
+            directory = java.io.File(filesDir, "flags"),
+        )
         startBackgroundWork()
     }
 
     /** Ce que le demarrage lance en tache de fond. Separee et ouverte : voir la note de classe. */
     protected open fun startBackgroundWork() {
-        scope.launch { repository.ensureSeed() }  // providers + réglages au 1er lancement
+        scope.launch {
+            repository.ensureSeed()  // providers + réglages au 1er lancement
+            runCatching { repository.downloadMissingFlags() }
+        }
         // Ménage des APK de mise à jour : DownloadManager les dépose dans le dossier privé de
         // l'application et rien ne les en retirait, si bien qu'il en restait un par mise à jour -
         // 176 Mo relevés sur un téléphone, presque trois fois le poids de l'application. Au démarrage

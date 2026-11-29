@@ -31,6 +31,12 @@ class BasemapIconsTest {
         }
     }
 
+    @Test fun `une carte importee porte son propre code pays, quel que soit son groupe`() {
+        assertEquals("ad", flagCodeFor(p("ad_topo", "Pays").copy(countryCode = "AD")))
+        assertEquals("es-ga", flagCodeFor(p("galice", "Monde").copy(countryCode = "es-ga")))
+        assertNull(flagCodeFor(p("douteux", "Pays").copy(countryCode = "../x")))
+    }
+
     @Test fun `les assets pointes existent bien`() {
         assertEquals("file:///android_asset/flags/fr.svg", flagAssetModel("fr"))
         assertEquals("file:///android_asset/legends/af3v.png", legendAssetModel("legends/af3v.png"))

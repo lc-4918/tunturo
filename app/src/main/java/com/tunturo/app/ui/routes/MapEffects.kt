@@ -17,13 +17,13 @@ import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.domain.model.GpsMarkerStyle
 import com.tunturo.app.map.CoverageBounds
 import com.tunturo.app.map.CoverageProbe
+import com.tunturo.app.map.CoverageRecenter
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.RenderLayer
 import com.tunturo.app.ui.geocode.GeocodeSearchState
 import com.tunturo.app.ui.mappoint.MapPointState
 import com.tunturo.app.ui.measure.TrackMeasureState
 import com.tunturo.app.ui.planner.RoutePlannerState
-import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.toArgb
 
@@ -199,23 +199,46 @@ internal fun rememberCameraPlacement(
         positioned = true
     }
 
-    // Activer un fond national alors que la carte regarde un autre pays ne montre rien : le service ne
-    // sert pas cette zone, il ne reste que le gris de no-tile-background ou le blanc que renvoient les
-    // WMS hors de chez eux. On recadre alors sur l'emprise du fond. Les 2 s laissent aux tuiles le temps
-    // d'arriver sur une connexion lente : recadrer une carte qui allait s'afficher serait pire que ne
-    // rien faire. Relancé sur styleTick, pas seulement sur l'identifiant : le style met un instant à
-    // s'appliquer, et sonder avant que la caméra ne soit posée donnerait une emprise sans rapport.
-    LaunchedEffect(settings.defaultBasemapId, styleTick) {
-        if (styleTick == 0 || !positioned) return@LaunchedEffect
-        val id = settings.defaultBasemapId
-        val provider = providers.firstOrNull { it.id == id } ?: return@LaunchedEffect
-        val bounds = CoverageBounds.of(provider) ?: return@LaunchedEffect
-        delay(2_000)
-        val viewport = controller.visibleBounds() ?: return@LaunchedEffect
-        val zoom = controller.cameraState()?.third?.toInt() ?: return@LaunchedEffect
-        if (CoverageProbe.probe(provider, viewport, zoom) != CoverageProbe.Coverage.EMPTY) return@LaunchedEffect
-        controller.fitTo(bounds.west, bounds.south, bounds.east, bounds.north)
-    }
-
     return placed
+}
+
+/**
+ * Activer un fond national alors que la carte regarde un autre pays ne montre rien : le service ne
+ * sert pas cette zone, il ne reste que le gris de no-tile-background ou le blanc que renvoient les
+ * WMS hors de chez eux. On recadre alors sur l'emprise du fond. Les 2 s laissent aux tuiles le temps
+ * d'arriver sur une connexion lente : recadrer une carte qui allait s'afficher serait pire que ne
+ * rien faire. Relancé sur styleTick, pas seulement sur l'identifiant : le style met un instant à
+ * s'appliquer, et sonder avant que la caméra ne soit posée donnerait une emprise sans rapport.
+ *
+ * @return vrai tant que le rond d'attente doit annoncer le recadrage (cf. [CoverageRecenter]).
+ */
+@Composable
+internal fun rememberCoverageRecentering(
+    controller: MapController,
+    styleTick: Int,
+    settings: SettingsEntity,
+    providers: List<ProviderEntity>,
+    positioned: Boolean,
+): State<Boolean> {
+    val busy = remember { mutableStateOf(false) }
+    val currentPositioned by rememberUpdatedState(positioned)
+    val currentProviders by rememberUpdatedState(providers)
+    LaunchedEffect(settings.defaultBasemapId, styleTick) {
+        if (styleTick == 0 || !currentPositioned) return@LaunchedEffect
+        val basemapId = settings.defaultBasemapId
+        val provider = currentProviders.firstOrNull { it.id == basemapId } ?: return@LaunchedEffect
+        val bounds = CoverageBounds.of(provider) ?: return@LaunchedEffect
+        CoverageRecenter.run(
+            bounds = bounds,
+            visibleBounds = { controller.visibleBounds() },
+            probe = { viewport ->
+                val zoom = controller.cameraState()?.third?.toInt()
+                if (zoom == null) CoverageProbe.Coverage.UNKNOWN
+                else CoverageProbe.probe(provider, viewport, zoom)
+            },
+            fitTo = { target -> controller.fitTo(target.west, target.south, target.east, target.north) },
+            onBusy = { busy.value = it },
+        )
+    }
+    return busy
 }

@@ -34,6 +34,20 @@ class StyleBuilderTest {
         assertTrue(root.getJSONObject("sources").has("base"))
     }
 
+    /** Sans minzoom, MapLibre demandait a un WMS des tuiles de tout un pays, et son pare-feu nous a coupes. */
+    @Test fun `un fond raster qui ne commence qu'au zoom 13 ne demande rien en dessous`() = runTest {
+        val wmsFromZoom13 = p("wms", "WMS", "https://w?BBOX={bbox-epsg-3857}").copy(minZoom = 13, maxZoom = 16)
+        val source = style(StyleBuilder.build(wmsFromZoom13, emptyList(), null, dir).styleJson).getJSONObject("sources").getJSONObject("base")
+        assertEquals(13, source.getInt("minzoom"))
+        assertEquals(16, source.getInt("maxzoom"))
+    }
+
+    @Test fun `un fond raster des le zoom 0 n'ecrit pas de minzoom`() = runTest {
+        val source = style(StyleBuilder.build(p("osm", "XYZ", "https://t/{z}/{x}/{y}.png"), emptyList(), null, dir).styleJson)
+            .getJSONObject("sources").getJSONObject("base")
+        assertTrue(!source.has("minzoom"))
+    }
+
     /** Sans cette couche, les zones sans tuile restent au canevas nu de MapLibre, noir, sur lequel les
      *  boutons de la carte (noirs eux aussi) disparaissent. Elle doit passer sous toutes les autres. */
     @Test fun `une couche de fond claire passe sous toutes les autres`() = runTest {

@@ -466,6 +466,7 @@
     <string name="settings_providers_subtitle">URL, claus d\'API, nivells de zoom</string>
     <string name="settings_label_panel_width">Amplada del plafó</string>
     <string name="settings_label_panel_opacity">Opacitat del plafó</string>
+    <string name="layer_slider_title_opacity">Opacitat</string>
     <string name="settings_label_opacity">Opacitat</string>
     <string name="settings_label_smoothing">Suavitzat del perfil</string>
     <string name="settings_label_vertical_scale">Escala vertical</string>
@@ -853,4 +854,15 @@
     <string name="backup_section_maps">Mapes</string>
     <string name="backup_section_maps_desc">Desa la llista de mapes.</string>
     <string name="backup_not_recognized">Aquest fitxer no és ni una còpia de seguretat de Tunturo ni una llista de mapes. No s\'ha modificat res.</string>
+    <string name="basemap_key_missing">El mapa %1$s necessita una clau d\'API, que falta: introduïu-la al seu editor.</string>
+    <string name="basemap_key_refused">El servei de %1$s rebutja la clau d\'API (no vàlida, caducada o quota esgotada).</string>
+    <string name="layer_new_online_map">Nou mapa en línia</string>
+    <string name="layer_new_map_extent">Extensió</string>
+    <string name="layer_new_map_choose_country">Triar un país</string>
+    <string name="action_check">Comprovar</string>
+    <string name="layer_new_map_check_ok">Connexió vàlida</string>
+    <string name="layer_new_map_check_failed">Connexió impossible</string>
+    <string name="layer_add_online_map">Afegir un mapa en línia</string>
+    <string name="layer_delete_map_title">Suprimir el mapa?</string>
+    <string name="layer_delete_map_text">El mapa %1$s es traurà de la llista. No es podrà recuperar.</string>
 </resources>

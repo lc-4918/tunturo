@@ -139,6 +139,10 @@ object StyleBuilder {
     private fun rasterSource(p: ProviderEntity, mbtilesDir: File): JSONObject {
         val src = JSONObject().put("type", "raster").put("tileSize", p.tileSize)
         if (p.maxZoom > 0) src.put("maxzoom", p.maxZoom)
+        // Sans minzoom, MapLibre demande aussi les tuiles des petits zooms. Pour un WMS qui ne commence
+        // qu'au zoom 13, chacune fait dessiner au serveur tout un pays a grande echelle : des rafales
+        // couteuses, que le pare-feu du WMS portugais (retire depuis) sanctionnait (constate le 2026-11-29).
+        if (p.type != "MBTILES" && p.minZoom > 0) src.put("minzoom", p.minZoom)
         when (p.type) {
             "MBTILES" -> {
                 val path = if (p.urlTemplate.startsWith("mbtiles://")) p.urlTemplate

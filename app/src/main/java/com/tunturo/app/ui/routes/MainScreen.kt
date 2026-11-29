@@ -59,6 +59,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -213,6 +217,18 @@ fun MainScreen(
         if (!settingsOpen) catalogStatus?.let {
             android.widget.Toast.makeText(layerContext, it, android.widget.Toast.LENGTH_LONG).show()
             mapCatalog.clearStatus()
+        }
+    }
+    // Un fond refuse faute de cle (cf. MainViewModel.selectBasemap) : la carte n'a pas change, on dit pourquoi.
+    val basemapKeyNotice by vm.basemapKeyNotice.collectAsState()
+    LaunchedEffect(basemapKeyNotice) {
+        basemapKeyNotice?.let { notice ->
+            val text = layerContext.getString(
+                if (notice.reason == BasemapKeyNotice.Reason.MISSING) R.string.basemap_key_missing else R.string.basemap_key_refused,
+                notice.mapName,
+            )
+            android.widget.Toast.makeText(layerContext, text, android.widget.Toast.LENGTH_LONG).show()
+            vm.clearBasemapKeyNotice()
         }
     }
     val layerManagerActions = remember(vm, mapCatalog) {
@@ -742,6 +758,9 @@ fun MainScreen(
         followsPosition = settings.mapFollowPosition && location.gpsActive,
         userLocation = location.lastUserLocation,
     )
+
+    // Le recadrage sur un fond national choisi hors de son pays, et le rond d'attente qui l'annonce.
+    val coverageRecentering by rememberCoverageRecentering(controller, styleTick, settings, providers, positioned)
 
     // Les deux compteurs que la camera fait avancer, et les rappels qui vont avec (cf. MapCameraCallbacks).
     val ticks = rememberMapCameraCallbacks(
@@ -1569,11 +1588,16 @@ fun MainScreen(
             val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
             val panelOffset = remember { Animatable(screenWidthPx.toFloat()) }
             var panelWidthPx by remember { mutableIntStateOf(0) }
+            // Le dernier etat ouvert/ferme vu par l'effet : seul un changement de cet etat anime la fermeture.
+            val lastSeenOpen = remember { booleanArrayOf(basemapOpen) }
             LaunchedEffect(basemapOpen, panelWidthPx) {
                 if (panelWidthPx == 0) return@LaunchedEffect
+                val justClosed = lastSeenOpen[0] && !basemapOpen
+                lastSeenOpen[0] = basemapOpen
                 if (basemapOpen) panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation)
-                else if (panelOffset.value < panelWidthPx) panelOffset.animateTo(panelWidthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
-                else panelOffset.snapTo(panelWidthPx.toFloat())
+                else if (BasemapPanelDragClaim.closingSlides(justClosed, panelOffset.value, panelWidthPx)) {
+                    panelOffset.animateTo(panelWidthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
+                } else panelOffset.snapTo(panelWidthPx.toFloat())
             }
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                 Box(
@@ -1582,21 +1606,58 @@ fun MainScreen(
                         .then(if (basemapOpen) Modifier.testTag(BasemapPanelTag) else Modifier.clearAndSetSemantics {})
                         .onSizeChanged { panelWidthPx = it.width }
                         .then(if (!basemapSwipe || !basemapOpen) Modifier else Modifier.pointerInput(Unit) {
-                            val velocity = VelocityTracker()
-                            detectHorizontalDragGestures(
-                                onDragStart = { velocity.resetTracking() },
-                                onDragEnd = {
-                                    val speed = velocity.calculateVelocity().x
-                                    if (BasemapPanelSwipe.closesOnRelease(panelOffset.value, panelWidthPx.toFloat(), speed)) {
-                                        chromeState.basemapControlOpen = false
-                                    } else scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) }
-                                },
-                                onDragCancel = { scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) } },
-                            ) { change, delta ->
-                                velocity.addPosition(change.uptimeMillis, change.position)
-                                change.consume()
-                                val next = BasemapPanelSwipe.dragOffset(panelOffset.value, delta, panelWidthPx.toFloat())
-                                scope.launch { panelOffset.snapTo(next) }
+                            /*
+                             * Le seuil se guette dans la passe Main, apres le contenu : un curseur, la grille qui
+                             * defile ou le rangement a l'appui long qui consomme le geste le garde. Une fois le
+                             * geste reclame (cf. BasemapPanelDragClaim), la suite est lue et consommee dans la
+                             * passe Initial, avant le contenu : la grille ne peut plus le reprendre en defilement
+                             * vertical au moindre ecart du doigt - ce qui annulait le glissement et faisait
+                             * revenir le panneau.
+                             */
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val velocity = VelocityTracker()
+                                velocity.addPosition(down.uptimeMillis, down.position)
+                                var totalX = 0f
+                                var totalY = 0f
+                                var dragging = false
+                                // Le decalage suivi ici : panelOffset ne se met a jour qu'apres coup (snapTo lance).
+                                var dragOffset = panelOffset.value
+                                while (true) {
+                                    val event = awaitPointerEvent(if (dragging) PointerEventPass.Initial else PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (dragging) {
+                                            change.consume()
+                                            dragging = false
+                                            val speed = velocity.calculateVelocity().x
+                                            if (BasemapPanelSwipe.closesOnRelease(dragOffset, panelWidthPx.toFloat(), speed)) {
+                                                chromeState.basemapControlOpen = false
+                                            } else scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) }
+                                        }
+                                        break
+                                    }
+                                    if (!dragging && change.isConsumed) return@awaitEachGesture
+                                    val delta = change.positionChange()
+                                    velocity.addPosition(change.uptimeMillis, change.position)
+                                    if (!dragging) {
+                                        totalX += delta.x
+                                        totalY += delta.y
+                                        val claim = BasemapPanelDragClaim.claim(
+                                            totalX, totalY, change.uptimeMillis - down.uptimeMillis,
+                                            viewConfiguration.touchSlop, viewConfiguration.longPressTimeoutMillis,
+                                        )
+                                        if (claim == PanelDragClaim.Released) return@awaitEachGesture
+                                        if (claim == PanelDragClaim.Pending) continue
+                                        dragging = true
+                                    }
+                                    change.consume()
+                                    dragOffset = BasemapPanelSwipe.dragOffset(dragOffset, delta.x, panelWidthPx.toFloat())
+                                    val target = dragOffset
+                                    scope.launch { panelOffset.snapTo(target) }
+                                }
+                                // Geste interrompu en plein glissement : le panneau reprend sa place.
+                                if (dragging) scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) }
                             }
                         })
                         .graphicsLayer {
@@ -1676,7 +1737,7 @@ fun MainScreen(
             }
             // Le rond d'attente, en DERNIER dans la pile de la carte : il annonce ce qui se prepare, et
             // doit se voir par-dessus les calques comme par-dessus les commandes.
-            if (offline.preparing || watchSendPreparing) BusySpinner()
+            if (offline.preparing || watchSendPreparing || coverageRecentering) BusySpinner()
         }
     }
 

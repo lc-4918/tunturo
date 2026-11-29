@@ -87,6 +87,10 @@ data class ProviderEntity(
     // (cf. StyleBuilder), le seul reglage qu'un fond DEM expose. Les autres types l'ignorent, leur
     // opacite se reglant la ou elle a un sens - sur le composite, pour une couche de premier plan.
     val opacityPct: Int = DefaultDemOpacityPct,
+    // Code pays du drapeau (forme flag-icons : "fr", "es-ct"), pour une carte nationale que l'application ne
+    // connait pas d'avance - importee d'un fichier de cartes. Null pour les cartes semees : leur drapeau vient
+    // de leur identifiant (cf. flagCodeFor). Un drapeau non livre est telecharge (cf. FlagStore).
+    val countryCode: String? = null,
 )
 
 /** Force par defaut de l'ombrage du relief (%). Le bouton de remise a zero de son reglage y revient. */

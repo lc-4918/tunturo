@@ -19,9 +19,8 @@ import kotlinx.coroutines.withContext
  * fond choisi en place - hors ligne, les tuiles déjà en cache s'affichent encore, et basculer sur OSM
  * n'apporterait qu'une carte tout aussi vide.
  *
- * Ce que le repli n'est pas : un changement de réglage. Il ne vaut que pour la session en cours (cf.
- * `MainViewModel`), parce qu'un quota se remet à zéro et qu'une clé se remplace - le lendemain,
- * l'application doit revenir d'elle-même sur le fond demandé.
+ * Depuis le 2026-11-29, plus de repli sur OSM (demande de Luc) : un fond dont la cle manque ou est
+ * refusee n'est pas choisi, la carte reste sur le fond courant et un message dit pourquoi (cf. `MainViewModel`).
  */
 object BasemapKeyProbe {
 
@@ -62,6 +61,9 @@ object BasemapKeyProbe {
      */
     fun needsKey(provider: ProviderEntity): Boolean =
         provider.type != "MBTILES" && "{KEY}" in provider.urlTemplate
+
+    /** Le fond demande une cle et n'en a aucune : inutile de demander au service, il refusera. */
+    fun missingKey(provider: ProviderEntity): Boolean = needsKey(provider) && provider.apiKey.isNullOrBlank()
 
     suspend fun probe(provider: ProviderEntity): Verdict {
         if (!needsKey(provider)) return Verdict.OK

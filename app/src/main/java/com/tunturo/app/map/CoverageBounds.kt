@@ -25,7 +25,6 @@ object CoverageBounds {
         "at" to Bbox(9.5, 46.3, 17.2, 49.1),
         "no" to Bbox(4.0, 57.8, 31.6, 71.3),
         "be" to Bbox(2.5, 49.4, 6.4, 51.6),
-        "se" to Bbox(10.9, 55.2, 24.2, 69.1),
         "hr" to Bbox(13.4, 42.3, 19.5, 46.6),
         "ch" to Bbox(5.9, 45.8, 10.5, 47.9),
         "de" to Bbox(5.8, 47.2, 15.1, 55.1),
@@ -34,17 +33,18 @@ object CoverageBounds {
         "cz" to Bbox(12.0, 48.5, 18.9, 51.1),
         "gb" to Bbox(-8.7, 49.8, 1.8, 61.0),          // Grande-Bretagne : OS ne couvre pas l'Irlande du Nord
         "pl" to Bbox(14.1, 49.0, 24.2, 54.9),
-        // Bornes déclarées par le GetCapabilities du service, arrondies vers l'extérieur. Continent
-        // seulement : Madère et les Açores y renvoient une image blanche.
-        "pt" to Bbox(-9.7, 36.9, -6.0, 42.2),
     )
 
-    /** Emprise du fond, ou null s'il n'en a pas de connue (tout fond hors groupe "Pays", ou ajouté
-     *  par l'utilisateur : on ne recadre alors jamais, faute de savoir où l'envoyer). */
+    /** Emprise d'un fond semé, ou null s'il n'en a pas de connue. */
     fun of(providerId: String): Bbox? = BOUNDS[providerId]
 
+    /** Emprise du fond, ou null s'il n'en a pas de connue (un fond mondial, ou un pays sans emprise dans
+     *  CountryBounds : on ne recadre alors jamais, faute de savoir où l'envoyer). */
+
     fun of(provider: ProviderEntity): Bbox? =
-        if (provider.groupName == "Pays") BOUNDS[provider.id] else null
+        (if (provider.groupName == "Pays") BOUNDS[provider.id] else null)
+            // Une carte creee ou importee par l'utilisateur : l'emprise de son pays (cf. CountryBounds).
+            ?: FlagStore.normalize(provider.countryCode)?.let { CountryBounds.of(it) }
 
     /** Les deux emprises se chevauchent-elles ? Bornes incluses : deux zones qui se touchent par un
      *  bord partagent une bande de carte, aussi fine soit-elle. */

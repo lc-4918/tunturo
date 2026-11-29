@@ -77,12 +77,28 @@ internal fun isCountryMap(provider: ProviderEntity): Boolean = flagCodeFor(provi
  */
 internal fun catalogItems(
     tab: CatalogTab, scope: OnlineScope, providers: List<ProviderEntity>, composites: List<CompositeEntity>,
-): List<LayerItem> = when (tab) {
-    CatalogTab.ONLINE -> providers.filter { it.type != "MBTILES" && isCountryMap(it) == (scope == OnlineScope.COUNTRY) }
-        .map { LayerItem.Provider(it) }
-    CatalogTab.OFFLINE -> providers.filter { it.type == "MBTILES" }.map { LayerItem.Provider(it) }
-    CatalogTab.COMPOSITES -> composites.map { LayerItem.Composite(it) }
-}.sortedWith(layerOrder)
+): List<LayerItem> {
+    val items = when (tab) {
+        CatalogTab.ONLINE -> providers.filter { it.type != "MBTILES" && isCountryMap(it) == (scope == OnlineScope.COUNTRY) }
+            .map { LayerItem.Provider(it) }
+        CatalogTab.OFFLINE -> providers.filter { it.type == "MBTILES" }.map { LayerItem.Provider(it) }
+        CatalogTab.COMPOSITES -> composites.map { LayerItem.Composite(it) }
+    }
+    return if (tab == CatalogTab.ONLINE && scope == OnlineScope.COUNTRY) items.sortedWith(countryOrder.then(layerOrder))
+    else items.sortedWith(layerOrder)
+}
+
+/**
+ * L'ordre de la page Pays : la France, puis l'Espagne, la Belgique et la Suisse, puis les autres pays du plus
+ * proche au plus lointain (choix de Luc, 2026-11-29). Independant de l'ordre range au doigt sur la page
+ * principale. Un pays absent de la liste passe a la fin.
+ */
+internal val CountryPageOrder = listOf("fr", "es", "be", "ch", "de", "at", "gb", "si", "hr", "cz", "pl", "sk", "hu", "no", "fi")
+
+private val countryOrder = compareBy<LayerItem> { item ->
+    val code = (item as? LayerItem.Provider)?.provider?.let { flagCodeFor(it) }
+    CountryPageOrder.indexOf(code).let { if (it < 0) Int.MAX_VALUE else it }
+}
 
 /** Ce que dit l'info-bulle d'une carte : sa nature, en une phrase. */
 internal sealed interface MapDescription {
@@ -121,16 +137,6 @@ internal fun labelsFitInEqualSlots(availablePx: Int, labelWidthsPx: List<Int>, i
     if (labelWidthsPx.isEmpty()) return true
     val slot = availablePx / labelWidthsPx.size
     return labelWidthsPx.all { it + itemPaddingPx <= slot }
-}
-
-/**
- * Des boutons a libelle tiennent-ils a la suite dans [availablePx] ? Sinon ils passent a l'icone seule.
- * @param fixedPx ce que chaque bouton prend en plus de son libelle (icone, marges).
- */
-internal fun buttonsFitInRow(availablePx: Int, labelWidthsPx: List<Int>, fixedPx: Int, gapPx: Int): Boolean {
-    if (labelWidthsPx.isEmpty()) return true
-    val needed = labelWidthsPx.sumOf { it + fixedPx } + gapPx * (labelWidthsPx.size - 1)
-    return needed <= availablePx
 }
 
 /** La liste apres avoir deplace l'element d'index [from] a l'index [to]. */

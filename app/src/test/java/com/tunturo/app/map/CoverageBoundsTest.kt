@@ -69,13 +69,4 @@ class CoverageBoundsTest {
         assertTrue(CoverageBounds.intersects(a, Bbox(10.0, 0.0, 20.0, 10.0)))
         assertFalse(CoverageBounds.intersects(a, Bbox(10.001, 0.0, 20.0, 10.0)))
     }
-
-    /** Cas qui a motive une emprise reelle plutot que politique : le service portugais s'arrete au
-     *  continent, Madere et les Acores n'y sont pas. */
-    @Test fun `le Portugal ne couvre ni Madere ni les Acores`() {
-        val pt = CoverageBounds.of("pt")!!
-        assertFalse("Madere", CoverageBounds.intersects(pt, Bbox.of(-17.3, 32.6, -16.6, 32.9)))
-        assertFalse("Acores", CoverageBounds.intersects(pt, Bbox.of(-28.6, 38.3, -28.0, 38.6)))
-        assertTrue("Serra da Estrela", CoverageBounds.intersects(pt, Bbox.of(-7.7, 40.2, -7.5, 40.4)))
-    }
 }

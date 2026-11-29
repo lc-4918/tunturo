@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import com.tunturo.app.data.backup.BackupKind
 import com.tunturo.app.data.backup.BackupKindDetector
 import com.tunturo.app.data.backup.MapsBackup
+import com.tunturo.app.map.FlagStore
 import com.tunturo.app.data.backup.ProviderExportEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -212,7 +213,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _backupWork.value = null
         onDone(outcome)
     }
-    fun saveProvider(p: ProviderEntity) = viewModelScope.launch { repo.providers.upsert(p) }
+    fun saveProvider(p: ProviderEntity) = viewModelScope.launch {
+        // Le drapeau d'une carte d'un pays que l'application ne livre pas, avant qu'elle n'apparaisse.
+        repo.downloadMissingFlags(listOf(p))
+        repo.providers.upsert(p)
+    }
     fun deleteProvider(p: ProviderEntity) = viewModelScope.launch { repo.deleteProvider(p) }
     fun saveComposite(c: CompositeEntity) = viewModelScope.launch { repo.composites.upsert(c) }
     fun deleteComposite(c: CompositeEntity) = viewModelScope.launch { repo.deleteComposite(c) }
@@ -265,8 +270,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 tileSize = e.tileSize, attribution = e.attribution, transparent = e.transparent,
                 enabled = e.enabled, builtin = e.builtin,
                 sortOrder = existing?.sortOrder ?: nextSort++, folderId = existing?.folderId,
+                countryCode = FlagStore.normalize(e.countryCode) ?: existing?.countryCode,
             )
         }
+        // Les drapeaux d'abord : la carte apparait ainsi avec le sien, plutot qu'avec une pastille vide
+        // qu'aucune recomposition ne viendrait remplir.
+        repo.downloadMissingFlags(toUpsert)
         repo.providers.upsertAll(toUpsert)
         _pendingProvidersImport.value = null
     }

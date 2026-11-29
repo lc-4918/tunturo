@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Opacity
@@ -80,7 +81,6 @@ import androidx.compose.ui.window.PopupProperties
 import com.tunturo.app.R
 import com.tunturo.app.data.db.CompositeEntity
 import com.tunturo.app.data.db.ProviderEntity
-import com.tunturo.app.ui.components.SheetCloseButton
 import com.tunturo.app.ui.offline.basemapLabel
 import com.tunturo.app.ui.offline.offlineDownloadAvailable
 import java.io.File
@@ -390,8 +390,8 @@ private fun MainHeader(
         Spacer(Modifier.weight(1f))
         ViewToggle(grid, onToggleGrid)
         Spacer(Modifier.width(2.dp))
-        // La croix de tous les panneaux, celle du menu lateral : son rond gris suffit a la detacher de la carte.
-        SheetCloseButton(onClick = onClose, modifier = Modifier.testTag(LayerManagerTags.Close))
+        // La croix, comme celle du menu lateral et les autres icones de l'en-tete : sans fond, au trait de 22 dp.
+        HeaderIcon(Icons.Filled.Close, stringResource(R.string.action_close), LayerManagerTags.Close, onClick = onClose)
     }
 }
 

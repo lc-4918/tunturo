@@ -130,6 +130,8 @@ data class CompositeEntity(
  */
 val AllPoiHidden: String = PoiFilters.allHiddenCsv()
 
+// Serialisable pour sa copie de demarrage (cf. SettingsSnapshot).
+@kotlinx.serialization.Serializable
 @Entity(tableName = "settings")
 data class SettingsEntity(
     @PrimaryKey val id: Int = 0,

@@ -10,6 +10,7 @@ import com.tunturo.app.data.db.CompositeEntity
 import com.tunturo.app.data.db.FolderEntity
 import com.tunturo.app.data.db.LayerEntity
 import com.tunturo.app.data.db.ProviderEntity
+import com.tunturo.app.data.SettingsSnapshot
 import com.tunturo.app.data.ThemePrefs
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.data.imp.EmptyLayerException
@@ -120,7 +121,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * SharedPreferences (cf. ThemePrefs) ; les ornements de la carte, eux, lisent ces reglages-ci, et
      * partaient sans lui.
      */
-    private val startupSettings = SettingsEntity(theme = ThemePrefs.get(app))
+    /**
+     * Les reglages du premier affichage : ceux de la session precedente (cf. SettingsSnapshot), le theme
+     * restant celui de ThemePrefs ; les defauts au tout premier lancement.
+     */
+    private val startupSettings =
+        (SettingsSnapshot.load(app) ?: SettingsEntity()).copy(theme = ThemePrefs.get(app))
+
+    /** La derniere copie ecrite : la position de la carte, enregistree souvent, ne la reecrit qu'une fois. */
+    private var lastSnapshot: SettingsEntity? = null
 
     /**
      * Les reglages, JAMAIS null : la ligne absente - ou pas encore lue - rend les defauts de
@@ -144,7 +153,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * ligne en base (repo.settings.get()), et n'ecrit rien tant qu'elle n'existe pas.
      */
     val settings: StateFlow<SettingsEntity> =
-        repo.settingsFlow.map { it ?: startupSettings }
+        repo.settingsFlow.map { row ->
+            if (row != null && row != lastSnapshot) {
+                lastSnapshot = row
+                SettingsSnapshot.save(getApplication(), row)
+            }
+            row ?: startupSettings
+        }
             .stateIn(viewModelScope, SharingStarted.Eagerly, startupSettings)
 
     // --- rendu carte (toutes les couches visibles ; une couche peut avoir points ET lignes) ---

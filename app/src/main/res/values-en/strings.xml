@@ -849,4 +849,27 @@
     <string name="basemap_zoom_range">Zoom %1$d to %2$d</string>
     <string name="basemap_composite_desc">Foreground: %1$s. Background: %2$s. Foreground opacity: %3$d %%.</string>
     <string name="basemap_zoom_downloaded">Downloaded zooms: %1$d - %2$d</string>
+    <string name="layer_manager_maps_available">Available maps</string>
+    <string name="layer_manager_show_grid">Show as grid</string>
+    <string name="layer_manager_show_list">Show as list</string>
+    <string name="layer_tab_online">Online</string>
+    <string name="layer_tab_offline">Offline</string>
+    <string name="layer_scope_world">World</string>
+    <string name="layer_scope_country">Countries</string>
+    <string name="layer_action_create_composite">Create a composite map</string>
+    <string name="layer_offline_empty">No offline maps: import an MBTiles file, or download an area of the displayed map.</string>
+    <string name="layer_composites_empty">No composite maps: create one to overlay two base maps.</string>
+    <string name="map_desc_online_world">Online map. Worldwide coverage.</string>
+    <string name="map_desc_online_country">Online map. National coverage.</string>
+    <string name="map_desc_online_transparent">Transparent online map. To lay over a base map.</string>
+    <string name="map_desc_offline">Offline map. %1$s.</string>
+    <string name="map_desc_offline_no_size">Offline map.</string>
+    <plurals name="map_desc_composite">
+        <item quantity="one">Composite map: %d layer.</item>
+        <item quantity="other">Composite map: %d layers.</item>
+    </plurals>
+    <string name="layer_state_enabled">Enabled</string>
+    <string name="layer_state_disabled">Disabled</string>
+    <string name="layer_show_details">Details</string>
+    <string name="layer_tab_composite">Composite</string>
 </resources>

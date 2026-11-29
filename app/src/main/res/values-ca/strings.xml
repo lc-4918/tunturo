@@ -849,4 +849,27 @@
     <string name="basemap_zoom_range">Zoom %1$d a %2$d</string>
     <string name="basemap_composite_desc">Primer pla: %1$s. Fons: %2$s. Opacitat del primer pla: %3$d %%.</string>
     <string name="basemap_zoom_downloaded">Zooms baixats: %1$d - %2$d</string>
+    <string name="layer_manager_maps_available">Mapes disponibles</string>
+    <string name="layer_manager_show_grid">Mostra en mosaic</string>
+    <string name="layer_manager_show_list">Mostra en llista</string>
+    <string name="layer_tab_online">En línia</string>
+    <string name="layer_tab_offline">Fora de línia</string>
+    <string name="layer_scope_world">Món</string>
+    <string name="layer_scope_country">Països</string>
+    <string name="layer_action_create_composite">Crea un mapa compost</string>
+    <string name="layer_offline_empty">Cap mapa fora de línia: importa un fitxer MBTiles o baixa una zona del mapa que es mostra.</string>
+    <string name="layer_composites_empty">Cap mapa compost: crea\'n un per superposar dos mapes de fons.</string>
+    <string name="map_desc_online_world">Mapa en línia. Cobertura mundial.</string>
+    <string name="map_desc_online_country">Mapa en línia. Cobertura nacional.</string>
+    <string name="map_desc_online_transparent">Mapa en línia transparent. Per posar sobre un mapa de fons.</string>
+    <string name="map_desc_offline">Mapa fora de línia. %1$s.</string>
+    <string name="map_desc_offline_no_size">Mapa fora de línia.</string>
+    <plurals name="map_desc_composite">
+        <item quantity="one">Mapa compost: %d capa.</item>
+        <item quantity="other">Mapa compost: %d capes.</item>
+    </plurals>
+    <string name="layer_state_enabled">Activat</string>
+    <string name="layer_state_disabled">Desactivat</string>
+    <string name="layer_show_details">Detalls</string>
+    <string name="layer_tab_composite">Compost</string>
 </resources>

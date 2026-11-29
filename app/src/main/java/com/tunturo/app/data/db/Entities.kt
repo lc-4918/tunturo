@@ -190,10 +190,16 @@ data class SettingsEntity(
     // Comment s'ouvre le gestionnaire de fonds, comme le menu lateral (cf. [sideMenuMode]) : "button" (le
     // bouton de la carte), "swipe" (glisser depuis le bord droit, sans bouton) ou "both".
     val basemapControlMode: String = BasemapControlMode.BOTH,
-    val basemapControlWidthPct: Int = 70,           // largeur du panneau (% de la largeur d'écran)
+    // Largeur du panneau (% de la largeur d'ecran), reglee par le curseur de son en-tete, de 40 a 100 %
+    // (cf. LayerPanelBounds).
+    val basemapControlWidthPct: Int = 65,
     // Opacité du panneau (%), appliquée telle quelle en alpha. A porté la transparence jusqu'à la
     // migration 20->21, qui a inversé les valeurs en base pour coller enfin au nom de la colonne.
-    val basemapControlOpacityPct: Int = 90,
+    val basemapControlOpacityPct: Int = 70,
+    // Mosaique (vrai) ou liste, retenue a part pour la page principale du gestionnaire de couches et
+    // pour ses pages de cartes (migration 84 -> 85).
+    val layerManagerMainGrid: Boolean = true,
+    val layerManagerCatalogGrid: Boolean = true,
     val bubbleTitleFont: Int = 16,                  // taille police du titre de l'infobulle ("Marqueur")
     val bubbleTitleBold: Boolean = true,
     val simplifyRender: Boolean = true,             // simplifier la géométrie des traces dans le rendu de carte

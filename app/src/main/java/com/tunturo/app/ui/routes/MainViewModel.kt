@@ -1,11 +1,11 @@
 package com.tunturo.app.ui.routes
 
+import com.tunturo.app.ui.components.layermanager.LayerPanelBounds
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tunturo.app.TunturoApp
-import com.tunturo.app.data.db.BasemapFolderEntity
 import com.tunturo.app.data.db.CompositeEntity
 import com.tunturo.app.data.db.FolderEntity
 import com.tunturo.app.data.db.LayerEntity
@@ -14,7 +14,6 @@ import com.tunturo.app.data.ThemePrefs
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.data.imp.EmptyLayerException
 import com.tunturo.app.data.repo.TunturoRepository
-import com.tunturo.app.domain.geo.OffTrack
 import com.tunturo.app.domain.geo.TrackEdit
 import com.tunturo.app.domain.geo.TrackCursor
 import com.tunturo.app.domain.geo.TrackMath
@@ -38,7 +37,6 @@ import com.tunturo.app.poi.PoiRepository
 import com.tunturo.app.domain.model.PoiFilters
 import com.tunturo.app.map.BasemapKeyProbe
 import com.tunturo.app.map.StyleBuilder
-import com.tunturo.app.map.compositeIdFromBasemapId
 import com.tunturo.app.map.offline.OfflineDownloadResult
 import com.tunturo.app.map.offline.OfflineDownloadState
 import com.tunturo.app.map.offline.OfflinePhase
@@ -56,7 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +68,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.tunturo.app.domain.geo.OffTrack
+import com.tunturo.app.map.compositeIdFromBasemapId
+import kotlinx.coroutines.delay
 
 /**
  * Deux réglages donnent-ils le MÊME style de carte ?
@@ -110,8 +110,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.providers.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val composites: StateFlow<List<CompositeEntity>> =
         repo.composites.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val basemapFolders: StateFlow<List<BasemapFolderEntity>> =
-        repo.basemapFolders.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Les defauts de la premiere image, ou le theme n'est PAS celui de l'entite.
@@ -1028,9 +1026,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun typeRank(kind: String) = if (kind == "folder") 0 else 1
 
-    // ---------- Basemap Control (dossiers + réordonnancement des fonds de plan) ----------
-    fun createBasemapFolder(name: String, parentId: Long?) =
-        viewModelScope.launch { repo.basemapFolders.insert(BasemapFolderEntity(name = name, parentId = parentId)) }
+    // ---------- Gestionnaire de couches (ordre des cartes, reglages du panneau) ----------
 
     /** Change le fond de plan courant (bouton du Basemap Control ou tap sur un item du panneau). */
     fun selectBasemap(id: String) = viewModelScope.launch {
@@ -1076,50 +1072,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.settings.upsert(s.copy(hillshadeOn = !s.hillshadeOn))
     }
 
-    /** Réordonnancement unifié du Basemap Control : kind dans {"folder","provider","composite"}, id en String
-     *  (id de provider natif, id de dossier/composite converti). Même logique que reorderDrop pour la légende. */
-    suspend fun reorderBasemapDrop(kind: String, id: String, targetKind: String, targetId: String, position: DropPosition) {
-        val newParentId: Long? = if (position == DropPosition.INTO) targetId.toLongOrNull() else basemapParentOf(targetKind, targetId)
-        val oldParentId = basemapParentOf(kind, id)
-        val current = combinedBasemapChildren(newParentId).filterNot { it.first == kind && it.second == id }
-        val newList = droppedOrder(
-            siblings = current,
-            moved = Triple(kind, id, 0),
-            targetIndex = current.indexOfFirst { it.first == targetKind && it.second == targetId },
-            position = position,
-        )
-        if (oldParentId != newParentId) {
+    /**
+     * L'ordre des cartes de la page principale du gestionnaire, apres un glisser-deposer : chaque carte prend
+     * son rang dans [orderedKeys] (cles de LayerItem, "provider:<id>" ou "composite:<id>"). Les cartes
+     * desactivees gardent le leur ; elles reprennent place a leur rang a leur reactivation.
+     */
+    fun reorderMainLayers(orderedKeys: List<String>) = viewModelScope.launch {
+        orderedKeys.forEachIndexed { index, key ->
+            val (kind, id) = key.split(":", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
             when (kind) {
-                "folder" -> id.toLongOrNull()?.let { repo.basemapFolders.move(it, newParentId) }
-                "provider" -> repo.providers.move(id, newParentId)
-                "composite" -> id.toLongOrNull()?.let { repo.composites.move(it, newParentId) }
+                "provider" -> repo.providers.setSort(id, index)
+                "composite" -> id.toLongOrNull()?.let { repo.composites.setSort(it, index) }
             }
-        }
-        newList.forEachIndexed { idx, (k, itemId, _) -> setBasemapSort(k, itemId, idx) }
-        if (oldParentId != newParentId) {
-            combinedBasemapChildren(oldParentId).filterNot { it.first == kind && it.second == id }
-                .forEachIndexed { idx, (k, itemId, _) -> setBasemapSort(k, itemId, idx) }
         }
     }
 
-    private suspend fun setBasemapSort(kind: String, id: String, order: Int) = when (kind) {
-        "folder" -> id.toLongOrNull()?.let { repo.basemapFolders.setSort(it, order) } ?: Unit
-        "provider" -> repo.providers.setSort(id, order)
-        else -> id.toLongOrNull()?.let { repo.composites.setSort(it, order) } ?: Unit
+    /** Largeur du panneau (% de l'ecran), bornee (cf. LayerPanelBounds). */
+    fun setLayerPanelWidth(pct: Int) = updateSettings { it.copy(basemapControlWidthPct = pct.coerceIn(LayerPanelBounds.WidthPct)) }
+
+    /** Opacite du panneau (%), bornee (cf. LayerPanelBounds). */
+    fun setLayerPanelOpacity(pct: Int) = updateSettings { it.copy(basemapControlOpacityPct = pct.coerceIn(LayerPanelBounds.OpacityPct)) }
+
+    /** Mosaique ou liste, retenue a part pour la page principale et pour les pages de cartes. */
+    fun setLayerManagerGrid(mainPage: Boolean, grid: Boolean) = updateSettings {
+        if (mainPage) it.copy(layerManagerMainGrid = grid) else it.copy(layerManagerCatalogGrid = grid)
     }
-    private fun basemapParentOf(kind: String, id: String): Long? = when (kind) {
-        "folder" -> basemapFolders.value.firstOrNull { it.id.toString() == id }?.parentId
-        "provider" -> providers.value.firstOrNull { it.id == id }?.folderId
-        else -> composites.value.firstOrNull { it.id.toString() == id }?.folderId
+
+    private fun updateSettings(change: (SettingsEntity) -> SettingsEntity) = viewModelScope.launch {
+        val current = repo.settings.get() ?: return@launch
+        val updated = change(current)
+        if (updated != current) repo.settings.upsert(updated)
     }
-    private fun combinedBasemapChildren(parentId: Long?): List<Triple<String, String, Int>> {
-        val f = basemapFolders.value.filter { it.parentId == parentId }.map { Triple("folder", it.id.toString(), it.sortOrder) }
-        // cf. BasemapControlPanel.combinedBasemapChildren : le relief reste toujours dans l'arbre, même désactivé.
-        val p = providers.value.filter { (it.enabled || it.type == "DEM") && it.folderId == parentId }.map { Triple("provider", it.id, it.sortOrder) }
-        val c = composites.value.filter { it.enabled && it.folderId == parentId }.map { Triple("composite", it.id.toString(), it.sortOrder) }
-        return (f + p + c).sortedWith(compareBy({ it.third }, { basemapTypeRank(it.first) }, { it.second }))
-    }
-    private fun basemapTypeRank(kind: String) = when (kind) { "folder" -> 0; "provider" -> 1; else -> 2 }
 
     // ---------- style ----------
     // ---------- téléchargement de carte hors-ligne, domaine B (SPEC offline_map.md section 4-5) ----------

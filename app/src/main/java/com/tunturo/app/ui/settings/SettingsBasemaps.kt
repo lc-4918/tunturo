@@ -463,7 +463,7 @@ internal fun ColumnScopeMarker.LayerManagerLine(cur: SettingsEntity, vm: Setting
     }
 }
 
-@Composable private fun CompositeEditorDialog(
+@Composable internal fun CompositeEditorDialog(
     existing: CompositeEntity?, providers: List<ProviderEntity>,
     onSave: (CompositeEntity) -> Unit, onDismiss: () -> Unit,
 ) {
@@ -841,7 +841,7 @@ private val BasemapThumbnailSize = 64.dp
  * d'API et la plage de zoom. "Enregistrer" n'apparait qu'une fois un champ change ; revenir sans
  * enregistrer annule.
  */
-@Composable private fun BasemapEditor(
+@Composable internal fun BasemapEditor(
     p: ProviderEntity, onBack: () -> Unit, onSave: (ProviderEntity) -> Unit, mbtilesDirPath: String?,
 ) {
     var name by remember(p.id) { mutableStateOf(p.name) }

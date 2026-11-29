@@ -630,6 +630,24 @@ internal object MigrationSql {
     const val MAP_BUTTON_STYLE_RELIEF_BY_DEFAULT =
         "UPDATE settings SET mapButtonStyle = 'relief' WHERE mapButtonStyle = 'flat'"
 
+    /**
+     * Le gestionnaire de couches refondu (migration 84 -> 85) : la mosaique ou la liste, retenue a part
+     * pour la page principale et pour les pages de cartes - mosaique par defaut, comme la maquette.
+     * La largeur du panneau va desormais de 40 a 100 % de l'ecran, son opacite de 20 a 100 % : une valeur
+     * hors de ces bornes y est ramenee. Defauts : 65 % de large, 70 % d'opacite.
+     */
+    val LAYER_MANAGER_REDESIGN: List<String> = listOf(
+        "ALTER TABLE settings ADD COLUMN layerManagerMainGrid INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE settings ADD COLUMN layerManagerCatalogGrid INTEGER NOT NULL DEFAULT 1",
+        // Les anciens defauts (70 % de large, 90 % d'opacite) passent aux nouveaux (65 %, 70 %) : qui ne les
+        // avait pas touches a les nouveaux, comme une installation neuve. Une valeur choisie reste.
+        "UPDATE settings SET basemapControlWidthPct = 65 WHERE basemapControlWidthPct = 70",
+        "UPDATE settings SET basemapControlOpacityPct = 70 WHERE basemapControlOpacityPct = 90",
+        "UPDATE settings SET basemapControlWidthPct = 40 WHERE basemapControlWidthPct < 40",
+        "UPDATE settings SET basemapControlWidthPct = 100 WHERE basemapControlWidthPct > 100",
+        "UPDATE settings SET basemapControlOpacityPct = 20 WHERE basemapControlOpacityPct < 20",
+    )
+
     const val ADD_LAYER_ROUTING_PROFILE =
         "ALTER TABLE layers ADD COLUMN routingProfile TEXT"
 
@@ -686,7 +704,7 @@ internal object MigrationSql {
  * **A incrementer avec toute evolution de schema**, et jamais seule : une migration doit l'accompagner
  * (cf. `ALL_MIGRATIONS`).
  */
-internal const val DB_VERSION = 84
+internal const val DB_VERSION = 85
 
 @Database(
     entities = [FolderEntity::class, LayerEntity::class, ProviderEntity::class,
@@ -1210,6 +1228,53 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Le gestionnaire de couches refondu : mosaique ou liste, nouvelles bornes, et plus de dossiers.
+        private val MIGRATION_84_85 = object : Migration(84, 85) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
+                flattenBasemapFolders(db)
+            }
+        }
+
+        /**
+         * Les dossiers du gestionnaire de couches disparaissent : les cartes passent a plat, dans l'ordre
+         * ou l'arbre les montrait (cf. [BasemapFlattening]). La table des dossiers est videe et non
+         * supprimee : une table qui disparait demande de recopier le schema, pour rien.
+         */
+        internal fun flattenBasemapFolders(db: SupportSQLiteDatabase) {
+            val nodes = mutableListOf<BasemapFlattening.Node>()
+            db.query("SELECT id, parentId, sortOrder FROM basemap_folders").use { c ->
+                while (c.moveToNext()) nodes += BasemapFlattening.Node(
+                    BasemapFlattening.Kind.FOLDER, c.getLong(0).toString(),
+                    if (c.isNull(1)) null else c.getLong(1), c.getInt(2),
+                )
+            }
+            db.query("SELECT id, folderId, sortOrder FROM providers").use { c ->
+                while (c.moveToNext()) nodes += BasemapFlattening.Node(
+                    BasemapFlattening.Kind.PROVIDER, c.getString(0),
+                    if (c.isNull(1)) null else c.getLong(1), c.getInt(2),
+                )
+            }
+            db.query("SELECT id, folderId, sortOrder FROM composites").use { c ->
+                while (c.moveToNext()) nodes += BasemapFlattening.Node(
+                    BasemapFlattening.Kind.COMPOSITE, c.getLong(0).toString(),
+                    if (c.isNull(1)) null else c.getLong(1), c.getInt(2),
+                )
+            }
+            // Sans dossier, l'ordre affiche est deja l'ordre a plat : rien a reecrire.
+            if (nodes.none { it.kind == BasemapFlattening.Kind.FOLDER }) return
+            BasemapFlattening.flatOrder(nodes).forEachIndexed { index, node ->
+                when (node.kind) {
+                    BasemapFlattening.Kind.PROVIDER -> db.execSQL(
+                        "UPDATE providers SET sortOrder = ?, folderId = NULL WHERE id = ?", arrayOf<Any>(index, node.id))
+                    BasemapFlattening.Kind.COMPOSITE -> db.execSQL(
+                        "UPDATE composites SET sortOrder = ?, folderId = NULL WHERE id = ?", arrayOf<Any>(index, node.id.toLong()))
+                    BasemapFlattening.Kind.FOLDER -> Unit
+                }
+            }
+            db.execSQL("DELETE FROM basemap_folders")
+        }
+
         /**
          * Toutes les migrations, dans l'ordre, et **nommees** plutot qu'ecrites a la volee dans le
          * constructeur.
@@ -1220,7 +1285,7 @@ abstract class AppDatabase : RoomDatabase() {
          * de l'enregistrer ici. Rien ne le signale a la compilation, et Room se rabat alors sur ce qu'il
          * sait faire d'autre (cf. [OLDEST_SUPPORTED]).
          */
-        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79, MIGRATION_79_80, MIGRATION_80_81, MIGRATION_81_82, MIGRATION_82_83, MIGRATION_83_84)
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62, MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79, MIGRATION_79_80, MIGRATION_80_81, MIGRATION_81_82, MIGRATION_82_83, MIGRATION_83_84, MIGRATION_84_85)
 
         /**
          * La plus ancienne version depuis laquelle on sait migrer.

@@ -849,4 +849,27 @@
     <string name="basemap_zoom_range">Zoom %1$d a %2$d</string>
     <string name="basemap_composite_desc">Primer plano: %1$s. Fondo: %2$s. Opacidad del primer plano: %3$d %%.</string>
     <string name="basemap_zoom_downloaded">Zooms descargados: %1$d - %2$d</string>
+    <string name="layer_manager_maps_available">Mapas disponibles</string>
+    <string name="layer_manager_show_grid">Mostrar en mosaico</string>
+    <string name="layer_manager_show_list">Mostrar en lista</string>
+    <string name="layer_tab_online">En línea</string>
+    <string name="layer_tab_offline">Sin conexión</string>
+    <string name="layer_scope_world">Mundo</string>
+    <string name="layer_scope_country">Países</string>
+    <string name="layer_action_create_composite">Crear un mapa compuesto</string>
+    <string name="layer_offline_empty">No hay mapas sin conexión: importa un archivo MBTiles o descarga una zona del mapa mostrado.</string>
+    <string name="layer_composites_empty">No hay mapas compuestos: crea uno para superponer dos mapas base.</string>
+    <string name="map_desc_online_world">Mapa en línea. Cobertura mundial.</string>
+    <string name="map_desc_online_country">Mapa en línea. Cobertura nacional.</string>
+    <string name="map_desc_online_transparent">Mapa en línea transparente. Para superponer a un mapa base.</string>
+    <string name="map_desc_offline">Mapa sin conexión. %1$s.</string>
+    <string name="map_desc_offline_no_size">Mapa sin conexión.</string>
+    <plurals name="map_desc_composite">
+        <item quantity="one">Mapa compuesto: %d capa.</item>
+        <item quantity="other">Mapa compuesto: %d capas.</item>
+    </plurals>
+    <string name="layer_state_enabled">Activado</string>
+    <string name="layer_state_disabled">Desactivado</string>
+    <string name="layer_show_details">Detalles</string>
+    <string name="layer_tab_composite">Compuesto</string>
 </resources>

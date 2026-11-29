@@ -1,0 +1,413 @@
+package com.tunturo.app.ui.components.layermanager
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.tunturo.app.R
+import com.tunturo.app.data.db.CompositeEntity
+import com.tunturo.app.data.db.ProviderEntity
+import com.tunturo.app.ui.routes.TestTunturoApp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Le gestionnaire de couches : en-tetes, pages, mosaique et liste, info-bulle, miniatures. */
+// Rendu natif : la mesure des textes (libelles qui tiennent ou non) doit etre celle d'un appareil.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "fr-w360dp-h640dp", application = TestTunturoApp::class)
+class LayerManagerPanelUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    // Des fonds vectoriels : sans tuile image, leur miniature est l'icone « Carte », sans reseau.
+    private val osm = ProviderEntity("osm", "OpenStreetMap", "Monde", "VECTOR", "https://style.json", sortOrder = 0)
+    private val longName = ProviderEntity("long", "Une carte au nom vraiment tres tres long qui ne tient pas", "Monde",
+        "VECTOR", "https://long.json", sortOrder = 1)
+    private val relief = ProviderEntity("dem", "Relief", "Relief", "DEM", "https://dem", sortOrder = 2)
+    private val disabled = ProviderEntity("off", "Eteinte", "Monde", "VECTOR", "https://off.json", enabled = false, sortOrder = 3)
+    private val composite = CompositeEntity(id = 7, name = "Composite", backgroundProviderId = "osm",
+        foregroundProviderId = "long", sortOrder = 4)
+
+    private var providers by mutableStateOf(listOf(osm, longName, relief, disabled))
+    private var composites by mutableStateOf(listOf(composite))
+    private var settings by mutableStateOf(
+        LayerManagerSettings("osm", widthPct = 100, opacityPct = 90, mainGrid = true, catalogGrid = true, reliefOn = false),
+    )
+    private val selected = mutableListOf<String>()
+    private val reorders = mutableListOf<List<String>>()
+    private val gridChanges = mutableListOf<Pair<Boolean, Boolean>>()
+    private var closed = false
+
+    private fun string(id: Int) = compose.activity.getString(id)
+
+    private fun panel() {
+        val actions = LayerManagerActions(
+            onSelect = { selected += it },
+            onReorder = { reorders += it },
+            onToggleRelief = { settings = settings.copy(reliefOn = !settings.reliefOn) },
+            onClose = { closed = true },
+            onWidthChange = { settings = settings.copy(widthPct = it) },
+            onOpacityChange = { settings = settings.copy(opacityPct = it) },
+            onGridChange = { main, grid ->
+                gridChanges += main to grid
+                settings = if (main) settings.copy(mainGrid = grid) else settings.copy(catalogGrid = grid)
+            },
+            onSaveProvider = { saved -> providers = providers.map { if (it.id == saved.id) saved else it } },
+            onDeleteProvider = { deleted -> providers = providers - deleted },
+            onSaveComposite = { saved -> composites = composites.map { if (it.id == saved.id) saved else it } },
+            onDeleteComposite = { deleted -> composites = composites - deleted },
+            onImportMbtiles = {}, onDownloadArea = {},
+        )
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                    LayerManagerPanel(providers, composites, settings, File("/nulle-part"), actions)
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun openCatalog() {
+        compose.onNodeWithTag(LayerManagerTags.Add).performClick()
+        compose.waitForIdle()
+    }
+
+    // ---------------- En-tetes ----------------
+
+    @Test fun `la page principale porte relief, plus, bascule et croix, sans curseurs`() {
+        panel()
+        listOf(LayerManagerTags.Relief, LayerManagerTags.Add, LayerManagerTags.ViewToggle).forEach { assertTrue(it, exists(it)) }
+        compose.onNodeWithContentDescription(string(R.string.action_close)).assertIsDisplayed()
+        listOf(LayerManagerTags.Back, LayerManagerTags.Opacity, LayerManagerTags.Width, LayerManagerTags.BottomBar)
+            .forEach { assertFalse(it, exists(it)) }
+    }
+
+    @Test fun `les pages de cartes portent retour, opacite, largeur et bascule, et la barre du bas`() {
+        panel()
+        openCatalog()
+        listOf(LayerManagerTags.Back, LayerManagerTags.Opacity, LayerManagerTags.Width, LayerManagerTags.ViewToggle,
+            LayerManagerTags.BottomBar).forEach { assertTrue(it, exists(it)) }
+        listOf(LayerManagerTags.Relief, LayerManagerTags.Add).forEach { assertFalse(it, exists(it)) }
+        compose.onNodeWithTag(LayerManagerTags.Back).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.Add))
+    }
+
+    @Test fun `le geste retour du systeme ramene a la page principale`() {
+        panel()
+        openCatalog()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.Add))
+    }
+
+    @Test fun `le curseur d'opacite s'ouvre en info-bulle et se ferme`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.SliderPopup))
+        assertTrue(exists("${LayerManagerTags.Opacity}_slider"))
+        // Le tap hors de l'info-bulle la ferme (fenetre focalisable, cf. PopupProperties) ; sous Robolectric,
+        // qui ne livre pas ce tap a la fenetre de l'info-bulle, on retouche son bouton.
+        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        compose.waitForIdle()
+        assertFalse(exists(LayerManagerTags.SliderPopup))
+        assertTrue(exists(LayerManagerTags.Back))
+    }
+
+    @Test fun `la bascule montre le mode vise et se retient a part pour chaque page`() {
+        panel()
+        compose.onNodeWithContentDescription(string(R.string.layer_manager_show_list)).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(true to false), gridChanges)
+        assertTrue(exists("layer_main_list"))
+        compose.onNodeWithContentDescription(string(R.string.layer_manager_show_grid)).assertIsDisplayed()
+        openCatalog()
+        // Les pages de cartes gardent leur propre mode : la mosaique.
+        assertTrue(exists("layer_catalog_grid"))
+        compose.onNodeWithContentDescription(string(R.string.layer_manager_show_list)).performClick()
+        compose.waitForIdle()
+        assertEquals(false to false, gridChanges.last())
+    }
+
+    // ---------------- Page principale ----------------
+
+    @Test fun `la page principale montre les cartes activees, et un tap rend la carte active`() {
+        panel()
+        assertTrue(exists("layer_tile_provider:osm"))
+        assertTrue(exists("layer_tile_composite:7"))
+        assertFalse("une carte desactivee n'y est pas", exists("layer_tile_provider:off"))
+        assertFalse("le relief n'est pas une carte", exists("layer_tile_provider:dem"))
+        compose.onNodeWithTag("layer_tile_provider:long").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("long"), selected)
+        assertFalse("pas d'info-bulle sur la page principale", exists("layer_details"))
+    }
+
+    @Test fun `un appui long puis un glisser range une carte ailleurs`() {
+        panel()
+        val first = compose.onNodeWithTag("layer_tile_provider:osm").fetchSemanticsNode().boundsInRoot
+        val target = compose.onNodeWithTag("layer_tile_composite:7").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("layer_main_grid").performTouchInput {
+            val origin = compose.onNodeWithTag("layer_main_grid").fetchSemanticsNode().boundsInRoot.topLeft
+            down(first.center - origin)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveTo(target.center - origin)
+            advanceEventTime(50)
+            moveTo(target.center - origin + Offset(1f, 1f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(listOf("provider:long", "composite:7", "provider:osm")), reorders)
+        assertTrue("le lacher n'a pas choisi la carte", selected.isEmpty())
+    }
+
+    // ---------------- Pages de cartes ----------------
+
+    @Test fun `en mosaique, un tap sur la tuile active et le titre ouvre l'info-bulle`() {
+        panel()
+        openCatalog()
+        // Le haut de l'image : le titre, en bas, a sa zone de toucher elargie (48 dp au moins).
+        compose.onNodeWithTag("layer_tile_provider:off").performTouchInput { click(Offset(centerX, height * 0.3f)) }
+        compose.waitForIdle()
+        assertFalse("pas d'info-bulle", exists("layer_details"))
+        assertTrue(providers.first { it.id == "off" }.enabled)
+        compose.onNodeWithTag("layer_title_provider:off", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(exists("layer_details"))
+        compose.onNodeWithTag("layer_details_toggle").performClick()
+        compose.waitForIdle()
+        assertFalse(providers.first { it.id == "off" }.enabled)
+    }
+
+    @Test fun `en liste, la miniature ouvre l'info-bulle et la ligne bascule l'interrupteur`() {
+        settings = settings.copy(catalogGrid = false)
+        panel()
+        openCatalog()
+        compose.onNodeWithTag("layer_row_provider:osm").performClick()
+        compose.waitForIdle()
+        assertFalse(providers.first { it.id == "osm" }.enabled)
+        compose.onNodeWithTag("layer_thumbnail_button_provider:osm").performClick()
+        compose.waitForIdle()
+        assertTrue(exists("layer_details"))
+    }
+
+    @Test fun `a 40 %, l'interrupteur reste visible et dans le panneau malgre un nom tres long`() {
+        settings = settings.copy(catalogGrid = false, widthPct = 40)
+        panel()
+        openCatalog()
+        val panelBounds = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot
+        val switch = compose.onNodeWithTag("layer_switch_provider:long")
+        switch.assertIsDisplayed()
+        val switchBounds = switch.fetchSemanticsNode().boundsInRoot
+        assertTrue("l'interrupteur deborde", switchBounds.right <= panelBounds.right + 0.5f)
+        assertTrue("l'interrupteur est ecrase", switchBounds.width > 30f)
+    }
+
+    @Test fun `les libelles de la barre du bas tombent quand le panneau est etroit`() {
+        settings = settings.copy(widthPct = 40)
+        panel()
+        openCatalog()
+        assertFalse(exists(LayerManagerTags.tabLabel(CatalogTab.OFFLINE)))
+        // Sans libelle, l'icone garde son nom pour le lecteur d'ecran.
+        compose.onNodeWithContentDescription(string(R.string.layer_tab_offline)).assertIsDisplayed()
+    }
+
+    @Test fun `a pleine largeur, les trois libelles tiennent sur une ligne`() {
+        panel()
+        openCatalog()
+        CatalogTab.entries.forEach { tab ->
+            val label = compose.onNodeWithTag(LayerManagerTags.tabLabel(tab), useUnmergedTree = true)
+            label.assertIsDisplayed()
+            val height = label.fetchSemanticsNode().boundsInRoot.height
+            assertTrue("$tab sur deux lignes", with(compose.density) { height.toDp() } < 24.dp)
+        }
+    }
+
+    /** Les libelles tiennent des qu'ils entrent sur une ligne, avec une petite marge : a 75 % sur 360 dp, oui. */
+    @Test fun `les libelles de la barre du bas s'affichent tant qu'ils tiennent sur une ligne`() {
+        settings = settings.copy(widthPct = 75)
+        panel()
+        openCatalog()
+        CatalogTab.entries.forEach { compose.onNodeWithTag(LayerManagerTags.tabLabel(it), useUnmergedTree = true).assertIsDisplayed() }
+    }
+
+    @Test fun `le message d'une page vide se pose sur un fond, lisible a faible opacite`() {
+        settings = settings.copy(opacityPct = 20)
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(LayerManagerTags.EmptyMessage).assertIsDisplayed()
+    }
+
+    @Test fun `panneau transparent, les pages et leurs boutons restent utilisables`() {
+        settings = settings.copy(opacityPct = 50)
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.COUNTRY)).performClick()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(LayerManagerTags.ActionImport).assertIsDisplayed()
+        compose.onNodeWithTag(LayerManagerTags.tabLabel(CatalogTab.OFFLINE), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun `la barre du bas passe aux composites, avec le bouton de creation`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.ActionCreate))
+        assertTrue(exists("layer_tile_composite:7"))
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.ActionImport))
+        assertTrue(exists(LayerManagerTags.ActionDownload))
+    }
+
+    @Test fun `l'info-bulle d'un composite dit ses couches, s'edite et se supprime`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.onNodeWithTag("layer_title_composite:7", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        val text = compose.activity.resources.getQuantityString(R.plurals.map_desc_composite, 2, 2)
+        assertTrue(compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("layer_details_edit").performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(string(R.string.dialog_composite_edit_title)).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithText(string(R.string.action_cancel)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("layer_title_composite:7", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("layer_details_delete").performClick()
+        compose.waitForIdle()
+        assertTrue(composites.isEmpty())
+        assertFalse(exists("layer_details"))
+    }
+
+    @Test fun `une carte hors ligne importee se decrit sans zoom et se supprime`() {
+        providers = providers + ProviderEntity("mb_1", "Vallee", "Local", "MBTILES", "vallee.mbtiles", builtin = false)
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.onNodeWithTag("layer_title_provider:mb_1", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        // Fichier introuvable : pas de taille, et jamais les niveaux de zoom.
+        assertTrue(compose.onAllNodesWithText(string(R.string.map_desc_offline_no_size)).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("layer_details_delete").performClick()
+        compose.waitForIdle()
+        assertTrue(providers.none { it.id == "mb_1" })
+    }
+
+    @Test fun `une carte en ligne ne se supprime pas, et Editer ouvre son editeur`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag("layer_title_provider:osm", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(string(R.string.map_desc_online_world)).fetchSemanticsNodes().isNotEmpty())
+        assertFalse(exists("layer_details_delete"))
+        compose.onNodeWithTag("layer_details_edit").performClick()
+        // Le 2026-11-29, ce geste bouclait sans fin (boite a largeur tiree de l'editeur) : le test le garde.
+        compose.waitForIdle()
+        assertTrue(exists("layer_provider_editor"))
+        assertTrue(compose.onAllNodesWithText(string(R.string.settings_field_url)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun `la miniature de l'info-bulle porte le bouton d'agrandissement, sauf pour le relief`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag("layer_title_provider:osm", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ExpandButtonTag).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.offline_thumb_expand)).assertIsDisplayed()
+        // Dans l'angle bas droit de la miniature.
+        val thumbnail = compose.onAllNodesWithTag(ThumbnailTag, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.boundsInRoot }.maxBy { it.width }
+        val button = compose.onNodeWithTag(ExpandButtonTag).fetchSemanticsNode().boundsInRoot
+        assertTrue(button.right <= thumbnail.right && button.bottom <= thumbnail.bottom)
+        assertTrue(button.left > thumbnail.center.x && button.top > thumbnail.center.y)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    @Test fun `le relief n'a pas de bouton d'agrandissement`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag("layer_title_provider:dem", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(exists("layer_details"))
+        assertFalse(exists(ExpandButtonTag))
+    }
+
+    // ---------------- Miniatures ----------------
+
+    @Test fun `sans image, la miniature montre l'icone Carte en mosaique, en liste et dans l'info-bulle`() {
+        panel()
+        assertTrue(exists(ThumbnailMissingTag))
+        compose.onNodeWithContentDescription(string(R.string.layer_manager_show_list)).performClick()
+        compose.waitForIdle()
+        assertTrue(exists(ThumbnailMissingTag))
+        openCatalog()
+        compose.onNodeWithTag("layer_title_provider:osm", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag(ThumbnailMissingTag, useUnmergedTree = true).fetchSemanticsNodes().size > 1)
+    }
+
+    @Test fun `sur la page principale, une carte hors ligne et un composite portent leur pastille`() {
+        providers = providers + ProviderEntity("mb_1", "Vallee", "Local", "MBTILES", "vallee.mbtiles", builtin = false, sortOrder = 9)
+        panel()
+        assertEquals(1, compose.onAllNodesWithTag(OfflineBadgeTag, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithTag(CompositeBadgeTag, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // En liste aussi.
+        compose.onNodeWithContentDescription(string(R.string.layer_manager_show_list)).performClick()
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithTag(OfflineBadgeTag, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithTag(CompositeBadgeTag, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test fun `la miniature du relief porte l'icone de son bouton`() {
+        panel()
+        openCatalog()
+        assertTrue(exists(ThumbnailReliefTag))
+        // Les pages de cartes ne portent pas les pastilles de nature.
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        assertFalse(exists(CompositeBadgeTag))
+    }
+
+    @Test fun `pendant le chargement, la miniature montre un rond d'attente`() {
+        compose.setContent {
+            MaterialTheme { ThumbnailStateIndicator(ThumbnailState.LOADING, 44.dp) }
+        }
+        assertTrue(exists(ThumbnailLoadingTag))
+        assertFalse(exists(ThumbnailMissingTag))
+    }
+}

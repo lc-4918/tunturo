@@ -53,6 +53,67 @@ object OfflineThumbnails {
         return File(d, "${s}__loc.png") to File(d, "${s}__detail.png")
     }
 
+    /** L'apercu tire du fichier lui-meme, pour une carte importee (sans miniature de telechargement). */
+    fun previewFile(ctx: Context, mbtilesFileName: String): File = File(dir(ctx), "${stem(mbtilesFileName)}__preview.img")
+
+    /** Le niveau cherche pour l'apercu d'une carte importee : celui d'une vallee et de ses sentiers. */
+    private const val PREVIEW_ZOOM = 13
+
+    /**
+     * L'image qui represente une carte hors ligne dans le gestionnaire de couches : l'apercu de son
+     * telechargement s'il existe, sinon une tuile prise au centre du fichier lui-meme - une carte importee
+     * n'a pas d'autre image, et le fichier suffit, sans reseau. Ecrite une fois, relue ensuite.
+     *
+     * @return le fichier image, ou null si le fichier ne donne aucune tuile lisible.
+     */
+    suspend fun ensurePreview(ctx: Context, mbtilesFile: File): File? = withContext(Dispatchers.IO) {
+        val detail = files(ctx, mbtilesFile.name).second
+        if (detail.exists()) return@withContext detail
+        val preview = previewFile(ctx, mbtilesFile.name)
+        if (preview.exists()) return@withContext preview
+        val bytes = runCatching { centerTile(mbtilesFile) }.getOrNull() ?: return@withContext null
+        runCatching { preview.writeBytes(bytes); preview }.getOrNull()
+    }
+
+    /**
+     * L'emprise declaree d'un fichier MBTiles (ouest, sud, est, nord), lue dans ses metadonnees ; null si
+     * le fichier n'en dit rien ou ne se lit pas.
+     */
+    fun bounds(mbtilesFile: File): Bbox? = runCatching {
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            mbtilesFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+        ).use { sqlite ->
+            sqlite.rawQuery("SELECT value FROM metadata WHERE name = 'bounds'", null).use { c ->
+                if (!c.moveToFirst()) return@use null
+                val parts = c.getString(0).split(",").mapNotNull { it.trim().toDoubleOrNull() }
+                if (parts.size != 4) null else Bbox(west = parts[0], south = parts[1], east = parts[2], north = parts[3])
+            }
+        }
+    }.getOrNull()
+
+    /** Une tuile du fichier, au niveau le plus proche de [PREVIEW_ZOOM], la plus proche du centre de l'emprise. */
+    internal fun centerTile(mbtilesFile: File): ByteArray? {
+        if (!mbtilesFile.exists()) return null
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+            mbtilesFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+        )
+        return db.use { sqlite ->
+            val zooms = sqlite.rawQuery("SELECT DISTINCT zoom_level FROM tiles", null).use { c ->
+                generateSequence { if (c.moveToNext()) c.getInt(0) else null }.toList()
+            }
+            val zoom = zooms.minByOrNull { kotlin.math.abs(it - PREVIEW_ZOOM) } ?: return@use null
+            val center = sqlite.rawQuery(
+                "SELECT AVG(tile_column), AVG(tile_row) FROM tiles WHERE zoom_level = ?", arrayOf(zoom.toString()),
+            ).use { c -> if (c.moveToFirst()) c.getDouble(0) to c.getDouble(1) else null } ?: return@use null
+            val (centerColumn, centerRow) = center
+            sqlite.rawQuery(
+                "SELECT tile_data FROM tiles WHERE zoom_level = ? " +
+                    "ORDER BY ABS(tile_column - ?) + ABS(tile_row - ?) LIMIT 1",
+                arrayOf(zoom.toString(), centerColumn.toString(), centerRow.toString()),
+            ).use { c -> if (c.moveToFirst()) c.getBlob(0) else null }
+        }
+    }
+
     suspend fun generate(
         ctx: Context, provider: ProviderEntity, bbox: Bbox, minZoom: Int, maxZoom: Int, mbtilesFileName: String,
     ) = withContext(Dispatchers.IO) {

@@ -48,13 +48,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,8 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tunturo.app.R
-import com.tunturo.app.data.db.DefaultGpsMarkerSizeDp
-import com.tunturo.app.data.db.DefaultOffTrackAlertM
 import com.tunturo.app.data.db.offTrackAlertVisible
 import com.tunturo.app.domain.geo.OffTrack
 import com.tunturo.app.data.db.routePrefs
@@ -79,7 +75,6 @@ import com.tunturo.app.domain.model.GpsMarkerStyle
 import com.tunturo.app.domain.model.PlannerHistory
 import com.tunturo.app.domain.model.PoiFilters
 import com.tunturo.app.domain.model.RouteEngine
-import com.tunturo.app.domain.model.RoutingPrefs
 import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.geocode.NetworkStatus
 import com.tunturo.app.geocode.Photon
@@ -91,7 +86,6 @@ import com.tunturo.app.location.TripWatch
 import com.tunturo.app.ui.alert.Dashboard
 import com.tunturo.app.ui.alert.DashboardField
 import com.tunturo.app.ui.alert.DashboardMath
-import com.tunturo.app.map.compositeIdFromBasemapId
 import com.tunturo.app.map.offline.Bbox
 import com.tunturo.app.net.ServiceUrl
 import com.tunturo.app.routing.BrouterLocal
@@ -100,27 +94,25 @@ import com.tunturo.app.ui.theme.isDarkTheme
 import com.tunturo.app.data.repo.LayerGeoJson
 import com.tunturo.app.domain.model.TrackPoint
 import com.tunturo.app.routing.Router
-import com.tunturo.app.ui.alert.OffTrackAlertState
 import com.tunturo.app.ui.alert.FollowProgressMath
 import com.tunturo.app.ui.components.BusySpinner
-import com.tunturo.app.ui.components.BasemapControlPanel
+import com.tunturo.app.ui.components.layermanager.LayerManagerActions
+import com.tunturo.app.ui.components.layermanager.LayerManagerPanel
+import com.tunturo.app.ui.components.layermanager.LayerManagerSettings
+import com.tunturo.app.ui.settings.SettingsViewModel
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.MapLibreSurface
 import com.tunturo.app.ui.components.MapPromptBar
 import com.tunturo.app.ui.components.MapSurface
-import com.tunturo.app.ui.edit.TrackEditState
 import com.tunturo.app.ui.geocode.GeocodeSearchEffects
-import com.tunturo.app.ui.geocode.GeocodeSearchState
 import com.tunturo.app.ui.location.KeepScreenOnEffect
 import com.tunturo.app.ui.location.rememberLocationControls
 import com.tunturo.app.ui.mappoint.MapPointEffects
-import com.tunturo.app.ui.mappoint.MapPointState
 import com.tunturo.app.ui.mappoint.PointMeasureEffects
 import com.tunturo.app.ui.mappoint.PointMeasures
 import com.tunturo.app.ui.measure.MeasureBubbleLayer
 import com.tunturo.app.ui.measure.TrackMeasureState
 import com.tunturo.app.ui.offline.BboxEditorOverlay
-import com.tunturo.app.ui.offline.OfflineFlowState
 import com.tunturo.app.ui.offline.OfflineFlowUi
 import com.tunturo.app.data.db.LayerEntity
 import com.tunturo.app.watch.WatchLinkMonitor
@@ -134,16 +126,27 @@ import com.tunturo.app.ui.planner.PlannerViewerPanel
 import com.tunturo.app.domain.model.LayerWays
 import com.tunturo.app.ui.planner.RoutePlannerBand
 import com.tunturo.app.ui.planner.RoutePlannerState
-import com.tunturo.app.ui.planner.StepTarget
 import com.tunturo.app.ui.planner.defaultRouteName
 import com.tunturo.app.ui.planner.stepBadgeLabels
 import com.tunturo.app.ui.poi.PoiEffects
-import com.tunturo.app.ui.poi.PoiState
 import com.tunturo.app.ui.poi.PoiStatusBanner
 import com.tunturo.app.ui.poi.poiGroupColor
 import com.tunturo.app.ui.poi.poiIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.tunturo.app.data.db.DefaultGpsMarkerSizeDp
+import com.tunturo.app.data.db.DefaultOffTrackAlertM
+import com.tunturo.app.domain.model.RoutingPrefs
+import com.tunturo.app.map.compositeIdFromBasemapId
+import com.tunturo.app.ui.alert.OffTrackAlertState
+import com.tunturo.app.ui.edit.TrackEditState
+import com.tunturo.app.ui.geocode.GeocodeSearchState
+import com.tunturo.app.ui.mappoint.MapPointState
+import com.tunturo.app.ui.offline.OfflineFlowState
+import com.tunturo.app.ui.planner.StepTarget
+import com.tunturo.app.ui.poi.PoiState
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
@@ -163,7 +166,6 @@ fun MainScreen(
     val layers by vm.layers.collectAsState()
     val providers by vm.providers.collectAsState()
     val composites by vm.composites.collectAsState()
-    val basemapFolders by vm.basemapFolders.collectAsState()
     val settings by vm.settings.collectAsState()
     /*
      * Le travail en cours de l'ecran, garde le temps d'une rotation (cf. MapScreenStates). Un ViewModel
@@ -193,6 +195,47 @@ fun MainScreen(
     val nomFond = basemapLabel(settings.defaultBasemapId, providers, composites)
     val refusTelechargement = if (nomFond.isBlank()) stringResource(R.string.offline_unavailable)
         else stringResource(R.string.offline_unavailable_named, nomFond)
+
+    /*
+     * Le gestionnaire de couches gere aussi les cartes elles-memes (activer, editer, importer, creer un
+     * composite) : il reprend pour cela le ViewModel des reglages, d'ou ces gestes viennent. Le meme que
+     * celui de l'ecran des reglages - un ViewModel est partage par l'activite.
+     */
+    val mapCatalog: SettingsViewModel = viewModel()
+    val layerContext = LocalContext.current
+    val mbtilesDir = remember(settings.mbtilesDir) {
+        if (settings.mbtilesDir.isBlank()) java.io.File(layerContext.filesDir, "mbtiles") else java.io.File(settings.mbtilesDir)
+    }
+    val mbtilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { mapCatalog.importMbtiles(it) }
+    }
+    // Le resultat d'un import de carte, dit ici quand les reglages sont fermes (ils le disent sinon).
+    val catalogStatus by mapCatalog.status.collectAsState()
+    LaunchedEffect(catalogStatus, settingsOpen) {
+        if (!settingsOpen) catalogStatus?.let {
+            android.widget.Toast.makeText(layerContext, it, android.widget.Toast.LENGTH_LONG).show()
+            mapCatalog.clearStatus()
+        }
+    }
+    val layerManagerActions = remember(vm, mapCatalog) {
+        LayerManagerActions(
+            onSelect = { id -> vm.selectBasemap(id); chromeState.basemapControlOpen = false },
+            onReorder = { keys -> vm.reorderMainLayers(keys) },
+            onToggleRelief = { vm.toggleHillshade() },
+            onClose = { chromeState.basemapControlOpen = false },
+            onWidthChange = { vm.setLayerPanelWidth(it) },
+            onOpacityChange = { vm.setLayerPanelOpacity(it) },
+            onGridChange = { mainPage, grid -> vm.setLayerManagerGrid(mainPage, grid) },
+            onSaveProvider = { mapCatalog.saveProvider(it) },
+            onDeleteProvider = { mapCatalog.deleteProvider(it) },
+            onSaveComposite = { mapCatalog.saveComposite(it) },
+            onDeleteComposite = { mapCatalog.deleteComposite(it) },
+            onImportMbtiles = { mbtilesPicker.launch("*/*") },
+            // Le cadrage de la zone s'ouvre sur la carte, panneau ferme, comme depuis les reglages.
+            onDownloadArea = { chromeState.basemapControlOpen = false; offline.startDrawing { vm.closeProfile() } },
+        )
+    }
+
     // Une zone a telecharger, demandee depuis les reglages : le cadrage s'ouvre sur la carte, profil et
     // tableau de bord refermes (cf. OfflineFlowState.startDrawing).
     LaunchedEffect(downloadAreaRequest) {
@@ -1543,17 +1586,18 @@ fun MainScreen(
                         })
                         .graphicsLayer { translationX = panelOffset.value },
                 ) {
-                    BasemapControlPanel(
-                        folders = basemapFolders, providers = providers, composites = composites,
-                        currentBasemapId = settings.defaultBasemapId,
-                        widthFraction = (settings.basemapControlWidthPct) / 100f,
-                        backgroundAlpha = (settings.basemapControlOpacityPct) / 100f,
-                        onSelect = { id -> vm.selectBasemap(id); chromeState.basemapControlOpen = false },
-                        onCreateFolder = { name, parentId -> vm.createBasemapFolder(name, parentId) },
-                        onReorderDrop = { k, id, tk, tid, pos -> vm.reorderBasemapDrop(k, id, tk, tid, pos) },
-                        reliefOn = settings.hillshadeOn,
-                        onToggleRelief = { vm.toggleHillshade() },
-                        onClose = { chromeState.basemapControlOpen = false },
+                    LayerManagerPanel(
+                        providers = providers, composites = composites,
+                        settings = LayerManagerSettings(
+                            currentBasemapId = settings.defaultBasemapId,
+                            widthPct = settings.basemapControlWidthPct,
+                            opacityPct = settings.basemapControlOpacityPct,
+                            mainGrid = settings.layerManagerMainGrid,
+                            catalogGrid = settings.layerManagerCatalogGrid,
+                            reliefOn = settings.hillshadeOn,
+                        ),
+                        mbtilesDir = mbtilesDir,
+                        actions = layerManagerActions,
                     )
                 }
             }

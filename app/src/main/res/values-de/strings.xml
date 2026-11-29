@@ -849,4 +849,27 @@
     <string name="basemap_zoom_range">Zoom %1$d bis %2$d</string>
     <string name="basemap_composite_desc">Vordergrund: %1$s. Hintergrund: %2$s. Deckkraft des Vordergrunds: %3$d %%.</string>
     <string name="basemap_zoom_downloaded">Heruntergeladene Zoomstufen: %1$d - %2$d</string>
+    <string name="layer_manager_maps_available">Verfügbare Karten</string>
+    <string name="layer_manager_show_grid">Als Raster anzeigen</string>
+    <string name="layer_manager_show_list">Als Liste anzeigen</string>
+    <string name="layer_tab_online">Online</string>
+    <string name="layer_tab_offline">Offline</string>
+    <string name="layer_scope_world">Welt</string>
+    <string name="layer_scope_country">Länder</string>
+    <string name="layer_action_create_composite">Kombinierte Karte erstellen</string>
+    <string name="layer_offline_empty">Keine Offline-Karten: Importieren Sie eine MBTiles-Datei oder laden Sie einen Bereich der angezeigten Karte herunter.</string>
+    <string name="layer_composites_empty">Keine kombinierten Karten: Erstellen Sie eine, um zwei Hintergrundkarten zu überlagern.</string>
+    <string name="map_desc_online_world">Online-Karte. Weltweite Abdeckung.</string>
+    <string name="map_desc_online_country">Online-Karte. Landesweite Abdeckung.</string>
+    <string name="map_desc_online_transparent">Transparente Online-Karte. Zum Überlagern einer Hintergrundkarte.</string>
+    <string name="map_desc_offline">Offline-Karte. %1$s.</string>
+    <string name="map_desc_offline_no_size">Offline-Karte.</string>
+    <plurals name="map_desc_composite">
+        <item quantity="one">Kombinierte Karte: %d Ebene.</item>
+        <item quantity="other">Kombinierte Karte: %d Ebenen.</item>
+    </plurals>
+    <string name="layer_state_enabled">Aktiviert</string>
+    <string name="layer_state_disabled">Deaktiviert</string>
+    <string name="layer_show_details">Details</string>
+    <string name="layer_tab_composite">Kombiniert</string>
 </resources>

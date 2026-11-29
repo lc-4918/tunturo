@@ -129,6 +129,9 @@ internal object BasemapPreview {
         else -> Kind.RASTER
     }
 
+    /** L'endroit de l'apercu d'un fond (latitude, longitude) : celui de son pays, ou Grenoble. */
+    fun spot(provider: ProviderEntity): Pair<Double, Double> = flagCodeFor(provider)?.let { CountrySpots[it] } ?: DefaultSpot
+
     /** La tuile de l'apercu, ou null quand le fond ne se montre pas par une tuile image. */
     fun tile(provider: ProviderEntity): Tile? {
         if (provider.type !in TiledTypes) return null

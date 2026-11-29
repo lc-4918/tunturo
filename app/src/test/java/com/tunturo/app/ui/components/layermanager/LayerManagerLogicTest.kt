@@ -1,0 +1,125 @@
+package com.tunturo.app.ui.components.layermanager
+
+import com.tunturo.app.data.db.CompositeEntity
+import com.tunturo.app.data.db.ProviderEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Ce que decide le gestionnaire de couches sans rien dessiner. */
+class LayerManagerLogicTest {
+
+    private val osm = ProviderEntity("osm", "OpenStreetMap", "Monde", "XYZ", "https://tile/{z}/{x}/{y}.png", sortOrder = 2)
+    private val scan25 = ProviderEntity("ign_fr", "Scan 25", "Pays", "WMTS", "https://ign", sortOrder = 1)
+    private val waymarked = ProviderEntity("wm", "Waymarked", "Overlays", "XYZ", "https://wm", transparent = true, sortOrder = 3)
+    private val relief = ProviderEntity("dem", "Relief", "Relief", "DEM", "https://dem", sortOrder = 0)
+    private val offline = ProviderEntity("mb_1", "Vallee", "Local", "MBTILES", "vallee.mbtiles", sortOrder = 1000, builtin = false)
+    private val disabled = ProviderEntity("off", "Eteinte", "Monde", "XYZ", "https://off", enabled = false, sortOrder = 0)
+    private val composite = CompositeEntity(id = 7, name = "Relief + Scan", backgroundProviderId = "ign_fr",
+        foregroundProviderId = "dem", sortOrder = 2)
+    private val providers = listOf(osm, scan25, waymarked, relief, offline, disabled)
+
+    @Test fun `la page principale montre les cartes activees, sans le relief, dans l'ordre range`() {
+        val keys = mainPageItems(providers, listOf(composite, composite.copy(id = 8, enabled = false))).map { it.key }
+        assertEquals(listOf("provider:ign_fr", "provider:osm", "composite:7", "provider:wm", "provider:mb_1"), keys)
+    }
+
+    @Test fun `a rang egal, un fond passe avant un composite`() {
+        val keys = mainPageItems(listOf(osm), listOf(composite)).map { it.key }
+        assertEquals(listOf("provider:osm", "composite:7"), keys)
+    }
+
+    @Test fun `les cartes en ligne se partagent entre Monde et Pays, relief parmi le Monde`() {
+        val world = catalogItems(CatalogTab.ONLINE, OnlineScope.WORLD, providers, listOf(composite)).map { it.key }
+        val country = catalogItems(CatalogTab.ONLINE, OnlineScope.COUNTRY, providers, listOf(composite)).map { it.key }
+        assertEquals(listOf("provider:dem", "provider:off", "provider:osm", "provider:wm"), world)
+        assertEquals(listOf("provider:ign_fr"), country)
+    }
+
+    @Test fun `les pages hors ligne et composites montrent aussi les cartes desactivees`() {
+        assertEquals(listOf("provider:mb_1"),
+            catalogItems(CatalogTab.OFFLINE, OnlineScope.WORLD, providers, emptyList()).map { it.key })
+        val inactive = composite.copy(enabled = false)
+        assertEquals(listOf("composite:7"),
+            catalogItems(CatalogTab.COMPOSITES, OnlineScope.WORLD, providers, listOf(inactive)).map { it.key })
+    }
+
+    @Test fun `un composite retient l'identifiant de fond de sa carte`() {
+        assertEquals(com.tunturo.app.map.compositeBasemapId(7), LayerItem.Composite(composite).basemapId)
+        assertEquals("osm", LayerItem.Provider(osm).basemapId)
+    }
+
+    @Test fun `chaque carte a sa phrase`() {
+        assertEquals(MapDescription.OnlineWorld, describe(LayerItem.Provider(osm)))
+        assertEquals(MapDescription.OnlineCountry, describe(LayerItem.Provider(scan25)))
+        assertEquals(MapDescription.OnlineTransparent, describe(LayerItem.Provider(waymarked)))
+        assertEquals(MapDescription.Offline(1234L), describe(LayerItem.Provider(offline), 1234L))
+        assertEquals(MapDescription.Offline(null), describe(LayerItem.Provider(offline)))
+        assertEquals(MapDescription.Composite(2), describe(LayerItem.Composite(composite)))
+    }
+
+    @Test fun `les libelles de la barre du bas s'affichent des que les trois tiennent`() {
+        val labels = listOf(60, 80, 90)
+        assertTrue(labelsFitInEqualSlots(availablePx = 3 * 100, labelWidthsPx = labels, itemPaddingPx = 10))
+        assertFalse("le plus long deborde de sa part", labelsFitInEqualSlots(3 * 99, labels, 10))
+        assertTrue(labelsFitInEqualSlots(0, emptyList(), 10))
+    }
+
+    @Test fun `les boutons d'action perdent leur libelle quand ils ne tiennent plus`() {
+        assertTrue(buttonsFitInRow(availablePx = 200, labelWidthsPx = listOf(50, 60), fixedPx = 40, gapPx = 10))
+        assertFalse(buttonsFitInRow(availablePx = 199, labelWidthsPx = listOf(50, 60), fixedPx = 40, gapPx = 10))
+    }
+
+    @Test fun `deplacer un element dans une liste`() {
+        val list = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "a", "d"), list.moved(0, 2))
+        assertEquals(listOf("d", "a", "b", "c"), list.moved(3, 0))
+        assertEquals(list, list.moved(1, 1))
+        assertEquals(list, list.moved(5, 0))
+    }
+
+    @Test fun `le bouton du relief ne parait que si un fond de relief est active`() {
+        assertTrue(reliefAvailable(listOf(osm, relief)))
+        assertFalse(reliefAvailable(listOf(osm, relief.copy(enabled = false))))
+        assertFalse(reliefAvailable(listOf(osm)))
+    }
+
+    @Test fun `l'etat de deux couches superposees`() {
+        assertEquals(ThumbnailState.LOADING, combinedThumbnailState(ThumbnailState.LOADING, ThumbnailState.IMAGE))
+        assertEquals(ThumbnailState.IMAGE, combinedThumbnailState(ThumbnailState.MISSING, ThumbnailState.IMAGE))
+        assertEquals(ThumbnailState.MISSING, combinedThumbnailState(ThumbnailState.MISSING, ThumbnailState.MISSING))
+    }
+
+    @Test fun `le fichier d'une carte hors ligne`() {
+        val dir = java.io.File("/cartes")
+        assertEquals(java.io.File("/cartes/vallee.mbtiles"), mbtilesFileOf(offline, dir))
+        assertEquals(java.io.File("/ailleurs/a.mbtiles"), mbtilesFileOf(offline.copy(urlTemplate = "mbtiles:///ailleurs/a.mbtiles"), dir))
+    }
+
+    @Test fun `la carte en grand dessine le fond, ou les deux couches d'un composite`() {
+        assertEquals(ExpandedMapPlan(osm, null, 1f, null), expandedMapPlan(LayerItem.Provider(osm), providers))
+        val plan = expandedMapPlan(LayerItem.Composite(composite.copy(foregroundProviderId = "wm", foregroundOpacity = 0.4f)), providers)!!
+        assertEquals(scan25, plan.base)
+        assertEquals(waymarked, plan.overlay)
+        assertEquals(0.4f, plan.overlayOpacity)
+    }
+
+    @Test fun `un composite au relief en premier plan le pose en ombrage`() {
+        val plan = expandedMapPlan(LayerItem.Composite(composite), providers)!!
+        assertEquals(scan25, plan.base)
+        assertEquals(null, plan.overlay)
+        assertEquals(relief, plan.dem)
+    }
+
+    @Test fun `le relief seul ne s'ouvre pas en grand`() {
+        assertEquals(null, expandedMapPlan(LayerItem.Provider(relief), providers))
+    }
+
+    @Test fun `sous 65 % d'opacite, les boutons portent un halo`() {
+        assertTrue(translucentPanel(20))
+        assertTrue(translucentPanel(64))
+        assertFalse(translucentPanel(65))
+        assertFalse(translucentPanel(100))
+    }
+}

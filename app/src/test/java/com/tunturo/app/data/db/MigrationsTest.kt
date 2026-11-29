@@ -1086,6 +1086,85 @@ class MigrationsTest {
         db.close()
     }
 
+    // ---------- 84 -> 85 : le gestionnaire de couches refondu ----------
+
+    @Test fun `84 vers 85 ajoute mosaique et liste, et ramene la largeur et l'opacite dans leurs bornes`() {
+        val db = freshDb("m8485")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 25, 10)")
+        MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
+        assertEquals(1, scalar(db, "SELECT layerManagerMainGrid FROM settings") { it.getInt(0) })
+        assertEquals(1, scalar(db, "SELECT layerManagerCatalogGrid FROM settings") { it.getInt(0) })
+        assertEquals(40, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(20, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        db.close()
+    }
+
+    @Test fun `84 vers 85 passe les anciens defauts aux nouveaux, 65 % de large et 70 % d'opacite`() {
+        val db = freshDb("m8485b")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 70, 90)")
+        MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
+        assertEquals(65, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(70, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        assertEquals(65, SettingsEntity().basemapControlWidthPct)
+        assertEquals(70, SettingsEntity().basemapControlOpacityPct)
+        assertTrue(SettingsEntity().layerManagerMainGrid)
+        assertTrue(SettingsEntity().layerManagerCatalogGrid)
+        db.close()
+    }
+
+    @Test fun `84 vers 85 garde une largeur et une opacite choisies`() {
+        val db = freshDb("m8485e")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 55, 85)")
+        MigrationSql.LAYER_MANAGER_REDESIGN.forEach(db::execSQL)
+        assertEquals(55, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(85, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        db.close()
+    }
+
+    /** Une base 84 minimale, ouverte comme Room l'ouvre (SupportSQLiteDatabase). */
+    private fun supportDb(name: String, create: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit) =
+        androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name("$name-${System.nanoTime()}.db")
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = create(db)
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                }).build(),
+        ).writableDatabase
+
+    @Test fun `84 vers 85 met les cartes a plat dans l'ordre de l'arbre et vide les dossiers`() {
+        val db = supportDb("m8485c") { d ->
+            d.execSQL("CREATE TABLE basemap_folders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, parentId INTEGER, sortOrder INTEGER NOT NULL)")
+            d.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, sortOrder INTEGER NOT NULL, folderId INTEGER)")
+            d.execSQL("CREATE TABLE composites (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sortOrder INTEGER NOT NULL, folderId INTEGER)")
+            d.execSQL("INSERT INTO basemap_folders VALUES (10, 'Rando', NULL, 1)")
+            d.execSQL("INSERT INTO providers VALUES ('osm', 0, NULL), ('scan', 0, 10), ('google', 2, NULL)")
+            d.execSQL("INSERT INTO composites VALUES (5, 1, 10)")
+        }
+        AppDatabase.flattenBasemapFolders(db)
+        fun order(sql: String) = db.query(sql).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+        assertEquals(listOf("osm", "scan", "5", "google"),
+            order("SELECT id FROM (SELECT id, sortOrder FROM providers UNION ALL SELECT CAST(id AS TEXT), sortOrder FROM composites) ORDER BY sortOrder"))
+        assertEquals(listOf<String>(), order("SELECT id FROM basemap_folders"))
+        assertEquals(listOf<String>(), order("SELECT id FROM providers WHERE folderId IS NOT NULL UNION ALL SELECT id FROM composites WHERE folderId IS NOT NULL"))
+        db.close()
+    }
+
+    @Test fun `84 vers 85 ne touche pas l'ordre quand il n'y a aucun dossier`() {
+        val db = supportDb("m8485d") { d ->
+            d.execSQL("CREATE TABLE basemap_folders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, parentId INTEGER, sortOrder INTEGER NOT NULL)")
+            d.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY NOT NULL, sortOrder INTEGER NOT NULL, folderId INTEGER)")
+            d.execSQL("CREATE TABLE composites (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sortOrder INTEGER NOT NULL, folderId INTEGER)")
+            d.execSQL("INSERT INTO providers VALUES ('mb', 1000, NULL)")
+        }
+        AppDatabase.flattenBasemapFolders(db)
+        assertEquals(1000, db.query("SELECT sortOrder FROM providers").use { it.moveToFirst(); it.getInt(0) })
+        db.close()
+    }
+
     // ---------- La base reelle s'ouvre et porte le schema courant ----------
 
     /**
@@ -1298,7 +1377,8 @@ class MigrationsTest {
             "routePrefsRoad", "routePrefsGravel", "routePrefsHybrid", "routePrefsMtb", "routePrefsFoot",
             "mapFollowPosition", "routeEngine", "routingUrlBrouter", "poiEnabled", "plannerHistory",
             "keepScreenOn", "poiTrackCorridorM", "poiOsmUrl", "gpsRecenterOnStart", "poiMasked",
-            "dashboardHidden", "expertMode", "profileVerticalScale", "offTrackAlertActive", "mapButtonStyle")
+            "dashboardHidden", "expertMode", "profileVerticalScale", "offTrackAlertActive", "mapButtonStyle",
+            "layerManagerMainGrid", "layerManagerCatalogGrid")
             .forEach { assertTrue("colonne $it absente", it in cols) }
         // La bande du planificateur ayant perdu son theme propre, sa colonne ne doit plus etre la : c'est
         // ce que verifie aussi, cote SQL, la migration 38 -> 39.

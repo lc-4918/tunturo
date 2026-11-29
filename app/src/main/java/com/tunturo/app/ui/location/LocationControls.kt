@@ -159,6 +159,12 @@ class LocationControls internal constructor(
     var recenterOnStart: Boolean = false
 
     /**
+     * L'application a quitte l'ecran (bouton Home, autre application, ecran eteint) : le prochain retour au
+     * premier plan applique le reglage [recenterOnStart] (cf. [onReturnToApp]).
+     */
+    internal var leftApp: Boolean = false
+
+    /**
      * La bande du planificateur est DEPLOYEE : elle cadre le trajet qu'on compose, et l'ecran maintient
      * deja le suivi CONTINU en pause pour cette raison (cf. MapFollow.follows). Ce drapeau evite le meme
      * accroc au premier saut - celui qu'[startGps] ferait sur la derniere position connue, ou celui
@@ -303,30 +309,48 @@ class LocationControls internal constructor(
          * gpsRecenterOnStart) : le repere se pose sur la carte, et celui qui veut l'y rejoindre a le
          * bouton de recentrage sous le pouce.
          */
-        if (!recenterOnStart) {
-            pendingCenter = false
-            // Et le suivi continu ne prend pas la main non plus : sans cela il recentrerait a la premiere
-            // position, ce que le reglage vient precisement de refuser (cf. cameraReleased).
-            cameraReleased = true
-            return
-        }
-        // Recentrage demande : la camera est a nouveau au suivi.
-        cameraReleased = false
-        // Recentrage demande : on se pose sur la derniere position connue sans toucher au zoom, et l'on
-        // attend la premiere mesure quand il n'y en a pas.
         val last = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+        applyRecenterSetting(last?.let { it.latitude to it.longitude })
+    }
+
+    /**
+     * Le reglage [recenterOnStart] applique : la camera rejoint [last] sans toucher au zoom, ou la premiere
+     * mesure quand il n'y a pas de position, si le reglage le demande et que le planificateur deploye ne
+     * l'interdit pas.
+     *
+     * Le reglage ne dit rien du suivi continu : bouton de recentrage auto actif, la carte revient sur la
+     * position quel que soit ce reglage (cf. MapFollow.follows).
+     */
+    private fun applyRecenterSetting(last: Pair<Double, Double>?) {
+        if (!recentersOnStart(recenterOnStart, plannerExpanded)) { pendingCenter = false; return }
         if (last != null) {
-            controller.centerOn(last.latitude, last.longitude)
+            controller.centerOn(last.first, last.second)
             pendingCenter = false
         } else {
-            pendingCenter = true   // pas de derniere position connue : on centre des que le capteur en donne une
+            pendingCenter = true   // pas de position connue : on centre des que le capteur en donne une
         }
     }
 
-    /** Recentre la carte sur la derniere position GPS connue (bouton de recentrage). Le geste reclame la
-     *  camera : on vient de demander la position, le suivi continu peut reprendre (cf. [cameraReleased]). */
+    /**
+     * Retour dans l'application apres l'avoir quittee : le reglage [recenterOnStart] s'applique comme a
+     * l'allumage de la localisation.
+     *
+     * Deux chemins, selon ce que le service est devenu pendant l'absence :
+     * - arrete (mode "ecran seul", cf. LocationService.stopScreenOnlyInBackground) : [startAutomatically]
+     *   le relance, et [startGps] applique le reglage ;
+     * - toujours actif (premier plan, avec sa notification) : rien ne le relance, le reglage s'applique
+     *   ici, sur la position qu'il tient a jour.
+     *
+     * Le recentrage auto actif, lui, ramene la carte de toute facon : le silence d'apres-geste est leve au
+     * retour (cf. MapFollowEffect), et le suivi continu recentre a la premiere position.
+     */
+    internal fun onReturnToApp() {
+        if (gpsActive) applyRecenterSetting(lastUserLocation)
+        else startAutomatically()
+    }
+
+    /** Recentre la carte sur la derniere position GPS connue (bouton de recentrage). */
     fun recenterOnGps() {
-        claimCamera()
         lastUserLocation?.let { (la, lo) -> controller.centerOn(la, lo) }
     }
 
@@ -546,24 +570,6 @@ class LocationControls internal constructor(
     }
 
     /**
-     * La camera est LAISSEE OU ELLE EST : l'allumage du suivi ne doit pas l'emmener sur la position.
-     *
-     * **Ce que ce drapeau repare.** [recenterOnStart] eteint suffisait a ce que `startGps` ne bouge rien -
-     * mais le suivi CONTINU de la camera (cf. MapFollow), arme par le bouton de la carte, se recentre a
-     * chaque position recue. La premiere arrivait dans la seconde, et la carte sautait donc quand meme sur
-     * la position : le reglage semblait sans effet, et il l'etait a peu pres.
-     *
-     * Il ne se leve QUE sur un geste qui demande explicitement la position : le bouton de recentrage, ou
-     * l'armement du suivi. Ni un deplacement de carte, ni le temps qui passe - ils ne disent pas qu'on veut
-     * etre rejoint.
-     */
-    var cameraReleased by mutableStateOf(false)
-        private set
-
-    /** Le bouton de recentrage, ou l'armement du suivi : on demande la position, la camera la rejoint. */
-    fun claimCamera() { cameraReleased = false }
-
-    /**
      * Le capteur a ete allume POUR SUIVRE UNE TRACE, et non par le bouton de localisation.
      *
      * **Ce que ce drapeau repare.** Choisir une trace allume le suivi tout seul - c'est ce qu'on vient
@@ -615,11 +621,19 @@ fun rememberLocationControls(controller: MapController): LocationControls {
     DisposableEffect(lifecycleOwner, controls) {
         controls.refreshSensorEnabled()
         val observer = LifecycleEventObserver { _, e ->
+            // ON_STOP et non ON_PAUSE : une boite de dialogue (autorisation) met en pause sans quitter.
+            if (e == Lifecycle.Event.ON_STOP) controls.leftApp = true
             if (e == Lifecycle.Event.ON_RESUME) {
                 controls.refreshSensorEnabled()
-                // Apres "Arreter", le suivi "ecran seul" s'arrete en arriere-plan : le curseur revient des
-                // que l'application revient a l'ecran, sans attendre un rallumage de la localisation.
-                controls.startAutomatically()
+                if (controls.leftApp) {
+                    controls.leftApp = false
+                    // Retour dans l'application : le reglage de recentrage s'applique (cf. onReturnToApp).
+                    controls.onReturnToApp()
+                } else {
+                    // Apres "Arreter", le suivi "ecran seul" s'arrete en arriere-plan : le curseur revient
+                    // des que l'application revient a l'ecran, sans attendre un rallumage de la localisation.
+                    controls.startAutomatically()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -724,3 +738,10 @@ internal fun automaticStart(
     permissionAlreadyAsked -> AutomaticStart.NONE
     else -> AutomaticStart.ASK_PERMISSION
 }
+
+/**
+ * L'allumage de la localisation, ou le retour dans l'application, recentre-t-il la carte : oui si le reglage
+ * le demande, sauf planificateur deploye, qui cadre le trajet qu'on compose (cf. LocationControls.startGps).
+ */
+internal fun recentersOnStart(recenterOnStart: Boolean, plannerExpanded: Boolean): Boolean =
+    recenterOnStart && !plannerExpanded

@@ -87,23 +87,31 @@ class RecordingControls internal constructor(
 
     fun dismissNotice() { notice = null }
 
-    /** L'appui sur le bouton : la bulle en enregistrement comme en pause, le demarrage sinon. */
-    fun onTap(location: LocationControls) {
+    /**
+     * L'appui sur le bouton : la bulle en enregistrement comme en pause, le demarrage sinon.
+     *
+     * [onRecordingStarts] est appele quand un enregistrement demarre vraiment (capteur allume) : l'ecran
+     * y arme le recentrage auto, on enregistre pour avancer et la carte doit suivre.
+     */
+    fun onTap(location: LocationControls, onRecordingStarts: () -> Unit) {
         when (phase) {
             RecordingPhase.RECORDING, RecordingPhase.PAUSED -> menuOpen = !menuOpen
             RecordingPhase.IDLE -> withSensor(location) {
                 session.start()
                 showNotice(RecordingNotice.Started)
+                onRecordingStarts()
             }
         }
     }
 
-    /** "Reprendre" dans la bulle de la pause. [mode] est celui du reglage. */
-    fun onResume(location: LocationControls, mode: ResumeMode) {
+    /** "Reprendre" dans la bulle de la pause. [mode] est celui du reglage ; [onRecordingStarts] comme pour
+     *  [onTap]. */
+    fun onResume(location: LocationControls, mode: ResumeMode, onRecordingStarts: () -> Unit) {
         menuOpen = false
         withSensor(location) {
             session.resume(mode)
             showNotice(RecordingNotice.Resumed)
+            onRecordingStarts()
         }
     }
 

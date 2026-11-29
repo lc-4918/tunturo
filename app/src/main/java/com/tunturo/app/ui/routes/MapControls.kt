@@ -466,6 +466,19 @@ internal fun BoxScope.MapBottomRightControls(
     val ctx = LocalContext.current
     val density = LocalDensity.current
     /*
+     * Arme le recentrage auto et ramene la carte sur la position : l'appui sur le bouton de suivi eteint,
+     * et le demarrage ou la reprise d'un enregistrement - on enregistre pour avancer, la carte doit suivre.
+     *
+     * Le silence d'apres-geste est leve : le geste, c'est cet appui, et faire attendre cinq secondes celui
+     * qui vient de demander a etre suivi laisserait croire que l'appui n'a rien fait. Sans position encore
+     * recue (capteur qu'on vient d'allumer), le suivi continu centre a la premiere.
+     */
+    val followAndRecenter: () -> Unit = {
+        vm.setMapFollowPosition(true)
+        location.clearUserGesture()
+        location.recenterOnGps()
+    }
+    /*
      * Ou se trouve le bouton d'enregistrement, en pixels de la racine : son bord gauche et son bord bas. Sa
      * bulle "Pause / Terminer" s'y accroche sans etre son enfant - la mettre dedans elargissait la colonne.
      */
@@ -563,18 +576,7 @@ internal fun BoxScope.MapBottomRightControls(
                     // suffisait pas a dire que la carte reviendrait d'elle-meme (cf. PositionNotice).
                     location.showPositionNotice(MapFollow.tapNotice(geste))
                     when (geste) {
-                        MapFollow.FollowTap.ARM -> {
-                            vm.setMapFollowPosition(true)
-                            // Armer le suivi RECLAME la camera : c'est le geste qui demande a etre
-                            // rejoint, et il leve donc le refus pose a l'allumage (cf.
-                            // LocationControls.cameraReleased).
-                            location.claimCamera()
-                            // Le silence d'apres-geste est leve : le geste, c'est ce bouton-ci, et
-                            // faire attendre cinq secondes celui qui vient de demander a etre suivi
-                            // laisserait croire que l'appui n'a rien fait.
-                            location.clearUserGesture()
-                            location.recenterOnGps()
-                        }
+                        MapFollow.FollowTap.ARM -> followAndRecenter()
                         MapFollow.FollowTap.RECENTER -> {
                             location.clearUserGesture()
                             location.recenterOnGps()
@@ -651,7 +653,8 @@ internal fun BoxScope.MapBottomRightControls(
          */
         if (recordButtonShown(settings.recordingButtonEnabled, recording.phase)) CoverableButton(coverTopPx) {
             IconButton(
-                onClick = { recording.onTap(location) },
+                // Demarrer un enregistrement arme le recentrage auto : on enregistre pour avancer.
+                onClick = { recording.onTap(location, onRecordingStarts = followAndRecenter) },
                 modifier = chrome.buttonBackground(recording.recording).onGloballyPositioned {
                     val p = it.positionInRoot()
                     recordButtonLeftPx = p.x.toInt()
@@ -727,7 +730,10 @@ internal fun BoxScope.MapBottomRightControls(
                 paused = recording.phase == RecordingPhase.PAUSED,
                 tailFromBottom = PoiBubbleAnchorWidth / 2,
                 onPause = { recording.onPause() },
-                onResume = { recording.onResume(location, ResumeMode.of(settings.recordingResumeMode)) },
+                onResume = {
+                    // Reprendre arme le recentrage auto, comme demarrer.
+                    recording.onResume(location, ResumeMode.of(settings.recordingResumeMode), followAndRecenter)
+                },
                 onFinish = { recording.onFinish() },
             )
         }

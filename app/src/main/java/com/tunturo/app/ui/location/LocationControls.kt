@@ -487,15 +487,6 @@ class LocationControls internal constructor(
     }
 
     /**
-     * Le suivi peut de nouveau continuer ecran eteint (cf. LocationHub.backgroundAllowed) : s'il tourne en
-     * mode "ecran seul", il repasse au premier plan, avec sa notification.
-     */
-    fun allowBackgroundTracking() {
-        LocationHub.allowBackgroundTracking()
-        if (gpsActive) LocationService.start(ctx)
-    }
-
-    /**
      * Le capteur pour un enregistrement de trace : allume s'il ne l'est pas, et au premier plan, avec sa
      * notification - un enregistrement se fait telephone en poche, ecran eteint. Faux quand la
      * localisation du telephone est eteinte : la boite qui propose de l'allumer s'ouvre alors.
@@ -505,8 +496,9 @@ class LocationControls internal constructor(
             showDisabledDialog = true
             return false
         }
-        LocationHub.allowBackgroundTracking()
-        if (gpsActive) LocationService.start(ctx) else startGps()
+        // Le premier plan vient avec l'enregistrement lui-meme (cf. BackgroundTracking) : il suffit ici que
+        // le capteur tourne.
+        if (!gpsActive) startGps()
         return true
     }
 

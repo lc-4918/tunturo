@@ -136,6 +136,12 @@ data class MapChrome(
     fun buttonForeground(lit: Boolean): Color = if (lit) active else fg
 }
 
+/**
+ * L'opacite du fond d'un bouton plat, celle du reglage sans plancher : il valait 90 % au moins, si bien que
+ * le curseur ne changeait rien sous cette valeur.
+ */
+internal fun flatButtonAlpha(opacityPct: Int): Float = opacityPct.coerceIn(0, 100) / 100f
+
 /** Les ornements de la carte, tels que les reglages les decident. */
 @Composable
 internal fun rememberMapChrome(settings: SettingsEntity): MapChrome {
@@ -144,13 +150,13 @@ internal fun rememberMapChrome(settings: SettingsEntity): MapChrome {
     val opacityPct = settings.controlButtonsOpacityPct
     // Les boutons de la carte sont ceux du bouton "Calculer" de la planche des palettes (TM-3) : aplat
     // primary, dessin onPrimary. Allume, un bouton passe en primaryContainer et onPrimaryContainer.
-    // L'aplat ne descend pas sous 90 % : un dessin onPrimary (clair) sans fond se perdrait sur la carte.
+    // L'aplat suit le reglage tel quel, de 0 a 100 % (cf. flatButtonAlpha).
     val scheme = MaterialTheme.colorScheme
     val bg = scheme.primary
     val fg = scheme.onPrimary
     val activeBg = scheme.primaryContainer
     val active = scheme.onPrimaryContainer
-    val alphaPct = maxOf(opacityPct, 90)
+    val alphaPct = opacityPct.coerceIn(0, 100)
     val style = MapButtonStyle.of(settings.mapButtonStyle)
     return remember(dark, size, alphaPct, bg, fg, activeBg, active, style, scheme) {
         if (style == MapButtonStyle.RELIEF) {
@@ -174,13 +180,13 @@ internal fun rememberMapChrome(settings: SettingsEntity): MapChrome {
                 relief = palette,
             )
         }
-        val buttonBackground = Modifier.mapButtonBackground(bg.copy(alpha = alphaPct / 100f), size)
+        val buttonBackground = Modifier.mapButtonBackground(bg.copy(alpha = flatButtonAlpha(alphaPct)), size)
         MapChrome(
             dark = dark,
             bg = bg,
             fg = fg,
             buttonBackground = buttonBackground,
-            activeButtonBackground = Modifier.mapButtonBackground(activeBg.copy(alpha = alphaPct / 100f), size),
+            activeButtonBackground = Modifier.mapButtonBackground(activeBg.copy(alpha = flatButtonAlpha(alphaPct)), size),
             active = active,
             style = style,
             buttonSize = size,

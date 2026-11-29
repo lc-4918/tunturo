@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -197,10 +196,11 @@ internal fun LazyListScope.mapTab(
             }
             RowDivider()
             AccordionLine(stringResource(R.string.settings_section_bubbles)) {
-                StepperLine(stringResource(R.string.settings_font_size), cur.bubbleFont, 7, 28,
+                // Les tailles et l'opacite se reglent chacune dans sa bulle, au bout de sa ligne.
+                FontSizeLine(stringResource(R.string.settings_font_size), cur.bubbleFont, 7, 28, tag = "bubble_font",
                     bold = cur.bubbleBold, onBold = { vm.save(cur.copy(bubbleBold = it)) }) { vm.save(cur.copy(bubbleFont = it)) }
                 RowDivider()
-                StepperLine(stringResource(R.string.font_title), cur.bubbleTitleFont, 7, 28,
+                FontSizeLine(stringResource(R.string.font_title), cur.bubbleTitleFont, 7, 28, tag = "bubble_title_font",
                     bold = cur.bubbleTitleBold, onBold = { vm.save(cur.copy(bubbleTitleBold = it)) }) { vm.save(cur.copy(bubbleTitleFont = it)) }
                 RowDivider()
                 PickRow(
@@ -209,10 +209,11 @@ internal fun LazyListScope.mapTab(
                     optionLabel = { bubblePositionLabel(it) },
                 ) { vm.save(cur.copy(bubblePosition = it.key)) }
                 RowDivider()
-                SliderRow(
+                BubbleValueRow(
                     stringResource(R.string.settings_label_opacity), "${cur.bubbleOpacityPct} %",
                     fractionOf(cur.bubbleOpacityPct, 30, 100),
                     { vm.save(cur.copy(bubbleOpacityPct = valueOf(it, 30, 100))) },
+                    tag = "bubble_opacity",
                 )
                 CardAction(stringResource(R.string.action_reset_defaults)) {
                     vm.save(cur.copy(
@@ -380,31 +381,23 @@ private fun mapButtonRows(
     InCardHeading(stringResource(R.string.settings_section_dashboard_fields))
     val masques = DashboardField.hidden(cur.dashboardHidden)
     val tailles = DashboardField.fontSizes(cur.dashboardFontSizes)
-    val libelles = DashboardField.entries.map { stringResource(it.settingsLabel) }
-    val moins = stringResource(R.string.action_decrease)
-    val plus = stringResource(R.string.action_increase)
-    // La largeur de la carte, pour aligner les pas-a-pas d'une ligne a l'autre : c'est la ligne au
-    // plus long libelle qui decide pour toutes (cf. alignedStepperMetrics).
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val metrics = alignedStepperMetrics(libelles, maxWidth)
-        Column {
-            DashboardField.entries.forEachIndexed { i, f ->
-                if (i > 0) RowDivider()
-                SwitchStepperRow(
-                    label = libelles[i],
-                    value = tailles[f] ?: DashboardFontDefaultSp,
-                    min = DashboardFontMinSp, max = DashboardFontMaxSp,
-                    checked = f !in masques, metrics = metrics,
-                    decreaseLabel = moins, increaseLabel = plus,
-                    onValue = { sp ->
-                        vm.save(cur.copy(dashboardFontSizes = DashboardField.withFontSize(cur.dashboardFontSizes, f, sp)))
-                    },
-                    onToggle = { on ->
-                        vm.save(cur.copy(dashboardHidden = DashboardField.withHidden(cur.dashboardHidden, f, hide = !on)))
-                    },
-                )
-            }
-        }
+    // Chaque champ : sa taille au bout de la ligne, reglee dans une bulle, puis son interrupteur. Les
+    // valeurs, de largeur voisine, s'alignent d'elles-memes contre les interrupteurs.
+    DashboardField.entries.forEachIndexed { index, field ->
+        if (index > 0) RowDivider()
+        SwitchBubbleValueRow(
+            label = stringResource(field.settingsLabel),
+            value = tailles[field] ?: DashboardFontDefaultSp,
+            min = DashboardFontMinSp, max = DashboardFontMaxSp,
+            checked = field !in masques,
+            tag = "dashboard_font_${field.name.lowercase()}",
+            onValue = { sp ->
+                vm.save(cur.copy(dashboardFontSizes = DashboardField.withFontSize(cur.dashboardFontSizes, field, sp)))
+            },
+            onToggle = { on ->
+                vm.save(cur.copy(dashboardHidden = DashboardField.withHidden(cur.dashboardHidden, field, hide = !on)))
+            },
+        )
     }
     /*
      * Le defaire des champs : les neuf reaffiches, et leurs tailles revenues a celle d'origine. Les deux
@@ -437,8 +430,8 @@ private fun mapButtonRows(
 
     run {
         // Le curseur va par pas de dix metres : au metre pres, on reglerait la precision du capteur, pas
-        // la distance a laquelle on veut etre prevenu.
-        SliderRow(
+        // la distance a laquelle on veut etre prevenu. Il s'ouvre dans une bulle, au bout de la ligne.
+        BubbleValueRow(
             label = stringResource(R.string.settings_label_off_track_distance),
             value = "${cur.offTrackAlertDistanceM} m",
             fraction = fractionOf(cur.offTrackAlertDistanceM / OffTrackAlertStepM,
@@ -448,6 +441,7 @@ private fun mapButtonRows(
                 val steps = valueOf(it, MinOffTrackAlertM / OffTrackAlertStepM, MaxOffTrackAlertM / OffTrackAlertStepM)
                 vm.save(cur.copy(offTrackAlertDistanceM = steps * OffTrackAlertStepM))
             },
+            tag = "off_track_distance",
         )
         RowDivider()
         SwitchLine(

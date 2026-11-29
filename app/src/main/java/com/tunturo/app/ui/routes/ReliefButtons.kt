@@ -51,6 +51,17 @@ internal const val ReliefCornerFraction = 0.28f
 /** Retrait de la face dans le carre : la largeur de l'anneau ou tourne le liseré. */
 internal val ReliefFaceInset = 3.dp
 
+/** L'opacite du contour d'un bouton en relief, au repos ou allume sans lisere : 75 %. */
+internal const val ReliefOutlineOpacity = 0.75f
+
+/**
+ * L'opacite du contour, selon que le lisere tourne ou non. Le lisere (bouton de recentrage arme, carte
+ * decentree) garde son contour plein : son anneau anime est dessine sur lui, et l'eclaircir changerait
+ * l'animation.
+ */
+internal fun reliefOutlineAlpha(alpha: Float, sweeping: Boolean): Float =
+    if (sweeping) alpha else alpha * ReliefOutlineOpacity
+
 /** Cote du pictogramme, en part du cote du bouton (46 % dans la maquette). */
 internal const val ReliefGlyphFraction = 0.46f
 
@@ -217,9 +228,12 @@ private fun DrawScope.drawReliefButton(
     val radius = side * ReliefCornerFraction
     // Le contour clair va avec le liseré : un bouton allume sans liseré garde le contour de tous les boutons,
     // sa face seule dit l'etat.
-    val outer = if (lit && sweepDegrees != null) palette.outerLit else palette.outer
-    // L'ombre portee de la maquette (0 4px 10px, noir 30 %), sous le carre.
-    drawShadowedRoundRect(topLeft, side, radius, outer.copy(alpha = alpha), Color.Black.copy(alpha = 0.3f * alpha),
+    val sweeping = lit && sweepDegrees != null
+    val outer = if (sweeping) palette.outerLit else palette.outer
+    // L'ombre portee de la maquette (0 4px 10px, noir 30 %), sous le carre. Le contour est a 75 % hors
+    // lisere (cf. reliefOutlineAlpha) ; l'ombre, elle, garde sa propre opacite.
+    drawShadowedRoundRect(topLeft, side, radius, outer.copy(alpha = reliefOutlineAlpha(alpha, sweeping)),
+        Color.Black.copy(alpha = 0.3f * alpha),
         dy = 4.dp.toPx(), blur = 5.dp.toPx())
     val outerPath = roundedSquarePath(topLeft, side, radius)
     if (lit && sweepDegrees != null) {

@@ -45,6 +45,17 @@ import com.tunturo.app.routing.offline.BrouterZones
 import com.tunturo.app.ui.settings.zoneName
 
 /**
+ * Le temoin s'affiche-t-il : la meme condition que [RoutingDownloadIndicator], pour que la colonne de
+ * gauche de la carte ne reserve pas la place d'une rangee vide (cf. MapTopLeftControls).
+ */
+@Composable
+fun routingDownloadIndicatorShown(): Boolean {
+    val data = (LocalContext.current.applicationContext as? TunturoApp)?.brouterData ?: return false
+    val state by data.state.collectAsState()
+    return state.overall() != null || state.finished.isNotEmpty()
+}
+
+/**
  * Le telechargement des donnees d'itineraire, sur la carte : un bouton de carte a anneau de progression tant
  * qu'il dure, puis une coche - ou un signe d'erreur - pour en annoncer la fin.
  *

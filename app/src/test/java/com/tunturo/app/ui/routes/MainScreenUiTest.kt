@@ -345,9 +345,9 @@ class MainScreenUiTest {
         attend { texte(R.string.location_stopped_system) }
     }
 
-    /** La localisation coupee dans le telephone se dit AUTREMENT : elle annonce sa propre reprise, la
-     *  precedente non. */
-    @Test fun `la localisation coupee se dit avec ses mots`() {
+    /** La localisation coupee dans le telephone n'a plus de bandeau sur la carte (cf. mapStopNotice) : le
+     *  telephone et la notification du suivi le disent deja. */
+    @Test fun `location switched off in the phone shows no banner on the map`() {
         reglages()
         ecran()
         attend { surface.controller != null }
@@ -355,7 +355,8 @@ class MainScreenUiTest {
             LocationHub.wantTracking()
             LocationHub.setTracking(false, LocationHub.StopReason.SENSOR_OFF)
         }
-        attend { texte(R.string.location_stopped_sensor) }
+        compose.waitForIdle()
+        assertFalse(texte(R.string.location_stopped_sensor))
         assertFalse(texte(R.string.location_stopped_system))
     }
 

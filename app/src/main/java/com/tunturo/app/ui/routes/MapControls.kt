@@ -10,6 +10,7 @@ import com.tunturo.app.ui.recording.recordingNoticeText
 import androidx.compose.material3.MaterialTheme
 import com.tunturo.app.data.db.BasemapControlMode
 import com.tunturo.app.ui.offline.RoutingDownloadIndicator
+import com.tunturo.app.ui.offline.routingDownloadIndicatorShown
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.MyLocation
@@ -116,7 +117,8 @@ class MapChromeState {
 }
 
 /**
- * La colonne de gauche : menu, position, recherche de lieu, mesure, retouche.
+ * La colonne de gauche, de haut en bas : menu, recherche de lieu, points d'interet, mesure, retouche. Un
+ * bouton masque dans les reglages ne laisse pas de place vide, le burger compris.
  *
  * @param burgerVisible le bouton de menu s'affiche : faux quand le menu ne s'ouvre qu'au balayage du bord.
  */
@@ -134,9 +136,20 @@ internal fun BoxScope.MapTopLeftControls(
     vm: MainViewModel,
     offlineDownload: OfflineDownloadState?,
     burgerVisible: Boolean,
+    poi: PoiState,
+    /** Les categories de points d'interet retenues, et de quoi les changer : la bulle du bouton POI. */
+    poiFilters: PoiFilters,
+    onPoiFilters: (PoiFilters) -> Unit,
+    /** La mise de cote de la couche, a enregistrer (cf. MainViewModel.savePoiMasked). */
+    onPoiMasked: (Boolean) -> Unit,
     onMenu: () -> Unit,
     onGeocodeTap: () -> Unit,
 ) {
+    val density = LocalDensity.current
+    // Ou se trouve le bouton des points d'interet, en pixels de la racine (cf. le bouton, plus bas).
+    var poiButtonRightPx by remember { mutableIntStateOf(0) }
+    var poiButtonTopPx by remember { mutableIntStateOf(0) }
+    var poiButtonHeightPx by remember { mutableIntStateOf(0) }
     // Colonne des boutons du coin haut-gauche : la barre habituelle, puis le bouton de recherche
     // de lieu juste dessous, à l'écart vertical qui sépare déjà le burger du bouton GPS.
     //
@@ -150,7 +163,15 @@ internal fun BoxScope.MapTopLeftControls(
             .onGloballyPositioned { insets.topControlsPx = it.size.height },
         verticalArrangement = Arrangement.spacedBy(MapControlSpacing),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(MapControlSpacing)) {
+        /*
+         * La rangee du burger n'est posee que si elle porte quelque chose : vide, elle gardait sa place dans
+         * la colonne (l'ecart de l'arrangement s'ajoute meme apres un enfant de hauteur nulle), et la
+         * recherche commencait plus bas que le bouton des couches, en face.
+         */
+        val offlineMinimized = offlineDownload?.minimized == true
+        if (topLeftRowShown(burgerVisible, offlineMinimized, routingDownloadIndicatorShown())) Row(
+            horizontalArrangement = Arrangement.spacedBy(MapControlSpacing),
+        ) {
             if (burgerVisible) {
                 IconButton(onClick = onMenu, modifier = chrome.buttonBackground) {
                     MapButtonIcon(chrome, Icons.Filled.Menu, MapGlyphs.Menu, stringResource(R.string.action_menu))
@@ -188,8 +209,72 @@ internal fun BoxScope.MapTopLeftControls(
                 MapButtonIcon(chrome, Icons.Filled.Search, MapGlyphs.Search, stringResource(R.string.content_desc_geocode_search))
             }
         }
-        // Sous la recherche, et à sa place quand elle est masquée : la colonne se resserre
-        // d'elle-même, aucun des deux boutons ne réserve son rang.
+        /*
+         * Points d'interet : le bouton OUVRE LA BULLE ou l'on choisit ce qu'on veut voir.
+         *
+         * Il allumait la couche, et les vingt-sept categories se cochaient dans Reglages >
+         * Trajets - c'est-a-dire a quatre gestes de la carte, dans un ecran qui recouvre
+         * justement ce qu'on essaie de regarder. Or choisir ses points d'interet est un geste
+         * de terrain : on cherche un camping en fin d'apres-midi, un point d'eau a la montee.
+         *
+         * Il n'allume donc plus rien : la couche suit le filtre, et tout masquer l'eteint (cf.
+         * PoiFilters). La pastille reste bleue tant que la couche est affichee, comme le suivi
+         * de position et l'alerte d'eloignement le font pour la leur - et la bulle ouverte le
+         * dit aussi, le bouton restant visible dessous.
+         *
+         * Un marque-page, et non l'epingle : celle-ci est deja le dessin des marqueurs que ce
+         * bouton COMMANDE, et celui du bouton GPS juste a cote - trois epingles pour trois
+         * choses differentes. Le marque-page dit ce qu'on cherche ici, des endroits qu'on
+         * retient le long du parcours.
+         *
+         * Dans la colonne de gauche, entre la recherche de lieu et la mesure, avec ou sans burger : il
+         * etait dans le coin bas-droit, avec les commandes du suivi.
+         */
+        if (settings.poiEnabled) {
+            /*
+             * Le bouton DIT OU IL EST, et la bulle se pose a cote depuis la racine de l'ecran
+             * (cf. plus bas). Posee DANS le bouton, elle elargissait la colonne entiere.
+             *
+             * Trois mesures suffisent a la reposer : le bord DROIT du bouton, ou vient s'appuyer
+             * le bord gauche de la bulle, son bord HAUT, que la bulle epouse, et sa hauteur, pour
+             * que la pointe vise son centre.
+             */
+            IconButton(
+                onClick = { poi.toggleBubble() },
+                modifier = chrome.buttonBackground(poi.visible || poi.bubbleOpen).onGloballyPositioned {
+                    val p = it.positionInRoot()
+                    poiButtonRightPx = p.x.toInt() + it.size.width
+                    poiButtonTopPx = p.y.toInt()
+                    poiButtonHeightPx = it.size.height
+                },
+            ) {
+                val teinte = chrome.buttonForeground(poi.visible || poi.bubbleOpen)
+                /*
+                 * L'attente prend la place du pictogramme, DANS le bouton.
+                 *
+                 * Le chargement ne se voyait nulle part : on deplacait la carte et les
+                 * marqueurs arrivaient une seconde ou deux plus tard, sans que rien n'ait dit
+                 * qu'on les cherchait. Ici, la ou l'on vient de taper.
+                 *
+                 * Exactement la taille du pictogramme qu'il remplace (24 dp, la taille par
+                 * defaut d'une icone Material) : un rond plus petit ferait sauter le bouton a
+                 * chaque requete, et c'est le genre de tressautement qu'on remarque bien plus
+                 * que l'attente elle-meme.
+                 */
+                if (poi.loading) {
+                    CircularProgressIndicator(
+                        Modifier.size(PoiButtonIconSize), color = teinte, strokeWidth = 2.dp,
+                    )
+                } else {
+                    MapButtonIcon(
+                        chrome, Icons.Outlined.BookmarkBorder, MapGlyphs.Bookmark, stringResource(R.string.poi_layer_title),
+                        lit = poi.visible || poi.bubbleOpen, tint = teinte,
+                    )
+                }
+            }
+        }
+        // Sous les points d'interet, et a leur place quand ils sont masques : la colonne se resserre
+        // d'elle-meme, aucun bouton ne reserve son rang.
         // Reste a sa place pendant le choix des points, et s'y allume en bleu comme le GPS : il disparaissait,
         // et l'on ne savait plus ni que la mesure etait en cours, ni comment l'arreter autrement que par la
         // croix de la bande. Un second appui l'arrete, comme cette croix.
@@ -239,7 +324,42 @@ internal fun BoxScope.MapTopLeftControls(
             )
         }
     }
+
+    /*
+     * La bulle des points d'interet, SOEUR de la colonne et non son enfant : posee sur la racine de
+     * l'ecran, elle s'etend a droite du bouton sans elargir la colonne, et le doigt l'atteint - un contenu
+     * dessine hors des limites de son parent ne recoit pas les touchers.
+     *
+     * Deux marges la posent : son bord gauche contre le bord droit du bouton, son haut contre celui du
+     * bouton. Declaree APRES la colonne, donc par-dessus : sa pointe deborde vers le bouton.
+     */
+    if (settings.poiEnabled && poiButtonHeightPx > 0) {
+        Box(
+            Modifier.align(Alignment.TopStart).padding(
+                start = with(density) { poiButtonRightPx.toDp() },
+                top = with(density) { poiButtonTopPx.toDp() },
+            ),
+        ) {
+            PoiFilterBubbleAnchored(
+                open = poi.bubbleOpen,
+                filters = poiFilters,
+                onFilters = onPoiFilters,
+                onClose = { poi.closeBubble() },
+                masked = poi.masked,
+                onToggleMask = { onPoiMasked(poi.toggleMask()) },
+                // Le centre du bouton, mesure depuis son haut : la pointe le vise.
+                tailFromTop = with(density) { (poiButtonHeightPx / 2).toDp() },
+            )
+        }
+    }
 }
+
+/**
+ * La rangee du haut de la colonne de gauche est-elle posee : seulement si elle porte le burger ou un
+ * temoin de telechargement. Vide, elle laisserait un trou au-dessus de la recherche.
+ */
+internal fun topLeftRowShown(burgerVisible: Boolean, offlineMinimized: Boolean, routingIndicatorShown: Boolean): Boolean =
+    burgerVisible || offlineMinimized || routingIndicatorShown
 
 /**
  * La rangee de droite : remise du nord en haut, legende du fond, gestionnaire de couches.
@@ -294,8 +414,8 @@ internal fun BoxScope.MapTopRightControls(
 internal const val GeocodeMinZoom = 12.0
 
 /**
- * Les commandes du coin bas-droit, a portee du pouce : recentrage, cloche d'alerte, points d'interet,
- * planificateur.
+ * Les commandes du coin bas-droit, a portee du pouce : recentrage, enregistrement, tableau de bord,
+ * planificateur. Les points d'interet sont passes dans la colonne de gauche (cf. MapTopLeftControls).
  *
  * **Position FIXE**, a la seule barre de navigation pres : contrairement a l'echelle graphique, elles ne
  * se rangent pas au-dessus de ce qui occupe le bas. Un bouton qui saute de trois cents pixels a
@@ -318,7 +438,6 @@ internal fun BoxScope.MapBottomRightControls(
     chrome: MapChrome,
     controller: MapController,
     location: LocationControls,
-    poi: PoiState,
     planner: RoutePlannerState,
     vm: MainViewModel,
     routingUrl: String,
@@ -327,11 +446,6 @@ internal fun BoxScope.MapBottomRightControls(
     dashboardPanelShown: Boolean,
     alerting: Boolean,
     dashboardPx: Int,
-    /** Les categories de points d'interet retenues, et de quoi les changer : la bulle du bouton POI. */
-    poiFilters: PoiFilters,
-    onPoiFilters: (PoiFilters) -> Unit,
-    /** La mise de cote de la couche, a enregistrer (cf. MainViewModel.savePoiMasked). */
-    onPoiMasked: (Boolean) -> Unit,
     /** L'enregistrement de trace : son bouton, et le bandeau qui dit ce qu'il vient de faire. */
     recording: RecordingControls,
     moveTick: Int,
@@ -352,13 +466,9 @@ internal fun BoxScope.MapBottomRightControls(
     val ctx = LocalContext.current
     val density = LocalDensity.current
     /*
-     * Ou se trouve le bouton des points d'interet, en pixels de la racine : son bord gauche et son bord
-     * bas. La bulle s'y accroche sans etre son enfant - la mettre dedans elargissait la colonne (cf. le
-     * bouton, plus bas).
+     * Ou se trouve le bouton d'enregistrement, en pixels de la racine : son bord gauche et son bord bas. Sa
+     * bulle "Pause / Terminer" s'y accroche sans etre son enfant - la mettre dedans elargissait la colonne.
      */
-    var poiButtonLeftPx by remember { mutableIntStateOf(0) }
-    var poiButtonBottomPx by remember { mutableIntStateOf(0) }
-    // Le bouton d'enregistrement, mesure de meme : sa bulle "Pause / Terminer" s'y appuie.
     var recordButtonLeftPx by remember { mutableIntStateOf(0) }
     var recordButtonBottomPx by remember { mutableIntStateOf(0) }
     // Position hors du centre de la carte : c'est ce qui distingue les deux etats ALLUMES du bouton
@@ -522,71 +632,6 @@ internal fun BoxScope.MapBottomRightControls(
             }
         }
         /*
-         * Points d'interet : le bouton OUVRE LA BULLE ou l'on choisit ce qu'on veut voir.
-         *
-         * Il allumait la couche, et les vingt-sept categories se cochaient dans Reglages >
-         * Trajets - c'est-a-dire a quatre gestes de la carte, dans un ecran qui recouvre
-         * justement ce qu'on essaie de regarder. Or choisir ses points d'interet est un geste
-         * de terrain : on cherche un camping en fin d'apres-midi, un point d'eau a la montee.
-         *
-         * Il n'allume donc plus rien : la couche suit le filtre, et tout masquer l'eteint (cf.
-         * PoiFilters). La pastille reste bleue tant que la couche est affichee, comme le suivi
-         * de position et l'alerte d'eloignement le font pour la leur - et la bulle ouverte le
-         * dit aussi, le bouton restant visible dessous.
-         *
-         * Un marque-page, et non l'epingle : celle-ci est deja le dessin des marqueurs que ce
-         * bouton COMMANDE, et celui du bouton GPS juste a cote - trois epingles pour trois
-         * choses differentes. Le marque-page dit ce qu'on cherche ici, des endroits qu'on
-         * retient le long du parcours.
-         */
-        if (settings.poiEnabled) CoverableButton(coverTopPx) {
-            /*
-             * Le bouton DIT OU IL EST, et la bulle se pose a cote depuis la racine de l'ecran
-             * (cf. plus bas).
-             *
-             * Elle etait posee DANS le bouton, avec `wrapContentSize(unbounded)` pour la laisser
-             * deborder - et cela decalait toute la colonne : `unbounded` laisse deborder le
-             * CONTENU, mais le noeud garde la largeur mesuree, si bien que la colonne prenait la
-             * largeur de la bulle et centrait ses boutons dedans. Signale depuis le telephone,
-             * capture a l'appui : les trois boutons du bas-droite au milieu de l'ecran.
-             *
-             * Deux coordonnees suffisent a la reposer : le bord GAUCHE du bouton, ou vient
-             * s'appuyer le bord droit de la bulle, et son bord BAS, que la bulle epouse.
-             */
-            IconButton(
-                onClick = { poi.toggleBubble() },
-                modifier = chrome.buttonBackground(poi.visible || poi.bubbleOpen).onGloballyPositioned {
-                    val p = it.positionInRoot()
-                    poiButtonLeftPx = p.x.toInt()
-                    poiButtonBottomPx = p.y.toInt() + it.size.height
-                },
-            ) {
-                val teinte = chrome.buttonForeground(poi.visible || poi.bubbleOpen)
-                /*
-                 * L'attente prend la place du pictogramme, DANS le bouton.
-                 *
-                 * Le chargement ne se voyait nulle part : on deplacait la carte et les
-                 * marqueurs arrivaient une seconde ou deux plus tard, sans que rien n'ait dit
-                 * qu'on les cherchait. Ici, la ou l'on vient de taper.
-                 *
-                 * Exactement la taille du pictogramme qu'il remplace (24 dp, la taille par
-                 * defaut d'une icone Material) : un rond plus petit ferait sauter le bouton a
-                 * chaque requete, et c'est le genre de tressautement qu'on remarque bien plus
-                 * que l'attente elle-meme.
-                 */
-                if (poi.loading) {
-                    CircularProgressIndicator(
-                        Modifier.size(PoiButtonIconSize), color = teinte, strokeWidth = 2.dp,
-                    )
-                } else {
-                    MapButtonIcon(
-                        chrome, Icons.Outlined.BookmarkBorder, MapGlyphs.Bookmark, stringResource(R.string.poi_layer_title),
-                        lit = poi.visible || poi.bubbleOpen, tint = teinte,
-                    )
-                }
-            }
-        }
-        /*
          * Le tableau de bord, juste au-dessus du planificateur : il sert PENDANT la sortie, et le pouce
          * le trouve au même endroit que le reste.
          *
@@ -666,38 +711,7 @@ internal fun BoxScope.MapBottomRightControls(
         }
     }
 
-    /*
-     * La bulle des points d'interet, SOEUR de la colonne et non son enfant.
-     *
-     * Elle se pose sur la racine de l'ecran, qui occupe toute la surface : elle peut donc s'etendre a
-     * gauche du bouton sans que rien ne s'elargisse, et le doigt l'atteint - un contenu dessine hors des
-     * limites de son parent, lui, ne recoit pas les touchers.
-     *
-     * Deux marges la posent, calculees sur le bouton : son bord droit contre le bord gauche du bouton,
-     * son bord bas contre celui du bouton. Elle n'a pas besoin de connaitre sa propre taille pour cela.
-     * Declaree APRES la colonne, donc par-dessus : sa pointe deborde de quelques points vers le bouton.
-     */
-    if (settings.poiEnabled && poiButtonBottomPx > 0) {
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(
-                end = with(density) { (maxWidthPx - poiButtonLeftPx).toDp() },
-                bottom = with(density) { (maxHeightPx - poiButtonBottomPx).toDp() },
-            ),
-        ) {
-            PoiFilterBubbleAnchored(
-                open = poi.bubbleOpen,
-                filters = poiFilters,
-                onFilters = onPoiFilters,
-                onClose = { poi.closeBubble() },
-                masked = poi.masked,
-                onToggleMask = { onPoiMasked(poi.toggleMask()) },
-                // Le centre du bouton, mesure depuis son bas : la pointe le vise.
-                tailFromBottom = PoiBubbleAnchorWidth / 2,
-            )
-        }
-    }
-
-    // La bulle de l'enregistrement, posee comme celle des points d'interet : contre le bord gauche du
+    // La bulle de l'enregistrement : contre le bord gauche du
     // bouton, son bas contre le sien. Elle se referme d'elle-meme si l'enregistrement s'arrete ailleurs
     // (notification, arriere-plan), et a chaque changement de phase.
     if (recordButtonBottomPx > 0) {
@@ -731,7 +745,8 @@ internal fun BoxScope.MapBottomRightControls(
         delay(MapFollow.NoticeMs)
         location.dismissPositionNotice()
     }
-    val stopNotice by LocationHub.stopNotice.collectAsState()
+    // Seul le bandeau d'arret REELLEMENT affiche retient les autres (cf. mapStopNotice).
+    val stopNotice = mapStopNotice(LocationHub.stopNotice.collectAsState().value)
     // Le bandeau de l'enregistrement, a la meme place : il l'emporte sur celui du recentrage - un parcours
     // range dans la bibliotheque se dit plus qu'un recentrage, qui se voit sur la carte.
     val recordingNotice = recording.notice

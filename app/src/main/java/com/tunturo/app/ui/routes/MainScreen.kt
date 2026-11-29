@@ -1095,6 +1095,10 @@ fun MainScreen(
                     vm = vm,
                     offlineDownload = offlineDownload,
                     burgerVisible = mode != "swipe",
+                    poi = poi,
+                    poiFilters = poiFilters,
+                    onPoiFilters = { vm.savePoiFilters(it) },
+                    onPoiMasked = { vm.savePoiMasked(it) },
                     onMenu = { scope.launch { drawerState.open() } },
                     onGeocodeTap = { onGeocodeButtonTap() },
                 )
@@ -1177,7 +1181,6 @@ fun MainScreen(
                     chrome = chrome,
                     controller = controller,
                     location = location,
-                    poi = poi,
                     planner = planner,
                     vm = vm,
                     routingUrl = routingUrl,
@@ -1186,9 +1189,6 @@ fun MainScreen(
                     dashboardOpen = dashboardOpen,
                     alerting = alerting && settings.offTrackAlertActive,
                     dashboardPx = insets.dashboardPx,
-                    poiFilters = poiFilters,
-                    onPoiFilters = { vm.savePoiFilters(it) },
-                    onPoiMasked = { vm.savePoiMasked(it) },
                     recording = recording,
                     moveTick = moveTick,
                     idleTick = idleTick,
@@ -1207,9 +1207,8 @@ fun MainScreen(
                         else if (dashboardOpen) TrackWatch.setDashboard(false)
                         else {
                             TrackWatch.setDashboard(true)
-                            // Le tableau de bord sert ecran eteint : son ouverture retablit ce suivi, meme
-                            // apres "Arreter" dans la notification.
-                            location.allowBackgroundTracking()
+                            // Le suivi ecran eteint ne vient pas avec l'ouverture, mais avec la trace suivie
+                            // (cf. BackgroundTracking).
                             alert.onOpen(location.sensorEnabled)
                             if (location.sensorEnabled && !location.gpsActive) location.startGps(forFollow = true)
                         }

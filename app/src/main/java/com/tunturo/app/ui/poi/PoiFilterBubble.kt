@@ -320,28 +320,29 @@ private fun LigneCategorie(cat: PoiCategory, retenue: Boolean, onToggle: () -> U
 }
 
 /**
- * La bulle, sa pointe et son animation, posee a gauche du bouton qui l'ouvre.
+ * La bulle, sa pointe et son animation, posee a droite du bouton qui l'ouvre : celui-ci est dans la colonne
+ * de gauche de la carte, sous la recherche de lieu (cf. MapTopLeftControls).
  *
- * **L'animation dit d'ou elle vient.** Elle grandit depuis le bord droit, la ou se trouve le bouton, avec
+ * **L'animation dit d'ou elle vient.** Elle grandit depuis son coin haut-gauche, la ou se trouve le bouton, avec
  * un depassement a peine sensible avant de se poser - le geste d'un objet qui sort de sous le doigt. Elle se retire
  * sans rebond et deux fois plus vite : l'ouverture est une reponse, la fermeture est un rangement, et un
  * rangement qui rebondit retient l'attention pour rien.
  *
- * @param tailFromBottom hauteur de la pointe au-dessus du bas de la bulle : celle du centre du bouton, de
- *   sorte que la pointe le vise vraiment.
+ * @param tailFromTop hauteur de la pointe sous le haut de la bulle : celle du centre du bouton, de sorte
+ *   que la pointe le vise vraiment.
  */
 @Composable
 fun PoiFilterBubbleAnchored(
     open: Boolean,
     filters: PoiFilters,
     onFilters: (PoiFilters) -> Unit,
-    tailFromBottom: Dp,
+    tailFromTop: Dp,
     modifier: Modifier = Modifier,
     onClose: () -> Unit = {},
     masked: Boolean = false,
     onToggleMask: () -> Unit = {},
 ) {
-    AnchoredBubble(open, BubbleMaxWidth, tailFromBottom, modifier) { bubbleModifier ->
+    AnchoredBubble(open, BubbleMaxWidth, tailFromTop, modifier, opensTowardEnd = true) { bubbleModifier ->
         PoiFilterBubble(filters, onFilters, bubbleModifier, onClose, masked, onToggleMask)
     }
 }

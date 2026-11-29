@@ -282,7 +282,7 @@
     <string name="font_title">Título</string>
     <string name="font_title_bar_info">Info (barra de título)</string>
     <string name="font_cursor_point">Ponto atual</string>
-    <string name="settings_section_title_line_info">Info da linha de título</string>
+    <string name="settings_section_title_line_info">Estatísticas do trilho</string>
     <string name="chip_distance">Distância</string>
     <string name="chip_ascent">Subida</string>
     <string name="chip_descent">Descida</string>
@@ -320,7 +320,7 @@
     <string name="settings_section_poi_osm_service">Pontos de interesse OpenStreetMap</string>
     <string name="settings_section_routing_service">Serviço de rotas</string>
     <string name="settings_section_route_engine">Motor de rotas</string>
-    <string name="settings_route_engine_hint">Os dois motores respondem às mesmas disciplinas e às mesmas preferências. O BRouter segue melhor as ecovias e os trilhos; o Valhalla é o original.</string>
+    <string name="settings_route_engine_hint">Os dois motores respondem às mesmas disciplinas e às mesmas preferências. O BRouter segue melhor as ecovias e os trilhos.</string>
     <string name="settings_section_default_discipline">Disciplina predefinida</string>
     <string name="settings_enable_geocoding">Ativar a procura de locais e endereços</string>
     <string name="settings_marker_size">Tamanho dos marcadores (dp)</string>
@@ -406,7 +406,7 @@
     <string name="bubble_pos_bottom">Baixo</string>
     <string name="bubble_pos_bottom_right">Baixo-direita</string>
     <string name="settings_section_updates">Atualizações</string>
-    <string name="update_mode_auto">Auto</string>
+    <string name="update_mode_auto">Automático</string>
     <string name="update_mode_manual">Manual</string>
     <string name="update_action_check">Procurar atualizações</string>
     <string name="update_none_available">Nenhuma atualização disponível.</string>
@@ -469,7 +469,7 @@
     <string name="settings_label_opacity">Opacidade</string>
     <string name="settings_label_smoothing">Suavização do perfil</string>
     <string name="settings_label_vertical_scale">Escala vertical</string>
-    <string name="settings_label_current_point">Ponto atual</string>
+    <string name="settings_label_current_point">Estatísticas do ponto atual</string>
     <string name="settings_label_waypoints">Waypoints</string>
     <string name="settings_label_tracks">Trilhas</string>
     <string name="settings_label_theme">Tema</string>
@@ -564,7 +564,7 @@
     <string name="route_surface_paved">Ficar no pavimentado</string>
     <string name="route_surface_rough">Aceitar os caminhos</string>
     <string name="settings_sw_keep_screen_on">Manter o ecrã ligado</string>
-    <string name="settings_sw_keep_screen_on_sub">Apenas durante o seguimento de posição; este continua na mesma com o ecrã desligado</string>
+    <string name="settings_sw_keep_screen_on_sub">Apenas durante o seguimento de posição</string>
     <!-- Points d'interet : categories (cf. domain/model/PoiCategory.kt) -->
     <string name="poi_cat_campings">Campismo</string>
     <string name="poi_cat_guesthouses">Quartos de hóspedes</string>
@@ -697,7 +697,6 @@
     <string name="offline_config_section_label">Parte do trilho</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>
     <string name="settings_offline_routing_info">Dados regionais do cálculo de itinerários sem rede</string>
-    <string name="settings_updates_info">Auto: ao arrancar, o Tunturo verifica se foi publicada uma nova versão e propõe instalá-la. Manual: a verificação só é feita quando a pedir.</string>
     <string name="settings_expert_on">Modo especialista ativado</string>
     <string name="settings_expert_off">Modo especialista desativado</string>
     <string name="settings_clear_map_cache">Limpar a cache do mapa</string>

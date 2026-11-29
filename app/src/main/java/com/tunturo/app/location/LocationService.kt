@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -224,8 +225,8 @@ class LocationService : Service() {
 
     /**
      * Le service est au premier plan, avec sa notification, et survit donc a l'ecran eteint. Faux en mode
-     * "ecran seul" (cf. [LocationHub.backgroundAllowed]) : la position ne sert alors qu'au curseur, tant
-     * que l'application est a l'ecran, et le service s'arrete quand elle passe en arriere-plan.
+     * "ecran seul" (cf. [BackgroundTracking]) : la position ne sert alors qu'au curseur, tant que
+     * l'application est a l'ecran, et le service s'arrete quand elle passe en arriere-plan.
      */
     private var inForeground = false
 
@@ -239,15 +240,18 @@ class LocationService : Service() {
 
     /** L'application passe en arriere-plan : en mode "ecran seul", le suivi s'arrete sans rien annoncer. */
     private val appLifecycleObserver = LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_STOP && !inForeground) {
-            FixLog.write(this) { "application en arriere-plan - suivi ecran seul arrete" }
-            // Un enregistrement en cours se met en pause : le capteur va s'arreter. Il attend sur le disque
-            // qu'on le reprenne ou qu'on le termine.
-            recordingSession().pause()
-            LocationHub.stopRequestedByUser()
-            stopReason = LocationHub.StopReason.USER
-            stopSelf()
-        }
+        if (event == Lifecycle.Event.ON_STOP && !inForeground) stopScreenOnlyInBackground()
+    }
+
+    /** Le suivi "ecran seul" n'a plus d'ecran a servir : il s'arrete, sans rien annoncer. */
+    private fun stopScreenOnlyInBackground() {
+        FixLog.write(this) { "application en arriere-plan - suivi ecran seul arrete" }
+        // Un enregistrement en cours se met en pause : le capteur va s'arreter. Il attend sur le disque
+        // qu'on le reprenne ou qu'on le termine.
+        recordingSession().pause()
+        LocationHub.stopRequestedByUser()
+        stopReason = LocationHub.StopReason.USER
+        stopSelf()
     }
 
     private fun appVisible(): Boolean =
@@ -308,6 +312,10 @@ class LocationService : Service() {
             val ecran = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
             ContextCompat.registerReceiver(this, screenReceiver, ecran, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
+        // La trace suivie, reprise du disque AVANT le premier onStartCommand : c'est elle qui decide du
+        // premier plan (cf. BackgroundTracking), et une relance par le systeme la lirait sinon encore vide.
+        // Un petit fichier, lu une fois.
+        TrackWatch.restore(runBlocking { FollowedStore.load(this@LocationService) }, SystemClock.elapsedRealtime())
         watchSettings()
         watchFollowed()
         watchBell()
@@ -318,6 +326,7 @@ class LocationService : Service() {
         watchAlertRing()
         watchNotice()
         watchRecording()
+        watchBackgroundNeed()
         watchSilence()
         powerCuts = PowerSave.cutsLocation(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
@@ -326,10 +335,11 @@ class LocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Le bouton de la notification : il retire le suivi ECRAN ETEINT, pas le curseur. Un geste, donc
-            // rien a annoncer. Un enregistrement en cours se met en pause : sans suivi ecran eteint, il ne
-            // recevrait plus rien telephone en poche. Il se range a sa fin, par "Terminer".
+            // rien a annoncer. Il retire aussi ce qui le justifiait (cf. BackgroundTracking) - sans quoi la
+            // notification reviendrait aussitot : la trace suivie cesse de l'etre, et un enregistrement en
+            // cours se met en pause (il se range a sa fin, par "Terminer").
             recordingSession().pause()
-            LocationHub.stopBackgroundTracking()
+            TrackWatch.stop()
             when (LocationHub.stopAction(appVisible())) {
                 // L'application est a l'ecran : le suivi continue sans notification ("ecran seul").
                 LocationHub.StopAction.DEMOTE -> demoteToScreenOnly()
@@ -365,10 +375,11 @@ class LocationService : Service() {
         // trop tard, et une position recue entre-temps n'aurait personne pour la lire. Sous garde malgre
         // tout - un demarrage refuse (arriere-plan, Android 12+) ne doit pas emporter l'application.
         //
-        // En mode "ecran seul" (cf. [LocationHub.backgroundAllowed]), ni premier plan ni notification : la
-        // position ne sert qu'au curseur, l'application etant a l'ecran. Un demarrage avec le suivi ecran
-        // eteint permis PROMEUT un service deja lance en mode "ecran seul".
-        val foreground = LocationHub.backgroundAllowed.value
+        // En mode "ecran seul" (cf. [BackgroundTracking]), ni premier plan ni notification : la position ne
+        // sert qu'au curseur, l'application etant a l'ecran. Un demarrage alors qu'une trace est suivie ou
+        // qu'un enregistrement tourne PROMEUT un service deja lance en mode "ecran seul" (cf.
+        // watchBackgroundNeed).
+        val foreground = BackgroundTracking.neededNow()
         if (foreground) {
             val declare = runCatching { startForeground(NOTIF_ID, notification(notice.value)) }.isSuccess
             if (!declare) {
@@ -395,9 +406,9 @@ class LocationService : Service() {
         return if (inForeground) START_STICKY else START_NOT_STICKY
     }
 
-    /** "Arreter", l'application a l'ecran : plus de notification ni de suivi ecran eteint, le curseur reste. */
+    /** Plus de notification ni de suivi ecran eteint, le curseur reste : "Arreter", ou plus rien a suivre. */
     private fun demoteToScreenOnly() {
-        FixLog.write(this) { "arreter : suivi ecran seul" }
+        FixLog.write(this) { "suivi ecran seul" }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         inForeground = false
         releaseWakeLock()
@@ -854,7 +865,7 @@ class LocationService : Service() {
      * relance alors que l'ecran vient de designer une autre trace.
      */
     private fun watchFollowed() = scope.launch {
-        TrackWatch.restore(FollowedStore.load(this@LocationService), SystemClock.elapsedRealtime())
+        // La reprise a eu lieu dans onCreate, avant cette coroutine : l'ordre reste le meme.
         TrackWatch.followed.collect { suivie ->
             FollowedStore.save(this@LocationService, suivie)
             // Plus rien a suivre : la notification le dit TOUT DE SUITE. Elle ne se recalculait qu'a la
@@ -887,6 +898,37 @@ class LocationService : Service() {
             if (!inForeground) return@collect
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@collect
             runCatching { nm.notify(NOTIF_ID, notification(notice.value)) }
+        }
+    }
+
+    /**
+     * Le premier plan suit la regle (cf. [BackgroundTracking]) : une trace se met a etre suivie ou un
+     * enregistrement demarre, le service s'y met, avec sa notification ; ni l'un ni l'autre, il en sort.
+     *
+     * Le passage au premier plan repasse par [start] : c'est onStartCommand qui se declare, et qui rend
+     * alors START_STICKY - le service doit survivre a une relance par le systeme tant qu'il suit ou
+     * enregistre. La sortie revient au mode "ecran seul", et a l'arret si l'application n'est plus a
+     * l'ecran : il n'y a alors plus personne pour regarder le repere.
+     */
+    private fun watchBackgroundNeed() = scope.launch {
+        combine(
+            TrackWatch.followed.map { it != null },
+            TrackRecorder.recording.map { it.phase },
+        ) { followed, phase -> BackgroundTracking.needed(followed, phase) }
+            .distinctUntilChanged()
+            .collect { needed -> mainHandler.post { applyBackgroundNeed(needed) } }
+    }
+
+    private fun applyBackgroundNeed(needed: Boolean) {
+        when {
+            needed && !inForeground && LocationHub.wanted.value -> {
+                FixLog.write(this) { "trace suivie ou enregistrement : suivi ecran eteint" }
+                start(this)
+            }
+            !needed && inForeground -> {
+                demoteToScreenOnly()
+                if (!appVisible()) stopScreenOnlyInBackground()
+            }
         }
     }
 
@@ -1181,9 +1223,9 @@ class LocationService : Service() {
         fun start(ctx: Context) {
             val intent = Intent(ctx, LocationService::class.java)
             runCatching {
-                // Sans suivi ecran eteint (cf. LocationHub.backgroundAllowed), un demarrage simple : le service
-                // ne se declare pas au premier plan, ce que l'application a l'ecran a le droit de faire.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && LocationHub.backgroundAllowed.value) {
+                // Sans suivi ecran eteint (cf. BackgroundTracking), un demarrage simple : le service ne se
+                // declare pas au premier plan, ce que l'application a l'ecran a le droit de faire.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && BackgroundTracking.neededNow()) {
                     ctx.startForegroundService(intent)
                 } else {
                     ctx.startService(intent)

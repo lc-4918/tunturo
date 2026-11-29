@@ -51,6 +51,17 @@ import com.tunturo.app.ui.location.LocationNoticeBar
  *   au meme endroit que celle qui propose de zoomer pour voir les points d'interet (cf. PoiStatusBanner) -
  *   ce sont deux avertissements de meme nature, et le regard doit les trouver au meme endroit.
  */
+/**
+ * L'arret du suivi que la carte annonce dans son bandeau, ou null.
+ *
+ * La localisation coupee dans le telephone ([LocationHub.StopReason.SENSOR_OFF]) n'y parait plus : le
+ * telephone le dit deja dans sa barre d'etat, et la notification du suivi le redit (cf.
+ * LocationService.postStoppedAlert). Les autres arrets, dont l'application est souvent le seul temoin,
+ * gardent leur bandeau.
+ */
+internal fun mapStopNotice(stopNotice: LocationHub.StopReason?): LocationHub.StopReason? =
+    stopNotice?.takeIf { it != LocationHub.StopReason.SENSOR_OFF }
+
 @Composable
 internal fun BoxScope.MapNoticeLayer(
     location: LocationControls,
@@ -87,7 +98,7 @@ internal fun BoxScope.MapNoticeLayer(
      * documentation de MapNoticeLayer) : elle porte un bouton "Reprendre", et se lit donc comme les autres
      * commandes du bas plutot que comme un simple constat. Aucun panneau ne doit la recouvrir pour autant.
      */
-    val arret = stopNotice
+    val arret = mapStopNotice(stopNotice)
     if (arret != null) {
         val ctx = LocalContext.current
         /*
@@ -102,7 +113,6 @@ internal fun BoxScope.MapNoticeLayer(
         LocationNoticeBar(
             text = stringResource(
                 when {
-                    arret == LocationHub.StopReason.SENSOR_OFF -> R.string.location_stopped_sensor
                     economie -> R.string.location_stopped_silent_power
                     arret == LocationHub.StopReason.SENSOR_SILENT -> R.string.location_stopped_silent
                     else -> R.string.location_stopped_system

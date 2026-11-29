@@ -238,19 +238,19 @@ import kotlinx.coroutines.launch
         }
         RowDivider()
         AccordionLine(stringResource(R.string.settings_section_font_sizes)) {
-            StepperLine(stringResource(R.string.font_axes), cur.profAxisFont, 7, 28,
+            FontSizeLine(stringResource(R.string.font_axes), cur.profAxisFont, 7, 28, tag = "profile_axis_font",
                 bold = cur.profAxisBold, onBold = { vm.save(cur.copy(profAxisBold = it)) }) { vm.save(cur.copy(profAxisFont = it)) }
             RowDivider()
-            StepperLine(stringResource(R.string.font_title), cur.profTitleFont, 7, 28,
+            FontSizeLine(stringResource(R.string.font_title), cur.profTitleFont, 7, 28, tag = "profile_title_font",
                 bold = cur.profTitleBold, onBold = { vm.save(cur.copy(profTitleBold = it)) }) { vm.save(cur.copy(profTitleFont = it)) }
             RowDivider()
-            StepperLine(stringResource(R.string.font_title_bar_info), cur.profBarFont, 7, 28,
+            FontSizeLine(stringResource(R.string.font_title_bar_info), cur.profBarFont, 7, 28, tag = "profile_bar_font",
                 bold = cur.profBarBold, onBold = { vm.save(cur.copy(profBarBold = it)) }) { vm.save(cur.copy(profBarFont = it)) }
             RowDivider()
-            StepperLine(stringResource(R.string.settings_profile_slope_legend), cur.profLegendFont, 7, 28,
+            FontSizeLine(stringResource(R.string.settings_profile_slope_legend), cur.profLegendFont, 7, 28, tag = "profile_legend_font",
                 bold = cur.profLegendBold, onBold = { vm.save(cur.copy(profLegendBold = it)) }) { vm.save(cur.copy(profLegendFont = it)) }
             RowDivider()
-            StepperLine(stringResource(R.string.font_cursor_point), cur.profCursorFont, 7, 28,
+            FontSizeLine(stringResource(R.string.font_cursor_point), cur.profCursorFont, 7, 28, tag = "profile_cursor_font",
                 bold = cur.profCursorBold, onBold = { vm.save(cur.copy(profCursorBold = it)) }) { vm.save(cur.copy(profCursorFont = it)) }
             CardAction(stringResource(R.string.action_reset_defaults)) {
                 vm.save(cur.copy(
@@ -274,11 +274,12 @@ import kotlinx.coroutines.launch
                 if (exact >= 0) exact
                 else smoothing.indices.minByOrNull { kotlin.math.abs(smoothing[it] - cur.profileSmoothingM) } ?: 0
             }
-            SliderRow(
+            BubbleValueRow(
                 stringResource(R.string.settings_label_smoothing), "${cur.profileSmoothingM} m",
                 fractionOf(smoothingIdx, 0, smoothing.lastIndex), steps = smoothing.size - 2,
                 onFraction = { vm.save(cur.copy(profileSmoothingM = smoothing[valueOf(it, 0, smoothing.lastIndex)])) },
                 info = stringResource(R.string.settings_profile_smoothing_hint),
+                tag = "profile_smoothing",
             )
             RowDivider()
             // Echelle verticale : Auto (0 = remplit la hauteur) ou "1 cm = N m" (metres d'altitude par cm
@@ -311,7 +312,7 @@ import kotlinx.coroutines.launch
                 val crans = VerticalScaleSteps
                 val cran = crans.indexOf(vertical.value.toInt())
                     .let { if (it >= 0) it else crans.indices.minBy { i -> kotlin.math.abs(crans[i] - vertical.value) } }
-                SliderRow(
+                BubbleValueRow(
                     stringResource(R.string.settings_label_vertical_scale_value),
                     stringResource(R.string.settings_vertical_scale_value, vertical.value.toInt()),
                     fractionOf(cran, 0, crans.lastIndex), steps = crans.size - 2,
@@ -319,6 +320,7 @@ import kotlinx.coroutines.launch
                         val v = crans[valueOf(it, 0, crans.lastIndex)].toDouble()
                         vm.save(cur.copy(profileVerticalScale = ProfileScale.store(vertical.copy(value = v))))
                     },
+                    tag = "profile_vertical_scale",
                 )
             }
             // Ne remet a zero que les DEUX reglages ci-dessus, les seuls dont la bonne valeur ne se devine pas
@@ -392,7 +394,6 @@ import kotlinx.coroutines.launch
         stringResource(R.string.settings_label_updates),
         if (cur.updateCheckMode == "manual") "manual" else "auto", listOf("auto", "manual"),
         optionLabel = { stringResource(if (it == "manual") R.string.update_mode_manual else R.string.update_mode_auto) },
-        info = stringResource(R.string.settings_updates_info),
     ) { vm.save(cur.copy(updateCheckMode = it)) }
     if (UpdateManager.isSupported && cur.updateCheckMode == "manual") {
         RowTrailingBelow {

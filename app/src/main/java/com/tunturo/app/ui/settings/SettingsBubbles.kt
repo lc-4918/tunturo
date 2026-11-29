@@ -1,6 +1,11 @@
 package com.tunturo.app.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import com.tunturo.app.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -63,25 +68,85 @@ internal fun ValueBubble(
  * Une ligne a valeur dont le curseur s'ouvre dans une bulle : le libelle, la valeur au bout ("70 %"), et
  * un appui sur la valeur qui montre la piste (cf. [ValueBubble]). Pour ce qui se regle une fois et n'a pas
  * a tenir une ligne de curseur entiere.
+ *
+ * Une taille de police porte en plus sa bascule de graisse ([bold] et [onBold]), devant la valeur.
  */
 @Composable
 internal fun ColumnScopeMarker.BubbleValueRow(
     label: String, value: String, fraction: Float, onFraction: (Float) -> Unit,
     tag: String, steps: Int = 0, info: String? = null,
+    bold: Boolean? = null, onBold: ((Boolean) -> Unit)? = null,
+) {
+    SetRow(label, info = info) {
+        if (bold != null && onBold != null) {
+            SquareButton(onClick = { onBold(!bold) }, selected = bold, contentDescription = null) {
+                Text(
+                    stringResource(R.string.settings_bold_abbrev),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        BubbleValue(label, value, fraction, onFraction, tag, steps)
+    }
+}
+
+/**
+ * La valeur au bout d'une ligne, et la bulle de son curseur qu'un appui ouvre : ce que [BubbleValueRow]
+ * pose a droite de son libelle, et que les champs du tableau de bord posent avant leur interrupteur.
+ */
+@Composable
+internal fun BubbleValue(
+    label: String, value: String, fraction: Float, onFraction: (Float) -> Unit,
+    tag: String, steps: Int = 0, modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
-    SetRow(label, info = info) {
-        Box {
-            Box(Modifier.clip(MaterialTheme.shapes.small).clickable { open = true }
-                .padding(horizontal = 4.dp, vertical = 6.dp).testTag("${tag}_value")) {
-                ValueText(value)
-            }
-            if (open) {
-                ValueBubble(label, value, fraction, steps, onFraction, onDismiss = { open = false }, tag = "${tag}_bubble")
-            }
+    Box(modifier) {
+        Box(Modifier.clip(MaterialTheme.shapes.small).clickable { open = true }
+            .padding(horizontal = 4.dp, vertical = 6.dp).testTag("${tag}_value")) {
+            ValueText(value)
+        }
+        if (open) {
+            ValueBubble(label, value, fraction, steps, onFraction, onDismiss = { open = false }, tag = "${tag}_bubble")
         }
     }
 }
+
+/**
+ * Une taille de police reglee dans une bulle : la valeur entiere au bout de la ligne, comme le pas-a-pas
+ * qu'elle remplace, la meme plage [min]..[max] au pas de un, et la bascule de graisse quand il y en a une.
+ */
+@Composable
+internal fun ColumnScopeMarker.FontSizeLine(
+    label: String, value: Int, min: Int, max: Int, tag: String,
+    bold: Boolean? = null, onBold: ((Boolean) -> Unit)? = null, onChange: (Int) -> Unit,
+) {
+    BubbleValueRow(
+        label = label, value = "$value", fraction = fractionOf(value, min, max),
+        onFraction = { onChange(valueOf(it, min, max)) },
+        tag = tag, steps = unitSteps(min, max), bold = bold, onBold = onBold,
+    )
+}
+
+/**
+ * Une ligne de champ du tableau de bord : son nom, la taille de son texte reglee dans une bulle, et son
+ * interrupteur. La ligne entiere bascule l'interrupteur ; la valeur garde son propre appui.
+ */
+@Composable
+internal fun ColumnScopeMarker.SwitchBubbleValueRow(
+    label: String, value: Int, min: Int, max: Int, checked: Boolean, tag: String,
+    onValue: (Int) -> Unit, onToggle: (Boolean) -> Unit,
+) {
+    SetRow(label, onClick = { onToggle(!checked) }, role = Role.Switch) {
+        BubbleValue(
+            label = label, value = "$value", fraction = fractionOf(value, min, max),
+            onFraction = { onValue(valueOf(it, min, max)) }, tag = tag, steps = unitSteps(min, max),
+        )
+        SettingsSwitch(checked)
+    }
+}
+
+/** Le nombre de crans intermediaires d'un curseur entier, au pas de un, de [min] a [max]. */
+internal fun unitSteps(min: Int, max: Int): Int = (max - min - 1).coerceAtLeast(0)
 
 /** Largeur maximale d'une bulle de ligne : celle de la bulle des points d'interet. */
 private val RowBubbleMaxWidth = 320.dp

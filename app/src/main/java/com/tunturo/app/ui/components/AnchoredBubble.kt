@@ -28,24 +28,33 @@ import androidx.compose.ui.unit.dp
 private val TailSize = 14.dp
 
 /**
- * Une bulle qui SORT d'un bouton de la colonne de droite : sa pointe le vise, et elle grandit depuis lui.
+ * Une bulle qui SORT d'un bouton de la carte : sa pointe le vise, et elle grandit depuis lui.
  *
  * La bulle des points d'interet et celle de l'enregistrement : le meme geste - un bouton qui ouvre ses
  * choix a cote de lui - et donc le meme dessin.
  *
- * L'appelant la pose contre le bord gauche du bouton, son bas contre celui du bouton (cf. MapControls).
+ * Deux sens, selon la colonne du bouton (cf. MapControls) :
+ * - colonne de droite ([opensTowardEnd] faux) : l'appelant la pose contre le bord gauche du bouton, son
+ *   bas contre celui du bouton ; elle s'etend vers la gauche et vers le haut ;
+ * - colonne de gauche ([opensTowardEnd] vrai) : contre le bord droit du bouton, son haut contre celui du
+ *   bouton ; elle s'etend vers la droite et vers le bas.
+ *
  * [content] recoit le modificateur qui borne la carte a [maxWidth] et lui laisse la place de la pointe.
  *
- * @param tailFromBottom hauteur de la pointe au-dessus du bas de la bulle : celle du centre du bouton.
+ * @param tailOffset distance de la pointe au bas de la bulle (vers la gauche) ou a son haut (vers la
+ *   droite) : celle du centre du bouton.
  */
 @Composable
 fun AnchoredBubble(
     open: Boolean,
     maxWidth: Dp,
-    tailFromBottom: Dp,
+    tailOffset: Dp,
     modifier: Modifier = Modifier,
+    opensTowardEnd: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
+    // Le point fixe de l'animation : le coin de la bulle colle au bouton.
+    val origin = if (opensTowardEnd) TransformOrigin(0f, 0f) else TransformOrigin(1f, 1f)
     AnimatedVisibility(
         visible = open,
         modifier = modifier,
@@ -59,16 +68,16 @@ fun AnchoredBubble(
                 1f at 320
             },
             initialScale = 0.25f,
-            transformOrigin = TransformOrigin(1f, 1f),
+            transformOrigin = origin,
         ) + fadeIn(tween(200)),
         exit = scaleOut(
             animationSpec = tween(260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
             targetScale = 0.2f,
-            transformOrigin = TransformOrigin(1f, 1f),
+            transformOrigin = origin,
         ) + fadeOut(tween(260)),
     ) {
         /*
-         * La bulle, et sa pointe posee A CHEVAL sur son bord droit.
+         * La bulle, et sa pointe posee A CHEVAL sur son bord du cote du bouton.
          *
          * La boite fait la largeur de la bulle plus une demi-pointe : la carte occupe la gauche, la pointe
          * s'aligne a droite, et son centre tombe donc exactement sur le bord de la carte. La rotation ne
@@ -77,11 +86,18 @@ fun AnchoredBubble(
          *
          * Dessinee APRES la carte, donc par-dessus : posee avant, le fond de la carte l'aurait recouverte.
          */
-        Box(Modifier.widthIn(max = maxWidth + TailSize / 2).padding(start = 8.dp)) {
-            content(Modifier.widthIn(max = maxWidth).padding(end = TailSize / 2))
+        val tailPadding = (tailOffset - TailSize / 2).coerceAtLeast(0.dp)
+        Box(
+            Modifier.widthIn(max = maxWidth + TailSize / 2)
+                .then(if (opensTowardEnd) Modifier.padding(end = 8.dp) else Modifier.padding(start = 8.dp)),
+        ) {
+            content(
+                Modifier.widthIn(max = maxWidth)
+                    .then(if (opensTowardEnd) Modifier.padding(start = TailSize / 2) else Modifier.padding(end = TailSize / 2)),
+            )
             Box(
-                Modifier.align(Alignment.BottomEnd)
-                    .padding(bottom = (tailFromBottom - TailSize / 2).coerceAtLeast(0.dp))
+                (if (opensTowardEnd) Modifier.align(Alignment.TopStart).padding(top = tailPadding)
+                else Modifier.align(Alignment.BottomEnd).padding(bottom = tailPadding))
                     .size(TailSize)
                     .rotate(45f)
                     .clip(RoundedCornerShape(3.dp))

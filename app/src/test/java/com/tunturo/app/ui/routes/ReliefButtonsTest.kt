@@ -117,4 +117,12 @@ class ReliefButtonsTest {
             MapGlyphs.Info, MapGlyphs.Layers,
         ).forEach { assertEquals(24f, it.viewportWidth) }
     }
+
+    @Test fun `outline is drawn at 75 percent when the halo does not sweep`() {
+        assertEquals(0.75f, reliefOutlineAlpha(alpha = 1f, sweeping = false), 1e-6f)
+    }
+
+    @Test fun `sweeping halo keeps its outline fully opaque`() {
+        assertEquals(1f, reliefOutlineAlpha(alpha = 1f, sweeping = true), 1e-6f)
+    }
 }

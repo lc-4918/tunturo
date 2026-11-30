@@ -792,6 +792,14 @@ class LocationService : Service() {
                 // Une position plus floue que le couloir de reconnaissance ne reconnait rien : elle
                 // accrocherait aussi bien la trace d'a cote, et c'est ce qu'on suivrait ensuite.
                 if (fix.accuracyM > AutoFollow.ON_TRACK_M) return@collect
+                // Le tableau de bord rouvert sur la trace qu'il suivait : reprise immediate, sans
+                // re-detection (cf. TrackWatch.resumeAfterReopen).
+                if (TrackWatch.resumeAfterReopen(fix.lat, fix.lon, fix.accuracyM.toDouble())) {
+                    FixLog.write(this@LocationService) {
+                        "trace reprise \"${TrackWatch.followed.value?.layerName}\" a la reouverture du tableau de bord"
+                    }
+                    return@collect
+                }
                 val candidates = listOfNotNull(FollowCatalog.route.value) + candidatesNear(fix.lat, fix.lon)
                 if (TrackWatch.detect(fix.lat, fix.lon, candidates, seuil, SystemClock.elapsedRealtime())) {
                     FixLog.write(this@LocationService) {

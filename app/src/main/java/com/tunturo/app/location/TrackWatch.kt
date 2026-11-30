@@ -2,6 +2,7 @@ package com.tunturo.app.location
 
 import com.tunturo.app.domain.geo.AutoFollow
 import com.tunturo.app.domain.geo.OffTrack
+import com.tunturo.app.domain.geo.TrackMeasure
 import com.tunturo.app.domain.model.Sample
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,8 +176,53 @@ object TrackWatch {
     val dashboard: StateFlow<Boolean> = _dashboard.asStateFlow()
 
     fun setDashboard(open: Boolean) {
+        if (!open) closedFollow = _followed.value?.let { ClosedFollow(it, _direction.value, _startedAtMs.value, _armed.value) }
         _dashboard.value = open
         if (!open) stop()
+    }
+
+    /** Le suivi tel qu'il etait a la fermeture du tableau de bord (cf. [resumeAfterReopen]). */
+    private data class ClosedFollow(
+        val followed: Followed,
+        val direction: Int,
+        val startedAtMs: Long?,
+        val armed: Boolean,
+    )
+
+    @Volatile private var closedFollow: ClosedFollow? = null
+
+    /**
+     * Le tableau de bord rouvert alors qu'on est toujours sur la trace qu'il suivait a sa fermeture : le
+     * suivi la reprend a la PREMIERE position, tel qu'il etait - sens, chronometre, cloche. La reconnaitre
+     * a nouveau demandait plusieurs positions (cf. [AutoFollow.detect]) : fermer puis rouvrir faisait
+     * attendre la trace qu'on suivait la seconde d'avant. Le suivi doit etre continu.
+     *
+     * Fermer retire quand meme la trace suivie, et avec elle la notification ; la reprise la rend.
+     *
+     * La position doit tomber dans le couloir de reconnaissance ([AutoFollow.ON_TRACK_M]) : plus loin,
+     * on a change de chemin entre-temps, et la detection ordinaire reprend la main. Une position trop floue
+     * pour en juger ne conclut rien : on attend la suivante. Rend vrai quand la trace est reprise.
+     */
+    @Synchronized
+    fun resumeAfterReopen(lat: Double, lon: Double, accuracyM: Double): Boolean {
+        val closed = closedFollow ?: return false
+        if (!_dashboard.value || _followed.value != null) return false
+        if (accuracyM > AutoFollow.ON_TRACK_M) return false
+        closedFollow = null
+        val projection = TrackMeasure.project(closed.followed.samples, lon, lat) ?: return false
+        if (projection.awayM > AutoFollow.ON_TRACK_M) return false
+        _followed.value = closed.followed
+        _awayM.value = projection.awayM
+        _alongM.value = projection.alongM
+        _startedAtMs.value = closed.startedAtMs
+        _direction.value = closed.direction
+        _armed.value = closed.armed
+        _bellKey.value = if (closed.armed) keyOf(closed.followed) else null
+        _alerting.value = false
+        _silenced.value = false
+        horsSeuil = 0
+        detection = AutoFollow.Detection()
+        return true
     }
 
     private val _armed = MutableStateFlow(false)

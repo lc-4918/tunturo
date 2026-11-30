@@ -324,7 +324,7 @@ class LocationControls internal constructor(
     private fun applyRecenterSetting(last: Pair<Double, Double>?) {
         if (!recentersOnStart(recenterOnStart, plannerExpanded)) { pendingCenter = false; return }
         if (last != null) {
-            controller.centerOn(last.first, last.second)
+            controller.centerOn(last.first, last.second, positionBottomCoverPx)
             pendingCenter = false
         } else {
             pendingCenter = true   // pas de position connue : on centre des que le capteur en donne une
@@ -351,8 +351,15 @@ class LocationControls internal constructor(
 
     /** Recentre la carte sur la derniere position GPS connue (bouton de recentrage). */
     fun recenterOnGps() {
-        lastUserLocation?.let { (la, lo) -> controller.centerOn(la, lo) }
+        lastUserLocation?.let { (la, lo) -> controller.centerOn(la, lo, positionBottomCoverPx) }
     }
+
+    /**
+     * Hauteur recouverte en bas de la carte par le tableau de bord, 0 sans lui : la position se centre au
+     * milieu de l'espace laisse au-dessus (cf. MapController.centerOn), a l'allumage, au bouton et dans le
+     * recentrage auto (cf. MapFollowEffect). Tenue a jour par l'ecran.
+     */
+    var positionBottomCoverPx = 0
 
     /**
      * Une position, en (lat, lon), pour ce qui se CALCULE a partir d'elle - sans rien poser sur la carte.
@@ -557,7 +564,10 @@ class LocationControls internal constructor(
      *  si le planificateur deploye l'interdit entre-temps (cf. [plannerExpanded]). */
     internal fun onFix(fix: LocationHub.Fix) {
         controller.setUserLocation(fix.lon, fix.lat, fix.accuracyM)
-        if (pendingCenter && !plannerExpanded) { controller.centerOn(fix.lat, fix.lon); pendingCenter = false }
+        if (pendingCenter && !plannerExpanded) {
+            controller.centerOn(fix.lat, fix.lon, positionBottomCoverPx)
+            pendingCenter = false
+        }
     }
 
     /**

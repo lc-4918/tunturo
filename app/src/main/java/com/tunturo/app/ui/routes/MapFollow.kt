@@ -82,6 +82,14 @@ object MapFollow {
         bubbleOpen: Boolean,
     ): Boolean = enabled && gpsActive && resumed && !plannerExpanded && !layerOpen && !bubbleOpen
 
+    /**
+     * Ordonnee du centre de l'espace laisse au-dessus de ce qui recouvre le bas de la carte (le tableau de
+     * bord), en pixels : c'est la que le recentrage pose la position, et la que se juge si elle est
+     * centree. Une hauteur recouverte aberrante (negative, ou plus grande que la carte) est bornee.
+     */
+    fun visibleCenterY(mapHeightPx: Int, bottomCoverPx: Int): Float =
+        (mapHeightPx - bottomCoverPx.coerceIn(0, mapHeightPx.coerceAtLeast(0))) / 2f
+
     /** Ce que fait l'appui sur le bouton de suivi. */
     enum class FollowTap {
         /** Allume le suivi ET recentre : ce qu'on demande en le rallumant, c'est de revenir chez soi. */
@@ -191,6 +199,9 @@ object MapFollow {
  * immobile, l'attente du geste arrivant a son terme sans qu'aucune position nouvelle ne l'y aide.
  *
  * @param layerOpen le profil d'une trace occupe le bas de l'ecran.
+ * @param bottomCoverPx la hauteur du tableau de bord affiche, 0 sans lui : la position se centre au milieu
+ * de l'espace laisse au-dessus. Ouvrir le tableau de bord recentre donc la carte dans cet espace, et le
+ * reduire ou le fermer la recentre au milieu de l'ecran entier.
  */
 @Composable
 internal fun MapFollowEffect(
@@ -203,6 +214,7 @@ internal fun MapFollowEffect(
     mapPoint: MapPointState,
     selectedMarkerId: String?,
     layerOpen: Boolean,
+    bottomCoverPx: Int,
 ) {
     /*
      * La carte suit le porteur : elle se recentre à chaque position reçue, et se tait cinq secondes après
@@ -253,13 +265,15 @@ internal fun MapFollowEffect(
         layerOpen = layerOpen,
         bubbleOpen = bubbleOpen,
     )
-    LaunchedEffect(followsPosition, location.lastUserLocation, location.lastUserGestureAt) {
+    // La hauteur du tableau de bord est une cle : il s'ouvre, se reduit ou se ferme, et la position
+    // rejoint aussitot le milieu de l'espace qui reste - le silence d'apres-geste respecte.
+    LaunchedEffect(followsPosition, location.lastUserLocation, location.lastUserGestureAt, bottomCoverPx) {
         if (!followsPosition) return@LaunchedEffect
         val (la, lo) = location.lastUserLocation ?: return@LaunchedEffect
         val gestureAt = location.lastUserGestureAt
         val wait = MapFollow.waitMs(SystemClock.elapsedRealtime(), gestureAt)
         if (wait > 0L) delay(wait)
-        controller.centerOn(la, lo)
+        controller.centerOn(la, lo, bottomCoverPx)
         // Le premier retour apres un geste est annonce : c'est le mouvement qui surprend.
         if (MapFollow.announcesReturn(gestureAt, location.announcedGestureAt)) {
             location.announcedGestureAt = gestureAt

@@ -1490,12 +1490,14 @@ class MapController {
      * haut et au-dessus de la bande du bas : la position s'affichait bien, mais decalee, et le bouton de
      * recentrage ne disparaissait pas puisqu'elle n'etait toujours pas au centre.
      */
-    private fun centeredCamera(lat: Double, lon: Double, zoom: Double? = null): CameraPosition? {
+    private fun centeredCamera(
+        lat: Double, lon: Double, zoom: Double? = null, bottomCoverPx: Int = 0,
+    ): CameraPosition? {
         val cur = map?.cameraPosition ?: return null
         return CameraPosition.Builder(cur)
             .target(LatLng(lat, lon))
             .zoom(zoom ?: cur.zoom)
-            .padding(0.0, 0.0, 0.0, 0.0)
+            .padding(0.0, 0.0, 0.0, bottomCoverPx.coerceAtLeast(0).toDouble())
             .build()
     }
 
@@ -1503,9 +1505,15 @@ class MapController {
         val cam = centeredCamera(lat, lon, zoom) ?: return
         map?.moveCamera(CameraUpdateFactory.newCameraPosition(cam))
     }
-    /** Recentre sur un point sans changer le niveau de zoom courant (bouton de recentrage GPS). */
-    fun centerOn(lat: Double, lon: Double) {
-        val cam = centeredCamera(lat, lon) ?: return
+    /**
+     * Recentre sur un point sans changer le niveau de zoom courant (bouton de recentrage GPS).
+     *
+     * [bottomCoverPx] : hauteur recouverte en bas de l'ecran (le tableau de bord) ; le point se pose alors
+     * au milieu de l'ESPACE LAISSE au-dessus, et non au milieu de l'ecran, ou il passerait pres du bord du
+     * panneau. Le decalage est porte par la camera (padding), et le prochain recentrage le redefinit.
+     */
+    fun centerOn(lat: Double, lon: Double, bottomCoverPx: Int = 0) {
+        val cam = centeredCamera(lat, lon, bottomCoverPx = bottomCoverPx) ?: return
         map?.easeCamera(CameraUpdateFactory.newCameraPosition(cam))
     }
 

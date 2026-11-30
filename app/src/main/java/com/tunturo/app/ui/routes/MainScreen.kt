@@ -490,6 +490,8 @@ fun MainScreen(
     // Le reglage de recentrage, tenu a jour comme le precedent : l'allumage du capteur ne deplace la
     // camera que si on le lui a demande, et ne touche jamais au zoom (cf. LocationControls.startGps).
     location.recenterOnStart = settings.gpsRecenterOnStart
+    // Le tableau de bord recouvre le bas : la position se centre dans l'espace laisse au-dessus.
+    location.positionBottomCoverPx = insets.dashboardPx
     /*
      * Le panneau du tableau de bord est a l'ecran. Il s'efface tant que le bas est occupe - le profil, la
      * bande deployee du planificateur, le viewer des voies, une consigne de saisie - ou qu'on l'a range
@@ -926,6 +928,7 @@ fun MainScreen(
         mapPoint = mapPoint,
         selectedMarkerId = selectedMarkerId,
         layerOpen = activeLayerId != null,
+        bottomCoverPx = insets.dashboardPx,
     )
 
     // Position écran du marqueur sélectionné. Basée sur selectedMarkerPos (connue dès le tap) et non sur la

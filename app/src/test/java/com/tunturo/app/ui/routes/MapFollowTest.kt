@@ -183,4 +183,17 @@ class MapFollowTest {
         assertFalse("meme geste deja annonce", MapFollow.announcesReturn(lastGestureAt = 1_000L, announcedGestureAt = 1_000L))
         assertTrue("nouveau geste", MapFollow.announcesReturn(lastGestureAt = 9_000L, announcedGestureAt = 1_000L))
     }
+
+    @Test fun `sans tableau de bord, la position se centre au milieu de la carte`() {
+        assertEquals(1000f, MapFollow.visibleCenterY(mapHeightPx = 2000, bottomCoverPx = 0), 0f)
+    }
+
+    @Test fun `tableau de bord ouvert, la position se centre au milieu de l'espace laisse au-dessus`() {
+        assertEquals(700f, MapFollow.visibleCenterY(mapHeightPx = 2000, bottomCoverPx = 600), 0f)
+    }
+
+    @Test fun `une hauteur recouverte aberrante est bornee`() {
+        assertEquals(1000f, MapFollow.visibleCenterY(mapHeightPx = 2000, bottomCoverPx = -50), 0f)
+        assertEquals(0f, MapFollow.visibleCenterY(mapHeightPx = 2000, bottomCoverPx = 5000), 0f)
+    }
 }

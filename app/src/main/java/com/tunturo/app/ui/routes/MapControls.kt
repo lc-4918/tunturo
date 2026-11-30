@@ -493,7 +493,9 @@ internal fun BoxScope.MapBottomRightControls(
     // image du déplacement (moveTick), comme les infobulles.
     val centerTolPx = with(density) { 16.dp.toPx() }
     val viewCenterX = maxWidthPx / 2f
-    val viewCenterY = maxHeightPx / 2f
+    // Le centre de l'espace laisse au-dessus du tableau de bord : c'est la que le recentrage pose la
+    // position (cf. MapController.centerOn).
+    val viewCenterY = MapFollow.visibleCenterY(maxHeightPx, dashboardPx)
     val positionCentered = remember(location.lastUserLocation, moveTick, idleTick, viewCenterX, viewCenterY) {
         location.lastUserLocation?.let { (la, lo) -> controller.screenOf(lo, la) }?.let { p ->
             hypot(p.x - viewCenterX, p.y - viewCenterY) <= centerTolPx

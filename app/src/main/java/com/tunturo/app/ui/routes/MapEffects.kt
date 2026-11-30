@@ -21,6 +21,7 @@ import com.tunturo.app.map.CoverageRecenter
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.RenderLayer
 import com.tunturo.app.ui.geocode.GeocodeSearchState
+import com.tunturo.app.ui.location.LocationControls
 import com.tunturo.app.ui.mappoint.MapPointState
 import com.tunturo.app.ui.measure.TrackMeasureState
 import com.tunturo.app.ui.planner.RoutePlannerState
@@ -219,9 +220,12 @@ internal fun rememberCoverageRecentering(
     settings: SettingsEntity,
     providers: List<ProviderEntity>,
     positioned: Boolean,
+    location: LocationControls,
+    disarmFollow: () -> Unit,
 ): State<Boolean> {
     val busy = remember { mutableStateOf(false) }
     val currentProviders by rememberUpdatedState(providers)
+    val currentSettings by rememberUpdatedState(settings)
     // Une fois par fond choisi, et au lancement quand la carte est posee : un rechargement du style ne
     // relance plus la sonde (il l'annulait et la reprenait au debut, ce qui pouvait la repousser sans fin).
     LaunchedEffect(settings.defaultBasemapId, positioned) {
@@ -238,6 +242,16 @@ internal fun rememberCoverageRecentering(
                 else CoverageProbe.probe(provider, viewport, zoom)
                 android.util.Log.i("CoverageRecenter", "${provider.id} zoom=$zoom vue=$viewport -> $verdict")
                 verdict
+            },
+            releaseFollow = {
+                if (currentSettings.mapFollowPosition) {
+                    // Le geste d'abord : il suspend aussitot le suivi (MapFollow.waitMs), le temps que
+                    // l'ecriture en base du reglage aboutisse ; sans lui, une position arrivee entre-temps
+                    // ramenait la carte sur le pays qu'on vient de quitter.
+                    location.noteUserGesture()
+                    disarmFollow()
+                    location.showPositionNotice(MapFollow.PositionNotice.AUTO_OFF)
+                }
             },
             fitTo = { target -> controller.fitTo(target.west, target.south, target.east, target.north) },
             onBusy = { busy.value = it },

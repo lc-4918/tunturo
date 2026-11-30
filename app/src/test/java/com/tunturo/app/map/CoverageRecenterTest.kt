@@ -30,13 +30,14 @@ class CoverageRecenterTest {
     private class Recorder {
         val busyChanges = mutableListOf<Boolean>()
         var fittedTo: Bbox? = null
+        var followReleased = false
         val busy get() = busyChanges.lastOrNull() ?: false
     }
 
     @Test fun `hors de l'emprise, le rond s'affiche des l'activation et jusqu'au recadrage`() = runTest {
         val recorder = Recorder()
         val job = launch {
-            CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.EMPTY },
+            CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.EMPTY }, { recorder.followReleased = true },
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
@@ -48,7 +49,7 @@ class CoverageRecenterTest {
 
     @Test fun `vue qui chevauche l'emprise et tuile couverte, ni rond ni deplacement`() = runTest {
         val recorder = Recorder()
-        CoverageRecenter.run(franceBounds, { spainZoom6 }, { CoverageProbe.Coverage.COVERED },
+        CoverageRecenter.run(franceBounds, { spainZoom6 }, { CoverageProbe.Coverage.COVERED }, { recorder.followReleased = true },
             { recorder.fittedTo = it }, { recorder.busyChanges += it })
         assertNull(recorder.fittedTo)
         assertFalse("le rond ne s'est jamais montre", recorder.busyChanges.contains(true))
@@ -57,7 +58,7 @@ class CoverageRecenterTest {
     @Test fun `vue qui chevauche l'emprise et tuile vide, rond le temps du deplacement seulement`() = runTest {
         val recorder = Recorder()
         val job = launch {
-            CoverageRecenter.run(franceBounds, { spainZoom6 }, { CoverageProbe.Coverage.EMPTY },
+            CoverageRecenter.run(franceBounds, { spainZoom6 }, { CoverageProbe.Coverage.EMPTY }, { recorder.followReleased = true },
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
@@ -69,7 +70,7 @@ class CoverageRecenterTest {
 
     @Test fun `sonde sans avis, le rond affiche par l'emprise disparait sans deplacement`() = runTest {
         val recorder = Recorder()
-        CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.UNKNOWN },
+        CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.UNKNOWN }, { recorder.followReleased = true },
             { recorder.fittedTo = it }, { recorder.busyChanges += it })
         assertNull(recorder.fittedTo)
         assertEquals(listOf(true, false), recorder.busyChanges)
@@ -80,7 +81,7 @@ class CoverageRecenterTest {
         val probeStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
         val job = launch {
             CoverageRecenter.run(franceBounds, { madridZoom18 },
-                { probeStarted.complete(Unit); kotlinx.coroutines.awaitCancellation() },
+                { probeStarted.complete(Unit); kotlinx.coroutines.awaitCancellation() }, { recorder.followReleased = true },
                 { recorder.fittedTo = it }, { recorder.busyChanges += it })
         }
         runCurrent()
@@ -90,5 +91,21 @@ class CoverageRecenterTest {
         runCurrent()
         assertFalse(recorder.busy)
         assertNull(recorder.fittedTo)
+    }
+
+    @Test fun `le recadrage coupe le suivi, avant de deplacer la carte`() = runTest {
+        val events = mutableListOf<String>()
+        CoverageRecenter.run(franceBounds, { madridZoom18 }, { CoverageProbe.Coverage.EMPTY },
+            { events += "release" }, { events += "fit" }, {})
+        assertEquals(listOf("release", "fit"), events)
+    }
+
+    @Test fun `sans recadrage, le suivi reste arme`() = runTest {
+        for (verdict in listOf(CoverageProbe.Coverage.COVERED, CoverageProbe.Coverage.UNKNOWN)) {
+            val recorder = Recorder()
+            CoverageRecenter.run(franceBounds, { madridZoom18 }, { verdict },
+                { recorder.followReleased = true }, { recorder.fittedTo = it }, {})
+            assertFalse("$verdict", recorder.followReleased)
+        }
     }
 }

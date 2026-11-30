@@ -15,6 +15,11 @@ import kotlinx.coroutines.delay
  *    deborde sur la France), la tuile sondee dit seule s'il faut bouger, et le rond n'apparait alors
  *    que le temps du deplacement - ou pas du tout si la tuile porte quelque chose.
  *
+ * **Le recadrage coupe le recentrage auto.** Choisir le fond d'un autre pays, c'est vouloir regarder ce
+ * pays : la carte recadree sur la Belgique etait aussitot ramenee par le suivi sur la position, en
+ * France, ou ce fond n'a rien a montrer (decision de Luc, 2026-12-01). [releaseFollow] est appele AVANT
+ * le deplacement, pour qu'aucune position recue entre-temps ne relance le suivi.
+ *
  * A part de l'effet Compose qui l'appelle : les dependances a la carte arrivent en fonctions, et la
  * sequence se verifie en temps virtuel, sans carte ni reseau.
  */
@@ -28,6 +33,7 @@ object CoverageRecenter {
      * @param bounds l'emprise du fond qui vient d'etre active.
      * @param visibleBounds la vue de la carte a cet instant, ou null si la carte n'est pas prete.
      * @param probe le verdict de la sonde sur la vue donnee.
+     * @param releaseFollow coupe le recentrage auto, juste avant le recadrage et seulement s'il a lieu.
      * @param fitTo recadre la carte sur l'emprise.
      * @param onBusy montre ou cache le rond d'attente ; toujours rappele a faux en sortie, annulation
      *   comprise (un autre fond choisi pendant l'attente relance l'effet appelant).
@@ -36,6 +42,7 @@ object CoverageRecenter {
         bounds: Bbox,
         visibleBounds: () -> Bbox?,
         probe: suspend (Bbox) -> CoverageProbe.Coverage,
+        releaseFollow: () -> Unit,
         fitTo: (Bbox) -> Unit,
         onBusy: (Boolean) -> Unit,
     ) {
@@ -46,6 +53,7 @@ object CoverageRecenter {
             if (!CoverageBounds.intersects(bounds, viewport)) onBusy(true)
             if (probe(viewport) != CoverageProbe.Coverage.EMPTY) return
             onBusy(true)
+            releaseFollow()
             fitTo(bounds)
             delay(EaseMillis)
         } finally {

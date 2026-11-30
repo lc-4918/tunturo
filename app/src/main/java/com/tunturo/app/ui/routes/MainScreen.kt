@@ -760,7 +760,11 @@ fun MainScreen(
     )
 
     // Le recadrage sur un fond national choisi hors de son pays, et le rond d'attente qui l'annonce.
-    val coverageRecentering by rememberCoverageRecentering(controller, styleTick, settings, providers, positioned)
+    val coverageRecentering by rememberCoverageRecentering(
+        controller, styleTick, settings, providers, positioned,
+        location = location,
+        disarmFollow = { vm.setMapFollowPosition(false) },
+    )
 
     // Les deux compteurs que la camera fait avancer, et les rappels qui vont avec (cf. MapCameraCallbacks).
     val ticks = rememberMapCameraCallbacks(

@@ -228,7 +228,20 @@ class LocationService : Service() {
      * "ecran seul" (cf. [BackgroundTracking]) : la position ne sert alors qu'au curseur, tant que
      * l'application est a l'ecran, et le service s'arrete quand elle passe en arriere-plan.
      */
-    private var inForeground = false
+    @Volatile private var inForeground = false
+
+    /** Toute mise a jour de la notification permanente passe par la : sur le fil principal, et seulement
+     * si le service est encore au premier plan a ce moment-la (cf. [OngoingNotificationUpdates]). */
+    private val ongoingUpdates by lazy {
+        OngoingNotificationUpdates(
+            postToMainThread = { mainHandler.post(it) },
+            isForeground = { inForeground },
+            notify = {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                runCatching { nm?.notify(NOTIF_ID, notification(notice.value)) }
+            },
+        )
+    }
 
     /**
      * L'annonce d'un suivi interrompu, portee PAR la notification permanente (cf. [StoppedAlertPlacement]) :
@@ -409,8 +422,11 @@ class LocationService : Service() {
     /** Plus de notification ni de suivi ecran eteint, le curseur reste : "Arreter", ou plus rien a suivre. */
     private fun demoteToScreenOnly() {
         FixLog.write(this) { "suivi ecran seul" }
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         inForeground = false
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        // Filet : une notification reposee hors du premier plan par une version anterieure (cf.
+        // OngoingNotificationUpdates) n'est plus rattachee au service, stopForeground ne la voit pas.
+        cancelOngoingNotification()
         releaseWakeLock()
     }
 
@@ -459,7 +475,7 @@ class LocationService : Service() {
         if (StoppedAlertPlacement.mergedIntoOngoing(inForeground, serviceStopping)) {
             stoppedAlertText = texte
             stoppedAlertRung = false
-            runCatching { nm.notify(NOTIF_ID, notification(notice.value)) }
+            ongoingUpdates.request()
             return
         }
         val ouvrir = PendingIntent.getActivity(
@@ -538,8 +554,13 @@ class LocationService : Service() {
         if (stoppedAlertText != null) {
             stoppedAlertText = null
             stoppedAlertRung = false
-            if (inForeground) runCatching { nm?.notify(NOTIF_ID, notification(notice.value)) }
+            ongoingUpdates.request()
         }
+    }
+
+    private fun cancelOngoingNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        runCatching { nm?.cancel(NOTIF_ID) }
     }
 
     override fun onDestroy() {
@@ -554,6 +575,9 @@ class LocationService : Service() {
         if (FixLog.enabled) runCatching { unregisterReceiver(screenReceiver) }
         FixLog.write(this) { "--- suivi arrete ($stopReason)" }
         releaseWakeLock()
+        // Plus de premier plan : une mise a jour encore en file sur le fil principal ne reposera rien.
+        inForeground = false
+        cancelOngoingNotification()
         // L'annonce AVANT l'arret : setTracking efface l'intention lue par postStoppedAlert.
         if (stopReason != LocationHub.StopReason.USER) postStoppedAlert(stopReason, serviceStopping = true)
         LocationHub.setTracking(false, stopReason)
@@ -895,9 +919,7 @@ class LocationService : Service() {
     /** L'enregistrement en cours ou non : la notification le dit, des qu'il change. */
     private fun watchRecording() = scope.launch {
         TrackRecorder.recording.map { it.phase == RecordingPhase.RECORDING }.distinctUntilChanged().collect {
-            if (!inForeground) return@collect
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@collect
-            runCatching { nm.notify(NOTIF_ID, notification(notice.value)) }
+            ongoingUpdates.request()
         }
     }
 
@@ -934,12 +956,8 @@ class LocationService : Service() {
 
     /** La notification suit ce qu'elle a a dire, sans etre reposee a chaque position quand rien ne change. */
     private fun watchNotice() = scope.launch {
-        notice.collect { texte ->
-            // En mode "ecran seul", il n'y a pas de notification a mettre a jour.
-            if (!inForeground) return@collect
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@collect
-            runCatching { nm.notify(NOTIF_ID, notification(texte)) }
-        }
+        // En mode "ecran seul", il n'y a pas de notification a mettre a jour (cf. ongoingUpdates).
+        notice.collect { ongoingUpdates.request() }
     }
 
     /**

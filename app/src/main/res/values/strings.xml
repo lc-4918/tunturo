@@ -879,4 +879,6 @@
     <string name="search_parent_root">Racine</string>
     <string name="dialog_delete_layer_title">Supprimer l\'itinéraire ?</string>
     <string name="dialog_delete_layer_text">%1$s sera supprimé de la bibliothèque.</string>
+    <string name="settings_group_library">Bibliothèque</string>
+    <string name="settings_section_drawer_track_stats">Statistiques de trace</string>
 </resources>

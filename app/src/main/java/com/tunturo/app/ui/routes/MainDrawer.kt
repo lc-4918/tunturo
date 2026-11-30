@@ -789,7 +789,10 @@ internal fun DrawerContent(
         )
     }
 
-    CompositionLocalProvider(LocalDefaultDiscipline provides RoutingProfile.of(settings.routingProfile)) {
+    CompositionLocalProvider(
+        LocalDefaultDiscipline provides RoutingProfile.of(settings.routingProfile),
+        LocalDrawerTrackInfos provides settings.drawerTrackInfos,
+    ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             DrawerHeader(
                 searchOpen = searchOpen,

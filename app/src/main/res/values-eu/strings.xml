@@ -877,4 +877,6 @@
     <string name="search_parent_root">Erroa</string>
     <string name="dialog_delete_layer_title">Ibilbidea ezabatu?</string>
     <string name="dialog_delete_layer_text">%1$s liburutegitik ezabatuko da.</string>
+    <string name="settings_group_library">Liburutegia</string>
+    <string name="settings_section_drawer_track_stats">Ibilbidearen estatistikak</string>
 </resources>

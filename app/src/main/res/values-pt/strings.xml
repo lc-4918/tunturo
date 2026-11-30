@@ -877,4 +877,6 @@
     <string name="search_parent_root">Raiz</string>
     <string name="dialog_delete_layer_title">Eliminar o percurso?</string>
     <string name="dialog_delete_layer_text">%1$s será eliminado da biblioteca.</string>
+    <string name="settings_group_library">Biblioteca</string>
+    <string name="settings_section_drawer_track_stats">Estatísticas do trajeto</string>
 </resources>

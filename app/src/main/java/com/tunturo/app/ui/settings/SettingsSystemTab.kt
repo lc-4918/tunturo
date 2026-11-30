@@ -191,6 +191,27 @@ import com.tunturo.app.ui.theme.TunturoIcons
     }
 
     /*
+     * Bibliotheque : ce que montrent les lignes du menu lateral. Les statistiques sous le nom de chaque
+     * trace, un interrupteur par info, comme la ligne de titre du profil ; distance et D+ par defaut.
+     */
+    GroupTitle(stringResource(R.string.settings_group_library))
+    SettingsCard {
+        AccordionLine(stringResource(R.string.settings_section_drawer_track_stats)) {
+            InfoSwitchRows(
+                listOf(
+                    "dist" to stringResource(R.string.info_name_distance),
+                    "asc" to stringResource(R.string.info_name_ascent),
+                    "desc" to stringResource(R.string.info_name_descent),
+                    "dur" to stringResource(R.string.info_name_duration),
+                    "min" to stringResource(R.string.info_name_alt_min),
+                    "max" to stringResource(R.string.info_name_alt_max),
+                ),
+                cur.drawerTrackInfos,
+            ) { vm.save(cur.copy(drawerTrackInfos = it)) }
+        }
+    }
+
+    /*
      * L'enregistrement de trace : ce que fait l'appui sur le bouton en pause. Un reglage et non plus une
      * question a chaque reprise - on reprend dix fois dans une sortie, et la reponse est toujours la meme.
      */

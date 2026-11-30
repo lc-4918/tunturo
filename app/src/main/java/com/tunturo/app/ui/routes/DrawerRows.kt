@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import com.tunturo.app.R
 import com.tunturo.app.data.db.LayerEntity
-import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.ui.settings.routingProfileIcon
 
 /*
@@ -341,19 +340,21 @@ private fun LayerRowRipple(color: Color) =
     RippleConfiguration(color = color, rippleAlpha = RippleAlpha(0.6f, 0.6f, 0.6f, 0.6f))
 
 /**
- * La ligne secondaire d'un itineraire : "163,4 km · D+ 3 121 m" ; le D+ seulement si la trace porte des
- * altitudes, rien du tout pour une couche de points. Un resultat de recherche y ajoute son dossier.
+ * La ligne secondaire d'un itineraire : "163,4 km · D+ 3 121 m" par defaut, les statistiques choisies dans
+ * les reglages (cf. [drawerTrackInfos]) ; rien du tout pour une couche de points. Un resultat de recherche
+ * y ajoute son dossier.
  */
 @Composable
 private fun layerDetails(item: DrawerItem.Layer, imperial: Boolean): String {
-    val layer = item.layer
-    val ascentLabel = stringResource(R.string.chip_ascent)
+    val labels = DrawerInfoLabels(
+        ascent = stringResource(R.string.chip_ascent),
+        descent = stringResource(R.string.chip_descent),
+        altitudeMin = stringResource(R.string.chip_alt_min),
+        altitudeMax = stringResource(R.string.chip_alt_max),
+    )
     val rootLabel = stringResource(R.string.search_parent_root)
     return buildList {
-        if (layer.hasLine) {
-            add(Format.shortDistance(layer.distance, imperial))
-            if (layer.hasZ) add("$ascentLabel ${Format.elevation(layer.ascent, imperial)}")
-        }
+        addAll(drawerTrackInfos(item.layer, LocalDrawerTrackInfos.current, imperial, labels))
         if (item.searchHit) add(item.parentFolderName ?: rootLabel)
     }.joinToString(" · ")
 }

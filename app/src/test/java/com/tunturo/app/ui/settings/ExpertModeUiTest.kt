@@ -276,7 +276,8 @@ class ExpertModeUiTest {
         assertTrue(present(R.string.settings_sw_poi_osm))
     }
 
-    /** L'ordre des boutons : itineraire, enregistrement, tableau de bord, points d'interet, recherche, mesure, retouche. */
+    /** L'ordre des boutons : itineraire, enregistrement, tableau de bord, points d'interet, recherche, mesure, retouche.
+     *  L'alerte d'eloignement n'en est plus : elle est descendue sous le symbole du repere. */
     @Test fun `les interrupteurs de la carte suivent l'ordre voulu`() {
         reglagesEnMode(expert = false)
         defileVers(app.getString(R.string.settings_sw_planner))
@@ -284,11 +285,40 @@ class ExpertModeUiTest {
             .fetchSemanticsNodes().first().positionInRoot.y
         val ordre = listOf(
             R.string.settings_sw_planner, R.string.settings_sw_recording, R.string.settings_sw_track_follow,
-            R.string.settings_section_off_track, R.string.settings_sw_poi, R.string.settings_sw_geocoding,
+            R.string.settings_sw_poi, R.string.settings_sw_geocoding,
         ).map { top(it) }
         assertTrue("ordre $ordre", ordre.zipWithNext().all { (a, b) -> a < b })
         defileVers(app.getString(R.string.settings_sw_track_edit))
         assertTrue(top(R.string.settings_sw_measure) < top(R.string.settings_sw_track_edit))
+    }
+
+    private fun alerteSousLeSymbole(expert: Boolean) {
+        reglagesEnMode(expert = expert)
+        defileVers(app.getString(R.string.settings_section_off_track))
+        fun top(res: Int) = compose.onAllNodesWithText(app.getString(res), useUnmergedTree = true)
+            .fetchSemanticsNodes().first().positionInRoot.y
+        val symbole = top(R.string.settings_label_gps_marker_style)
+        val alerte = top(R.string.settings_section_off_track)
+        assertTrue("symbole $symbole, alerte $alerte", symbole < alerte)
+    }
+
+    /** Hors mode expert : l'alerte d'eloignement a quitte les boutons de la carte, elle vient sous "Symbole". */
+    @Test fun `l'alerte d'eloignement vient sous le symbole hors mode expert`() = alerteSousLeSymbole(expert = false)
+
+    /** En mode expert : elle rejoint le groupe GPS, sous "Symbole". */
+    @Test fun `l'alerte d'eloignement rejoint le groupe GPS en mode expert`() = alerteSousLeSymbole(expert = true)
+
+    /** Systeme : le groupe Bibliotheque regle les statistiques des traces du menu lateral, distance et D+ par defaut. */
+    @Test fun `le groupe Bibliotheque regle les statistiques de trace du menu lateral`() {
+        reglagesEnMode(expert = false)
+        onglet(R.string.settings_tab_general)
+        assertTrue(present(R.string.settings_group_library))
+        compose.onNodeWithText(app.getString(R.string.settings_section_drawer_track_stats)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { present(R.string.info_name_descent) }
+        compose.onNodeWithText(app.getString(R.string.info_name_descent)).performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            runBlocking { app.repository.settings.get()?.drawerTrackInfos } == "dist,asc,desc"
+        }
     }
 
     /** Systeme, hors mode expert : pas de groupe Enregistrement. */

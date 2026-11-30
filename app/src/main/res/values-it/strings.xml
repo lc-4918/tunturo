@@ -877,4 +877,6 @@
     <string name="search_parent_root">Radice</string>
     <string name="dialog_delete_layer_title">Eliminare il percorso?</string>
     <string name="dialog_delete_layer_text">%1$s verrà eliminato dalla libreria.</string>
+    <string name="settings_group_library">Libreria</string>
+    <string name="settings_section_drawer_track_stats">Statistiche della traccia</string>
 </resources>

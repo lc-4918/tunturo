@@ -437,6 +437,10 @@ data class SettingsEntity(
     // L'aspect des boutons de la carte (cle de MapButtonStyle) : le relief "gemme" par defaut, ou l'aplat
     // historique. Reglage expert.
     val mapButtonStyle: String = "relief",
+    // Les statistiques sous le nom d'une trace, dans le menu lateral (onglet Systeme, Bibliotheque) : memes
+    // cles que titleInfos (dist, asc, desc, dur, min, max), dans cet ordre. Distance et D+ par defaut,
+    // ce que la ligne montrait avant d'etre reglable.
+    val drawerTrackInfos: String = "dist,asc",
 )
 
 /** Les valeurs de [SettingsEntity.basemapControlMode]. */

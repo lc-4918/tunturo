@@ -1477,7 +1477,7 @@ class MigrationsTest {
             "mapFollowPosition", "routeEngine", "routingUrlBrouter", "poiEnabled", "plannerHistory",
             "keepScreenOn", "poiTrackCorridorM", "poiOsmUrl", "gpsRecenterOnStart", "poiMasked",
             "dashboardHidden", "expertMode", "profileVerticalScale", "offTrackAlertActive", "mapButtonStyle",
-            "layerManagerMainGrid", "layerManagerCatalogGrid")
+            "layerManagerMainGrid", "layerManagerCatalogGrid", "drawerTrackInfos")
             .forEach { assertTrue("colonne $it absente", it in cols) }
         // La bande du planificateur ayant perdu son theme propre, sa colonne ne doit plus etre la : c'est
         // ce que verifie aussi, cote SQL, la migration 38 -> 39.
@@ -1489,4 +1489,16 @@ class MigrationsTest {
         assertTrue("opacityPct" in pcols)
     }
 
+    // ---------- 88 -> 89 : les statistiques d'une trace dans le menu lateral ----------
+
+    /** Distance et D+ sur une base deja en place, comme sur une installation neuve. */
+    @Test fun `88 vers 89 ajoute les statistiques du menu lateral, distance et D+`() {
+        val db = freshDb("m8889")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL)")
+        db.execSQL("INSERT INTO settings (id) VALUES (1)")
+        db.execSQL(MigrationSql.ADD_DRAWER_TRACK_INFOS)
+        assertEquals("dist,asc", scalar(db, "SELECT drawerTrackInfos FROM settings") { it.getString(0) })
+        assertEquals("dist,asc", SettingsEntity().drawerTrackInfos)
+        db.close()
+    }
 }

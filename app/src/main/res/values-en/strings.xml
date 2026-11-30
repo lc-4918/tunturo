@@ -877,4 +877,6 @@
     <string name="search_parent_root">Root</string>
     <string name="dialog_delete_layer_title">Delete the route?</string>
     <string name="dialog_delete_layer_text">%1$s will be removed from the library.</string>
+    <string name="settings_group_library">Library</string>
+    <string name="settings_section_drawer_track_stats">Track statistics</string>
 </resources>

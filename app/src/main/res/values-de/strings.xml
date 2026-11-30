@@ -877,4 +877,6 @@
     <string name="search_parent_root">Stammordner</string>
     <string name="dialog_delete_layer_title">Route löschen?</string>
     <string name="dialog_delete_layer_text">%1$s wird aus der Bibliothek gelöscht.</string>
+    <string name="settings_group_library">Bibliothek</string>
+    <string name="settings_section_drawer_track_stats">Streckenstatistik</string>
 </resources>

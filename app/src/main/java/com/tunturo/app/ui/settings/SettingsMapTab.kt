@@ -183,7 +183,7 @@ internal fun LazyListScope.mapTab(
         }
     }
 
-    // GPS : deux lignes, le recentrage a l'allumage puis le repere qu'on voit.
+    // GPS : le recentrage a l'allumage, le repere qu'on voit, puis l'alerte d'eloignement.
     bloc(R.string.settings_group_gps) {
         GpsMarkerSettings(cur, vm, expert = true)
     }
@@ -264,7 +264,6 @@ private fun mapButtonRows(
     { PlannerSwitch(cur, vm, revealRoutingZones) },
     { RecordingSwitch(cur, vm) },
     { DashboardSwitch(cur, vm) },
-    { OffTrackAlertSwitch(cur, vm) },
     { PoiSwitch(cur, vm) },
     {
         SwitchLine(stringResource(R.string.settings_sw_geocoding), cur.geocodingEnabled) { vm.save(cur.copy(geocodingEnabled = it)) }
@@ -522,8 +521,8 @@ private fun ringtonePickerIntent(ctx: android.content.Context, current: String):
     }
 
 /**
- * GPS : en mode expert, une rubrique de deux lignes - recentrer a l'allumage, puis le symbole du repere ;
- * hors mode expert, la seule ligne du symbole, sans titre.
+ * GPS : en mode expert, une rubrique de trois lignes - recentrer a l'allumage, le symbole du repere, puis
+ * l'alerte d'eloignement ; hors mode expert, la ligne du symbole sans titre, et l'alerte dans sa carte dessous.
  *
  * Recentrer a l'allumage, ou rester ou l'on regarde : eteint par defaut, "ou suis-je" et "emmene-moi" sont
  * deux questions distinctes. Le ZOOM ne bouge jamais, recentrage demande ou non (cf. LocationControls.startGps).
@@ -594,6 +593,16 @@ private fun ringtonePickerIntent(ctx: android.content.Context, current: String):
                 }
             }
         }
+        // L'alerte d'eloignement suit le repere de position : c'est elle aussi une affaire de GPS. En mode
+        // expert elle rejoint la carte du groupe GPS ; sinon elle a sa propre carte, juste dessous.
+        if (expert) {
+            RowDivider()
+            OffTrackAlertSwitch(cur, vm)
+        }
+    }
+    if (!expert) {
+        Spacer(Modifier.height(MapCardGap))
+        SettingsCard { OffTrackAlertSwitch(cur, vm) }
     }
     if (pickColor) {
         ColorPickerDialog(

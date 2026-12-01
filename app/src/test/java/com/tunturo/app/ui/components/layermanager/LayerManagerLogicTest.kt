@@ -123,4 +123,22 @@ class LayerManagerLogicTest {
         val ids = com.tunturo.app.data.seed.Providers.defaults().map { it.id }
         com.tunturo.app.data.db.MigrationSql.RETIRED_BASEMAP_IDS.forEach { assertFalse(it, it in ids) }
     }
+
+    // ---------------- Largeur du panneau ----------------
+
+    @Test fun `la page principale et les pages de cartes ont chacune leur largeur`() {
+        assertEquals(50, layerPanelWidthPct(catalogOpen = false, mainWidthPct = 50, catalogWidthPct = 74))
+        assertEquals(74, layerPanelWidthPct(catalogOpen = true, mainWidthPct = 50, catalogWidthPct = 74))
+    }
+
+    @Test fun `une largeur hors bornes est ramenee entre 40 et 100 %`() {
+        assertEquals(40, layerPanelWidthPct(catalogOpen = false, mainWidthPct = 10, catalogWidthPct = 74))
+        assertEquals(100, layerPanelWidthPct(catalogOpen = true, mainWidthPct = 50, catalogWidthPct = 140))
+    }
+
+    @Test fun `les largeurs par defaut sont 50 et 74 %, l'opacite 100 %`() {
+        assertEquals(50, LayerPanelBounds.DefaultMainWidthPct)
+        assertEquals(74, LayerPanelBounds.DefaultCatalogWidthPct)
+        assertEquals(100, LayerPanelBounds.DefaultOpacityPct)
+    }
 }

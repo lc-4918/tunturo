@@ -200,8 +200,9 @@ internal fun MainLayerCollection(
 
     if (grid) {
         val state = rememberLazyGridState()
+        // Une seule colonne : la page principale, etroite, montre ses cartes en grand, l'une sous l'autre.
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(GridTileMinSize), state = state,
+            columns = GridCells.Fixed(1), state = state,
             userScrollEnabled = !dragging,
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),

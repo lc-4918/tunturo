@@ -321,6 +321,21 @@ class ExpertModeUiTest {
         }
     }
 
+    /** Parcours : le groupe Gestionnaire de couches porte l'opacite, puis les deux largeurs dans leurs bulles. */
+    @Test fun `l'onglet Parcours regle l'opacite et les deux largeurs du gestionnaire de couches`() {
+        reglagesEnMode(expert = true)
+        onglet(R.string.settings_tab_routes)
+        defileVers(app.getString(R.string.settings_section_layer_manager))
+        assertTrue(present(R.string.settings_label_panel_opacity))
+        assertTrue(present(R.string.settings_label_panel_width))
+        assertTrue(present(R.string.settings_layer_width_main_short))
+        assertTrue(present(R.string.settings_layer_width_catalog_short))
+        compose.onNodeWithTag("${LayerManagerSettingsTags.CatalogWidth}_value").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("${LayerManagerSettingsTags.CatalogWidth}_bubble").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(present(R.string.settings_layer_width_catalog))
+    }
+
     /** Systeme, hors mode expert : pas de groupe Enregistrement. */
     @Test fun `le groupe Enregistrement est cache hors mode expert`() {
         reglagesEnMode(expert = false)

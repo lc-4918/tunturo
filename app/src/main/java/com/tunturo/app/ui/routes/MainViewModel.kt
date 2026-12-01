@@ -1,6 +1,5 @@
 package com.tunturo.app.ui.routes
 
-import com.tunturo.app.ui.components.layermanager.LayerPanelBounds
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -1134,12 +1133,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
-    /** Largeur du panneau (% de l'ecran), bornee (cf. LayerPanelBounds). */
-    fun setLayerPanelWidth(pct: Int) = updateSettings { it.copy(basemapControlWidthPct = pct.coerceIn(LayerPanelBounds.WidthPct)) }
-
-    /** Opacite du panneau (%), bornee (cf. LayerPanelBounds). */
-    fun setLayerPanelOpacity(pct: Int) = updateSettings { it.copy(basemapControlOpacityPct = pct.coerceIn(LayerPanelBounds.OpacityPct)) }
 
     /** Mosaique ou liste, retenue a part pour la page principale et pour les pages de cartes. */
     fun setLayerManagerGrid(mainPage: Boolean, grid: Boolean) = updateSettings {

@@ -468,7 +468,11 @@
     <string name="settings_providers_subtitle">URL, clés d\'API, niveaux de zoom</string>
     <string name="settings_label_panel_width">Largeur du panneau</string>
     <string name="settings_label_panel_opacity">Opacité du panneau</string>
-    <string name="layer_slider_title_opacity">Opacité</string>
+    <string name="settings_section_layer_manager">Gestionnaire de couches</string>
+    <string name="settings_layer_width_main_short">Principale</string>
+    <string name="settings_layer_width_catalog_short">Cartes</string>
+    <string name="settings_layer_width_main">Largeur de la page principale</string>
+    <string name="settings_layer_width_catalog">Largeur des pages de cartes</string>
     <string name="settings_label_opacity">Opacité</string>
     <string name="settings_label_smoothing">Lissage du profil</string>
     <string name="settings_label_vertical_scale">Échelle verticale</string>

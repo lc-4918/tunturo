@@ -109,14 +109,41 @@ class WatchExportSessionTest {
         assertNull(session.state.value)
     }
 
+    /**
+     * Le port est choisi HORS de la plage ephemere, comme le port fixe de la vraie montre. Un port choisi par
+     * le systeme (port 0) est pris dans cette plage, celle des connexions sortantes : entre la fermeture du
+     * premier envoi et la reouverture, une connexion d'un autre processus de test pouvait le prendre, et le
+     * second envoi echouait - l'echec intermittent des passes completes.
+     */
     @Test fun `a second export replaces the first on the same port`() {
         writeMbtiles()
-        assertTrue(session.start("Premier", tiles, provider, mbtilesFile))
-        val firstPort = session.boundPort
-        assertTrue(session.start("Second", tiles.take(1), provider, mbtilesFile))
-        assertEquals("le second envoi reprend le port du premier", firstPort, session.boundPort)
-        assertEquals("Second", session.state.value?.name)
-        assertEquals(200, get("/watch/manifest").responseCode)
+        val fixedPortSession = WatchExportSession(scope, onStarted = {}, port = freePortOutsideEphemeralRange())
+        try {
+            assertTrue(fixedPortSession.start("Premier", tiles, provider, mbtilesFile))
+            val firstPort = fixedPortSession.boundPort
+            assertTrue(fixedPortSession.start("Second", tiles.take(1), provider, mbtilesFile))
+            assertEquals("le second envoi reprend le port du premier", firstPort, fixedPortSession.boundPort)
+            assertEquals("Second", fixedPortSession.state.value?.name)
+            assertEquals(200, get("/watch/manifest", fixedPortSession.boundPort).responseCode)
+        } finally {
+            fixedPortSession.stop()
+        }
+    }
+
+    /** Un port libre sous la plage ephemere du systeme (cf. ip_local_port_range), tire au hasard. */
+    private fun freePortOutsideEphemeralRange(): Int {
+        val ephemeralLow = runCatching {
+            File("/proc/sys/net/ipv4/ip_local_port_range").readText().trim().split(Regex("\\s+")).first().toInt()
+        }.getOrDefault(32768)
+        val candidates = (10_000 until minOf(ephemeralLow, 32_768)).shuffled()
+        return candidates.first { port ->
+            runCatching {
+                java.net.ServerSocket().use { socket ->
+                    socket.reuseAddress = true
+                    socket.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port))
+                }
+            }.isSuccess
+        }
     }
 
     /** Un envoi du fond Trailmap : la fiche TileJSON puis la tuile OpenMapTiles du zoom 14 (ici des reponses enregistrees), agrandie au niveau 17,0. */

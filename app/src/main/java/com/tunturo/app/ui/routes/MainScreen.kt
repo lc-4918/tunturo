@@ -237,8 +237,6 @@ fun MainScreen(
             onReorder = { keys -> vm.reorderMainLayers(keys) },
             onToggleRelief = { vm.toggleHillshade() },
             onClose = { chromeState.basemapControlOpen = false },
-            onWidthChange = { vm.setLayerPanelWidth(it) },
-            onOpacityChange = { vm.setLayerPanelOpacity(it) },
             onGridChange = { mainPage, grid -> vm.setLayerManagerGrid(mainPage, grid) },
             onSaveProvider = { mapCatalog.saveProvider(it) },
             onDeleteProvider = { mapCatalog.deleteProvider(it) },
@@ -1594,6 +1592,14 @@ fun MainScreen(
             // Avant la premiere mesure du panneau, la largeur de l'ecran suffit a le tenir hors de vue.
             val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
             val panelOffset = remember { Animatable(screenWidthPx.toFloat()) }
+            /*
+             * La largeur du panneau, en deux temps. [measuredPanelWidthPx] suit chaque mesure, sans etre lue
+             * par la composition : ouvert, le panneau s'elargit ou se resserre en 256 ms (le « + » de ses
+             * pages de cartes), et un etat relu ici recomposait tout l'ecran de la carte a chaque image.
+             * [panelWidthPx], lui, ne bouge que panneau ferme (ou a la premiere mesure) : c'est la course
+             * qui le range hors de l'ecran.
+             */
+            val measuredPanelWidthPx = remember { intArrayOf(0) }
             var panelWidthPx by remember { mutableIntStateOf(0) }
             // Le dernier etat ouvert/ferme vu par l'effet : seul un changement de cet etat anime la fermeture.
             val lastSeenOpen = remember { booleanArrayOf(basemapOpen) }
@@ -1601,17 +1607,21 @@ fun MainScreen(
                 if (panelWidthPx == 0) return@LaunchedEffect
                 val justClosed = lastSeenOpen[0] && !basemapOpen
                 lastSeenOpen[0] = basemapOpen
+                val widthPx = measuredPanelWidthPx[0]
                 if (basemapOpen) panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation)
-                else if (BasemapPanelDragClaim.closingSlides(justClosed, panelOffset.value, panelWidthPx)) {
-                    panelOffset.animateTo(panelWidthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
-                } else panelOffset.snapTo(panelWidthPx.toFloat())
+                else if (BasemapPanelDragClaim.closingSlides(justClosed, panelOffset.value, widthPx)) {
+                    panelOffset.animateTo(widthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
+                } else panelOffset.snapTo(widthPx.toFloat())
             }
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                 Box(
                     Modifier.fillMaxHeight()
                         // Ferme, il n'existe ni pour les tests ni pour le lecteur d'ecran.
                         .then(if (basemapOpen) Modifier.testTag(BasemapPanelTag) else Modifier.clearAndSetSemantics {})
-                        .onSizeChanged { panelWidthPx = it.width }
+                        .onSizeChanged {
+                            measuredPanelWidthPx[0] = it.width
+                            if (!chromeState.basemapControlOpen || panelWidthPx == 0) panelWidthPx = it.width
+                        }
                         .then(if (!basemapSwipe || !basemapOpen) Modifier else Modifier.pointerInput(Unit) {
                             /*
                              * Le seuil se guette dans la passe Main, apres le contenu : un curseur, la grille qui
@@ -1638,7 +1648,7 @@ fun MainScreen(
                                             change.consume()
                                             dragging = false
                                             val speed = velocity.calculateVelocity().x
-                                            if (BasemapPanelSwipe.closesOnRelease(dragOffset, panelWidthPx.toFloat(), speed)) {
+                                            if (BasemapPanelSwipe.closesOnRelease(dragOffset, measuredPanelWidthPx[0].toFloat(), speed)) {
                                                 chromeState.basemapControlOpen = false
                                             } else scope.launch { panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation) }
                                         }
@@ -1659,7 +1669,7 @@ fun MainScreen(
                                         dragging = true
                                     }
                                     change.consume()
-                                    dragOffset = BasemapPanelSwipe.dragOffset(dragOffset, delta.x, panelWidthPx.toFloat())
+                                    dragOffset = BasemapPanelSwipe.dragOffset(dragOffset, delta.x, measuredPanelWidthPx[0].toFloat())
                                     val target = dragOffset
                                     scope.launch { panelOffset.snapTo(target) }
                                 }
@@ -1670,7 +1680,8 @@ fun MainScreen(
                         .graphicsLayer {
                             translationX = panelOffset.value
                             // Range hors de l'ecran : rien a dessiner.
-                            alpha = if (!basemapOpen && panelWidthPx > 0 && panelOffset.value >= panelWidthPx) 0f else 1f
+                            val widthPx = measuredPanelWidthPx[0]
+                            alpha = if (!basemapOpen && widthPx > 0 && panelOffset.value >= widthPx) 0f else 1f
                         },
                 ) {
                     LayerManagerPanel(
@@ -1678,7 +1689,8 @@ fun MainScreen(
                         providers = providers, composites = composites,
                         settings = LayerManagerSettings(
                             currentBasemapId = settings.defaultBasemapId,
-                            widthPct = settings.basemapControlWidthPct,
+                            mainWidthPct = settings.basemapControlWidthPct,
+                            catalogWidthPct = settings.layerCatalogWidthPct,
                             opacityPct = settings.basemapControlOpacityPct,
                             mainGrid = settings.layerManagerMainGrid,
                             catalogGrid = settings.layerManagerCatalogGrid,

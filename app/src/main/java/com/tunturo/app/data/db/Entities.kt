@@ -196,9 +196,9 @@ data class SettingsEntity(
     // Comment s'ouvre le gestionnaire de fonds, comme le menu lateral (cf. [sideMenuMode]) : "button" (le
     // bouton de la carte), "swipe" (glisser depuis le bord droit, sans bouton) ou "both".
     val basemapControlMode: String = BasemapControlMode.BOTH,
-    // Largeur du panneau (% de la largeur d'ecran), reglee par le curseur de son en-tete, de 40 a 100 %
-    // (cf. LayerPanelBounds).
-    val basemapControlWidthPct: Int = 69,
+    // Largeurs du gestionnaire de couches (% de la largeur d'ecran, de 40 a 100 %, cf. LayerPanelBounds) :
+    // sa page principale, puis ses pages de cartes. Reglees dans l'onglet Parcours (migration 89 -> 90).
+    val basemapControlWidthPct: Int = 50,
     // Opacité du panneau (%), appliquée telle quelle en alpha. A porté la transparence jusqu'à la
     // migration 20->21, qui a inversé les valeurs en base pour coller enfin au nom de la colonne.
     val basemapControlOpacityPct: Int = 100,
@@ -441,6 +441,8 @@ data class SettingsEntity(
     // cles que titleInfos (dist, asc, desc, dur, min, max), dans cet ordre. Distance et D+ par defaut,
     // ce que la ligne montrait avant d'etre reglable.
     val drawerTrackInfos: String = "dist,asc",
+    // La largeur des pages de cartes du gestionnaire de couches (cf. basemapControlWidthPct).
+    val layerCatalogWidthPct: Int = 74,
 )
 
 /** Les valeurs de [SettingsEntity.basemapControlMode]. */

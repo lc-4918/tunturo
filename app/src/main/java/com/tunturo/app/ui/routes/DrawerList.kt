@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -25,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -70,6 +66,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tunturo.app.R
+import com.tunturo.app.ui.components.ImportButton
+import com.tunturo.app.ui.components.ImportButtonHeight
 import com.tunturo.app.data.db.LayerEntity
 import com.tunturo.app.ui.components.CompactOutlinedTextField
 import com.tunturo.app.ui.theme.Spacing
@@ -84,7 +82,7 @@ import kotlin.math.roundToInt
  */
 
 /** Hauteur du champ de recherche et des boutons de la barre du bas. */
-internal val DrawerControlHeight = 42.dp
+internal val DrawerControlHeight = ImportButtonHeight
 
 /** Arrondi du champ de recherche et des boutons carres de la barre du bas. */
 private val DrawerControlShape = RoundedCornerShape(14.dp)
@@ -186,18 +184,7 @@ internal fun DrawerActionBar(onImport: () -> Unit, onNewFolder: () -> Unit, onSe
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
-                onClick = onImport,
-                modifier = Modifier.weight(1f).height(DrawerControlHeight).testTag("drawer_import"),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_settings_import), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_import), fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            ImportButton(onImport, Modifier.weight(1f).testTag("drawer_import"))
             BarSquareButton(rememberIconPainter(Icons.Outlined.CreateNewFolder), stringResource(R.string.label_new_folder),
                 "drawer_new_folder", onNewFolder)
             BarSquareButton(painterResource(R.drawable.ic_settings_gear), stringResource(R.string.settings_title),

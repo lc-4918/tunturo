@@ -93,9 +93,10 @@ import kotlinx.coroutines.launch
  */
 /**
  * Onglet "Parcours" : comment le calcul d'itineraire se fait - preferences de trace, coloration, moteur et
- * services. Tout y est reglage expert : la discipline par defaut et l'itineraire hors ligne sont passes sous
- * l'interrupteur du calcul d'itineraire (onglet Carte), le profil dans sa rubrique de l'onglet Carte. Hors
- * mode expert, l'onglet n'est donc pas montre (cf. SettingsScreen).
+ * services -, puis l'opacite et les largeurs du gestionnaire de couches. Tout y est reglage expert : la
+ * discipline par defaut et l'itineraire hors ligne sont passes sous l'interrupteur du calcul d'itineraire
+ * (onglet Carte), le profil dans sa rubrique de l'onglet Carte. Hors mode expert, l'onglet n'est donc pas
+ * montre (cf. SettingsScreen).
  */
 @Composable internal fun RoutesTab(cur: SettingsEntity, vm: SettingsViewModel) {
     /*
@@ -199,6 +200,8 @@ import kotlinx.coroutines.launch
             }
         }
     }
+    // L'opacite et les largeurs du gestionnaire de couches, sorties de l'en-tete du panneau.
+    if (cur.expertMode) LayerManagerSettingsGroup(cur, vm)
 }
 
 /**

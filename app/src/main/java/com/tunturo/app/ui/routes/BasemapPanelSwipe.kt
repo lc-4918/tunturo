@@ -3,6 +3,7 @@ package com.tunturo.app.ui.routes
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import com.tunturo.app.ui.components.layermanager.LayerPanelMotion
 
 /**
  * Les seuils du glissement qui ouvre et ferme le gestionnaire de fonds, au bord DROIT de l'ecran.
@@ -28,7 +29,7 @@ internal object BasemapPanelSwipe {
      * cf. ModalNavigationDrawer), pour que les deux panneaux reagissent pareil. Le ressort par defaut de
      * slideInHorizontally, plus souple, s'attardait sur la fin de course.
      */
-    val slideAnimation: AnimationSpec<Float> = tween(durationMillis = 256, easing = FastOutSlowInEasing)
+    val slideAnimation: AnimationSpec<Float> = tween(durationMillis = LayerPanelMotion.SLIDE_DURATION_MS, easing = FastOutSlowInEasing)
 
     /**
      * Un glissement parti du bord droit, de course [totalDragPx] (negative vers la gauche), ouvre-t-il ?

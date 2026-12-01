@@ -163,6 +163,9 @@ class MainScreenUiTest {
     /** Les reglages arrivent de la base par un Flow : l'ecran se recompose quand ils atterrissent. */
     private fun attend(condition: () -> Boolean) = compose.waitUntil(10_000, condition)
 
+    /** L'attente de ce qui passe par un fil hors de l'ecran (la base), sous la charge d'une passe complete. */
+    private val SLOW_WAIT_MS = 60_000L
+
     // ---------- Les reglages commandent les ornements de la carte ----------
 
     /**
@@ -835,9 +838,25 @@ class MainScreenUiTest {
 
         compose.onNodeWithContentDescription(libelle(R.string.label_new_folder)).performClick()
         attend { texte(R.string.action_create) }
-        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Alpes du Nord")
-        compose.onNodeWithText(libelle(R.string.action_create)).performClick()
+        val nameField = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        nameField.performTextInput("Alpes du Nord")
+        // La frappe arrivee dans le champ avant de valider : sans quoi "Creer" prend le nom par defaut.
         attend { texteBrut("Alpes du Nord") }
+        compose.onNodeWithText(libelle(R.string.action_create)).performClick()
+        /*
+         * L'insertion passe par l'executeur de Room, sur un fil a lui, puis revient a l'ecran par le flux des
+         * dossiers. Seul, le test la voyait en quelques dizaines de ms ; en passe complete (trois JVM de
+         * tests en parallele), elle depassait parfois les 10 s d'[attend] - l'echec intermittent connu.
+         * On attend donc la base elle-meme, puis l'ecran, chacun avec une marge large : une attente qui
+         * aboutit ne coute que le temps reel.
+         */
+        compose.waitUntil(SLOW_WAIT_MS) {
+            runBlocking { app.repository.folders.all().first() }.any { it.name == "Alpes du Nord" }
+        }
+        compose.waitUntil(SLOW_WAIT_MS) {
+            compose.onAllNodesWithText("Alpes du Nord").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
         assertFalse("plus de capitales", texteBrut("ALPES DU NORD"))
     }
 

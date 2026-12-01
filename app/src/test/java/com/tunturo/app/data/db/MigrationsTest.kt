@@ -1131,8 +1131,6 @@ class MigrationsTest {
         MigrationSql.LAYER_PANEL_DEFAULTS_69_100.forEach(db::execSQL)
         assertEquals(69, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
         assertEquals(100, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
-        assertEquals(69, SettingsEntity().basemapControlWidthPct)
-        assertEquals(100, SettingsEntity().basemapControlOpacityPct)
         db.close()
     }
 
@@ -1500,5 +1498,26 @@ class MigrationsTest {
         assertEquals("dist,asc", scalar(db, "SELECT drawerTrackInfos FROM settings") { it.getString(0) })
         assertEquals("dist,asc", SettingsEntity().drawerTrackInfos)
         db.close()
+    }
+
+    // ---------- 89 -> 90 : deux largeurs pour le gestionnaire de couches, opacite a 100 % ----------
+
+    /** Tout le monde passe a 50 % (page principale), 74 % (pages de cartes) et 100 %, une valeur choisie comprise. */
+    @Test fun `89 vers 90 pose les deux largeurs et l'opacite pleine, meme sur des valeurs choisies`() {
+        val db = freshDb("m8990")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, basemapControlWidthPct INTEGER NOT NULL, basemapControlOpacityPct INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO settings VALUES (0, 85, 40)")
+        MigrationSql.LAYER_PANEL_TWO_WIDTHS.forEach(db::execSQL)
+        assertEquals(50, scalar(db, "SELECT basemapControlWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(74, scalar(db, "SELECT layerCatalogWidthPct FROM settings") { it.getInt(0) })
+        assertEquals(100, scalar(db, "SELECT basemapControlOpacityPct FROM settings") { it.getInt(0) })
+        db.close()
+    }
+
+    @Test fun `une installation neuve a les memes valeurs que la migration 89 vers 90`() {
+        val fresh = SettingsEntity()
+        assertEquals(50, fresh.basemapControlWidthPct)
+        assertEquals(74, fresh.layerCatalogWidthPct)
+        assertEquals(100, fresh.basemapControlOpacityPct)
     }
 }

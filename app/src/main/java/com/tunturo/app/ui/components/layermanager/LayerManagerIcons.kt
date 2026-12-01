@@ -27,13 +27,6 @@ internal object LayerManagerIcons {
     private fun ImageVector.Builder.fill(pathData: String) =
         addPath(pathData = addPathNodes(pathData), fill = SolidColor(Color.Black))
 
-    /** La largeur du panneau. */
-    val PanelWidth: ImageVector by lazy {
-        icon("PanelWidth") {
-            stroke("M3,5v14M21,5v14M7,12h10M9,9l-3,3 3,3M15,9l3,3 -3,3", 2f)
-        }
-    }
-
     /** La liste, chaque ligne avec sa petite miniature. */
     val ThumbnailList: ImageVector by lazy {
         icon("ThumbnailList") {

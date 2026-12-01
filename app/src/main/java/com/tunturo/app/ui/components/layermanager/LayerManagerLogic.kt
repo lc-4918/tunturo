@@ -10,12 +10,34 @@ import com.tunturo.app.map.flagCodeFor
  * d'une carte, ce qui tient sur une ligne. Tout ce qui se teste sans dessiner est ici.
  */
 
-/** Les bornes des deux curseurs de l'en-tete, en % (cf. SettingsEntity.basemapControlWidthPct). */
+/**
+ * Les bornes et defauts de la largeur et de l'opacite du panneau, en % (cf. SettingsEntity
+ * basemapControlWidthPct, layerCatalogWidthPct et basemapControlOpacityPct). Elles se reglent dans l'onglet
+ * Parcours des reglages, plus dans le panneau : la page principale, etroite, et les pages de cartes, plus
+ * larges, ont chacune leur largeur.
+ */
 internal object LayerPanelBounds {
     val WidthPct = 40..100
     val OpacityPct = 20..100
-    const val DefaultWidthPct = 69
+    const val DefaultMainWidthPct = 50
+    const val DefaultCatalogWidthPct = 74
     const val DefaultOpacityPct = 100
+}
+
+/**
+ * La largeur du panneau selon la page montree, ramenee dans ses bornes : celle de la page principale, ou
+ * celle des pages de cartes.
+ */
+internal fun layerPanelWidthPct(catalogOpen: Boolean, mainWidthPct: Int, catalogWidthPct: Int): Int =
+    (if (catalogOpen) catalogWidthPct else mainWidthPct).coerceIn(LayerPanelBounds.WidthPct)
+
+/**
+ * Le mouvement du panneau : la courbe du menu lateral de Material (256 ms, cf. ModalNavigationDrawer). Son
+ * ouverture, sa fermeture et le passage d'une largeur a l'autre (le « + » de la page principale, le retour)
+ * la suivent toutes, pour que tout y bouge pareil.
+ */
+internal object LayerPanelMotion {
+    const val SLIDE_DURATION_MS = 256
 }
 
 /** Les trois destinations de la barre inferieure des pages de cartes. */

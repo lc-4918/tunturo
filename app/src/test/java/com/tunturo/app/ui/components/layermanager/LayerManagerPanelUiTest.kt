@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +24,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import com.tunturo.app.R
 import com.tunturo.app.data.db.CompositeEntity
@@ -59,7 +62,8 @@ class LayerManagerPanelUiTest {
     private var providers by mutableStateOf(listOf(osm, longName, relief, disabled))
     private var composites by mutableStateOf(listOf(composite))
     private var settings by mutableStateOf(
-        LayerManagerSettings("osm", widthPct = 100, opacityPct = 90, mainGrid = true, catalogGrid = true, reliefOn = false),
+        // La page principale a sa largeur par defaut (50 %) : en une colonne, ses tuiles y tiennent a l'ecran.
+        LayerManagerSettings("osm", mainWidthPct = 50, catalogWidthPct = 100, opacityPct = 90, mainGrid = true, catalogGrid = true, reliefOn = false),
     )
     private val selected = mutableListOf<String>()
     private val reorders = mutableListOf<List<String>>()
@@ -77,8 +81,6 @@ class LayerManagerPanelUiTest {
             onReorder = { reorders += it },
             onToggleRelief = { settings = settings.copy(reliefOn = !settings.reliefOn) },
             onClose = { closed = true },
-            onWidthChange = { settings = settings.copy(widthPct = it) },
-            onOpacityChange = { settings = settings.copy(opacityPct = it) },
             onGridChange = { main, grid ->
                 gridChanges += main to grid
                 settings = if (main) settings.copy(mainGrid = grid) else settings.copy(catalogGrid = grid)
@@ -99,7 +101,11 @@ class LayerManagerPanelUiTest {
         compose.waitForIdle()
     }
 
-    private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    /** Le noeud est-il a l'ecran : present, et hors de la page composee d'avance mais cachee (cf. HiddenPage). */
+    private fun exists(tag: String) = shownNodes(tag).isNotEmpty()
+
+    private fun shownNodes(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+        .filter { node -> generateSequence(node.parent) { it.parent }.none { it.config.getOrNull(SemanticsProperties.TestTag) == LayerManagerTags.HiddenPage } }
 
     private fun openCatalog() {
         compose.onNodeWithTag(LayerManagerTags.Add).performClick()
@@ -112,15 +118,17 @@ class LayerManagerPanelUiTest {
         panel()
         listOf(LayerManagerTags.Relief, LayerManagerTags.Add, LayerManagerTags.ViewToggle).forEach { assertTrue(it, exists(it)) }
         compose.onNodeWithContentDescription(string(R.string.action_close)).assertIsDisplayed()
-        listOf(LayerManagerTags.Back, LayerManagerTags.Opacity, LayerManagerTags.Width, LayerManagerTags.BottomBar)
-            .forEach { assertFalse(it, exists(it)) }
+        listOf(LayerManagerTags.Back, LayerManagerTags.BottomBar).forEach { assertFalse(it, exists(it)) }
     }
 
-    @Test fun `les pages de cartes portent retour, opacite, largeur et bascule, et la barre du bas`() {
+    @Test fun `les pages de cartes portent retour et bascule, sans curseurs, et la barre du bas`() {
         panel()
         openCatalog()
-        listOf(LayerManagerTags.Back, LayerManagerTags.Opacity, LayerManagerTags.Width, LayerManagerTags.ViewToggle,
-            LayerManagerTags.BottomBar).forEach { assertTrue(it, exists(it)) }
+        listOf(LayerManagerTags.Back, LayerManagerTags.ViewToggle, LayerManagerTags.BottomBar).forEach { assertTrue(it, exists(it)) }
+        // L'opacite et la largeur se reglent dans l'onglet Parcours des reglages, plus dans l'en-tete.
+        listOf(string(R.string.settings_label_panel_opacity), string(R.string.settings_label_panel_width)).forEach {
+            assertTrue(it, compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isEmpty())
+        }
         listOf(LayerManagerTags.Relief, LayerManagerTags.Add).forEach { assertFalse(it, exists(it)) }
         compose.onNodeWithTag(LayerManagerTags.Back).performClick()
         compose.waitForIdle()
@@ -176,33 +184,76 @@ class LayerManagerPanelUiTest {
         assertTrue(exists(LayerManagerTags.Add))
     }
 
-    @Test fun `le curseur d'opacite s'ouvre en info-bulle et se ferme`() {
+    private fun panelBounds() = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot
+
+    /** Largeur visible du panneau en dp, de son bord gauche au bord droit de l'ecran de 360 dp des tests. */
+    private fun panelWidthDp() = 360f - with(compose.density) { panelBounds().left.toDp().value }
+
+    /** Largeur de mise en page du panneau en dp. */
+    private fun panelLayoutWidthDp() = with(compose.density) { panelBounds().width.toDp().value }
+
+    @Test fun `chaque page a sa largeur, le plus elargit le panneau et le retour le resserre`() {
+        settings = settings.copy(mainWidthPct = 50, catalogWidthPct = 74)
         panel()
+        assertEquals(180f, panelWidthDp(), 1f)
         openCatalog()
-        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        assertEquals(266.4f, panelWidthDp(), 1f)
+        compose.onNodeWithTag(LayerManagerTags.Back).performClick()
         compose.waitForIdle()
-        assertTrue(exists(LayerManagerTags.SliderPopup))
-        assertTrue(exists("${LayerManagerTags.Opacity}_slider"))
-        // Le tap hors de l'info-bulle la ferme (fenetre focalisable, cf. PopupProperties) ; sous Robolectric,
-        // qui ne livre pas ce tap a la fenetre de l'info-bulle, on retouche son bouton.
-        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
-        compose.waitForIdle()
-        assertFalse(exists(LayerManagerTags.SliderPopup))
-        assertTrue(exists(LayerManagerTags.Back))
+        assertEquals(180f, panelWidthDp(), 1f)
     }
 
-    @Test fun `chaque info-bulle de curseur commence par une ligne icone et titre`() {
+    /** Le passage d'une largeur a l'autre suit le mouvement de l'ouverture du panneau, sans saut. */
+    @Test fun `le plus elargit le panneau progressivement, en 256 ms`() {
+        settings = settings.copy(mainWidthPct = 50, catalogWidthPct = 74)
+        panel()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(LayerManagerTags.Add).performClick()
+        compose.mainClock.advanceTimeBy(LayerPanelMotion.SLIDE_DURATION_MS / 2L)
+        val midway = panelWidthDp()
+        assertTrue("a mi-course : $midway", midway > 181f && midway < 265f)
+        // La mosaique est la des l'appui, et se remet en page avec le panneau qui s'elargit.
+        assertEquals(midway, panelLayoutWidthDp(), 1f)
+        assertTrue(exists(LayerManagerTags.Back))
+        assertTrue(exists("layer_catalog_grid"))
+        compose.mainClock.advanceTimeBy(LayerPanelMotion.SLIDE_DURATION_MS.toLong())
+        assertEquals(266.4f, panelWidthDp(), 1f)
+    }
+
+    /** Composee d'avance une fois le panneau ouvert, la page de cartes reste cachee et muette sous la principale. */
+    @Test fun `la page de cartes composee d'avance ne se montre ni ne se touche depuis la page principale`() {
+        panel()
+        assertFalse("cachee pour le lecteur d'ecran", exists("layer_catalog_grid"))
+        assertTrue(exists("layer_main_grid"))
+        openCatalog()
+        assertTrue(exists("layer_catalog_grid"))
+        assertFalse(exists("layer_main_grid"))
+    }
+
+    /** Ferme sur une page de cartes, il sort a sa largeur et reprend celle de la page principale une fois sorti. */
+    @Test fun `ferme sur une page de cartes, il se rouvre a la largeur de la page principale`() {
+        settings = settings.copy(mainWidthPct = 50, catalogWidthPct = 74)
         panel()
         openCatalog()
-        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
+        compose.mainClock.autoAdvance = false
+        panelOpen = false
+        compose.mainClock.advanceTimeBy(LayerPanelMotion.SLIDE_DURATION_MS / 2L)
+        assertEquals("pas de saut pendant la sortie", 266.4f, panelWidthDp(), 1f)
+        compose.mainClock.advanceTimeBy(LayerPanelMotion.SLIDE_DURATION_MS.toLong())
+        compose.mainClock.autoAdvance = true
+        panelOpen = true
         compose.waitForIdle()
-        assertTrue(exists("${LayerManagerTags.Opacity}_title"))
-        assertTrue(compose.onAllNodesWithText(string(R.string.layer_slider_title_opacity)).fetchSemanticsNodes().isNotEmpty())
-        compose.onNodeWithTag(LayerManagerTags.Opacity).performClick()
-        compose.onNodeWithTag(LayerManagerTags.Width).performClick()
-        compose.waitForIdle()
-        assertTrue(exists("${LayerManagerTags.Width}_title"))
-        assertTrue(compose.onAllNodesWithText(string(R.string.settings_label_panel_width)).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(180f, panelWidthDp(), 1f)
+        assertTrue(exists(LayerManagerTags.Add))
+    }
+
+    @Test fun `la mosaique de la page principale n'a qu'une colonne, meme a pleine largeur`() {
+        settings = settings.copy(mainWidthPct = 100)
+        panel()
+        val first = compose.onNodeWithTag("layer_tile_provider:osm").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithTag("layer_tile_provider:long").fetchSemanticsNode().boundsInRoot
+        assertEquals(first.left, second.left, 0.5f)
+        assertTrue("l'une sous l'autre", second.top >= first.bottom)
     }
 
     @Test fun `la bascule montre le mode vise et se retient a part pour chaque page`() {
@@ -283,7 +334,7 @@ class LayerManagerPanelUiTest {
     }
 
     @Test fun `a 40 %, l'interrupteur reste visible et dans le panneau malgre un nom tres long`() {
-        settings = settings.copy(catalogGrid = false, widthPct = 40)
+        settings = settings.copy(catalogGrid = false, catalogWidthPct = 40)
         panel()
         openCatalog()
         val panelBounds = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot
@@ -295,7 +346,7 @@ class LayerManagerPanelUiTest {
     }
 
     @Test fun `les libelles de la barre du bas tombent quand le panneau est etroit`() {
-        settings = settings.copy(widthPct = 40)
+        settings = settings.copy(catalogWidthPct = 40)
         panel()
         openCatalog()
         assertFalse(exists(LayerManagerTags.tabLabel(CatalogTab.OFFLINE)))
@@ -316,7 +367,7 @@ class LayerManagerPanelUiTest {
 
     /** Les libelles tiennent des qu'ils entrent sur une ligne, avec une petite marge : a 75 % sur 360 dp, oui. */
     @Test fun `les libelles de la barre du bas s'affichent tant qu'ils tiennent sur une ligne`() {
-        settings = settings.copy(widthPct = 75)
+        settings = settings.copy(catalogWidthPct = 75)
         panel()
         openCatalog()
         CatalogTab.entries.forEach { compose.onNodeWithTag(LayerManagerTags.tabLabel(it), useUnmergedTree = true).assertIsDisplayed() }
@@ -346,7 +397,7 @@ class LayerManagerPanelUiTest {
 
     @Test fun `a 70 % de largeur, le titre OpenStreetMap tient sur une ligne`() {
         providers = providers.map { if (it.id == "osm") it.copy(name = "OpenStreetMap") else it }
-        settings = settings.copy(widthPct = 70)
+        settings = settings.copy(catalogWidthPct = 70)
         panel()
         openCatalog()
         val title = compose.onNodeWithTag("layer_title_provider:osm", useUnmergedTree = true).fetchSemanticsNode()
@@ -382,24 +433,40 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag(LayerManagerTags.scope(OnlineScope.WORLD)).assertIsNotSelected()
     }
 
-    @Test fun `Creer se pose a gauche sur la page des composites, et Importer et Telecharger a droite hors ligne`() {
+    @Test fun `chaque page de cartes a son plus tout a droite, et Importer juste avant hors ligne`() {
         panel()
         openCatalog()
         val panelBounds = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot
+        val addOnline = compose.onNodeWithTag(LayerManagerTags.ActionAddOnline).fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
         compose.waitForIdle()
-        val create = compose.onNodeWithTag(LayerManagerTags.ActionCreate)
-        create.assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithText(string(R.string.action_create), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(create.fetchSemanticsNode().boundsInRoot.right < panelBounds.center.x)
+        // Le « + » des composites, a la place de l'ancienne puce Creer : une icone decrite, sans libelle.
+        compose.onNodeWithContentDescription(string(R.string.layer_action_create_composite)).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(string(R.string.action_create), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val create = compose.onNodeWithTag(LayerManagerTags.ActionCreate).fetchSemanticsNode().boundsInRoot
+        assertEquals("meme place que le plus des cartes en ligne", addOnline.right, create.right, 0.5f)
         compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
         compose.waitForIdle()
-        listOf(LayerManagerTags.ActionImport, LayerManagerTags.ActionDownload).forEach {
-            assertTrue(it, compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left > panelBounds.center.x)
-        }
-        // Des icones seules, decrites pour le lecteur d'ecran.
-        compose.onNodeWithContentDescription(string(R.string.action_import)).assertIsDisplayed()
+        // Le telechargement d'une zone : le « + » de la page, a la meme place.
         compose.onNodeWithContentDescription(string(R.string.offline_action_download)).assertIsDisplayed()
+        val download = compose.onNodeWithTag(LayerManagerTags.ActionDownload).fetchSemanticsNode().boundsInRoot
+        assertEquals(addOnline.right, download.right, 0.5f)
+        // "Importer", comme l'option "Exporter" du menu d'une trace (icone et libelle), juste a gauche du « + ».
+        compose.onNodeWithText(string(R.string.action_import), useUnmergedTree = true).assertIsDisplayed()
+        val import = compose.onNodeWithTag(LayerManagerTags.ActionImport).fetchSemanticsNode().boundsInRoot
+        assertTrue("a droite", import.center.x > panelBounds.center.x)
+        val gapDp = with(compose.density) { (download.left - import.right).toDp().value }
+        assertTrue("juste avant le plus : $gapDp dp", gapDp in 0f..12f)
+    }
+
+    @Test fun `le plus des composites ouvre l'editeur d'un nouveau composite`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(LayerManagerTags.ActionCreate).performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(string(R.string.dialog_composite_title), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun `la barre du bas passe aux composites, avec le bouton de creation`() {
@@ -471,8 +538,7 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag(ExpandButtonTag).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.offline_thumb_expand)).assertIsDisplayed()
         // Dans l'angle bas droit de la miniature.
-        val thumbnail = compose.onAllNodesWithTag(ThumbnailTag, useUnmergedTree = true).fetchSemanticsNodes()
-            .map { it.boundsInRoot }.maxBy { it.width }
+        val thumbnail = shownNodes(ThumbnailTag).map { it.boundsInRoot }.maxBy { it.width }
         val button = compose.onNodeWithTag(ExpandButtonTag).fetchSemanticsNode().boundsInRoot
         assertTrue(button.right <= thumbnail.right && button.bottom <= thumbnail.bottom)
         assertTrue(button.left > thumbnail.center.x && button.top > thumbnail.center.y)

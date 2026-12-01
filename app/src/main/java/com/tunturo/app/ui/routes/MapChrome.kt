@@ -342,15 +342,21 @@ internal val MapControlSpacing = 24.dp
 internal val MyLocationDotSize = 9.dp
 
 /**
- * L'encre de la barre d'echelle, posee sans fond sur la carte : noire cernee d'un halo blanc en theme clair,
- * blanche portant une ombre noire decalee vers le bas a droite en theme sombre.
- * [shadowOffset] nul = halo tout autour ; sinon, decalage de l'ombre (en x comme en y).
+ * L'encre de la barre d'echelle, posee sans fond sur la carte : noire cernee d'un halo blanc opaque en theme
+ * clair ; blanche en theme sombre, sur un leger cerne noir et une ombre noire decalee vers le bas a droite.
+ * [outlineWidth] nul = pas de cerne ; [shadowOffset] nul = pas d'ombre (decalage en x comme en y).
+ * Premiere version (halo 1,5 dp a 85 %, ombre seule 1 dp a 60 %) jugee pas assez lisible par Luc ; la
+ * seconde (trait 2,5 dp, texte gras 12 sp) jugee moche : on garde le trait fin et l'opacite renforcee.
  */
-internal data class ScaleBarInk(val ink: Color, val outline: Color, val outlineWidth: Dp, val shadowOffset: Dp)
+internal data class ScaleBarInk(
+    val ink: Color, val outline: Color, val outlineWidth: Dp, val shadow: Color, val shadowOffset: Dp,
+)
 
 internal fun scaleBarInk(dark: Boolean): ScaleBarInk =
-    if (dark) ScaleBarInk(ink = Color.White, outline = Color.Black.copy(alpha = 0.6f), outlineWidth = 0.dp, shadowOffset = 1.dp)
-    else ScaleBarInk(ink = Color.Black, outline = Color.White.copy(alpha = 0.85f), outlineWidth = 1.5.dp, shadowOffset = 0.dp)
+    if (dark) ScaleBarInk(ink = Color.White, outline = Color.Black.copy(alpha = 0.55f), outlineWidth = 1.dp,
+        shadow = Color.Black.copy(alpha = 0.9f), shadowOffset = 1.5.dp)
+    else ScaleBarInk(ink = Color.Black, outline = Color.White, outlineWidth = 1.5.dp,
+        shadow = Color.Transparent, shadowOffset = 0.dp)
 
 @SuppressLint("DefaultLocale")
 @Composable
@@ -376,24 +382,26 @@ internal fun ScaleBar(
     Column(
         // Plus de fond : le halo (ou l'ombre) suffit a detacher le trait de la carte. Le padding garde la
         // place du halo pour qu'il ne soit pas rogne au bord.
-        modifier.padding(horizontal = 2.dp, vertical = 1.dp),
+        modifier.padding(horizontal = 3.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // lineHeight réduit sous fontSize : resserre vraiment la boîte du texte (hauteur réservée), au lieu
         // de juste déplacer son rendu. Décalé vers le bas de la moitié de la hauteur des ticks pour que le
         // texte descende plus bas que leur extrémité haute (sans quoi il reste entièrement au-dessus).
-        val textStyle = TextStyle(
+        // Fusionne avec le style courant : un TextStyle neuf perdrait la police de l'interface (Outfit).
+        val textStyle = LocalTextStyle.current.merge(TextStyle(
             fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 0.8f).sp, fontWeight = FontWeight.Medium,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
-        )
+        ))
         Box(Modifier.offset(y = tickHeightDp / 2)) {
+            if (look.shadowOffset > 0.dp) {
+                Text(label, color = look.shadow, style = textStyle,
+                    modifier = Modifier.offset(look.shadowOffset, look.shadowOffset))
+            }
             if (look.outlineWidth > 0.dp) {
                 val outlinePx = with(density) { (look.outlineWidth * 2).toPx() }
                 Text(label, color = look.outline,
                     style = textStyle.copy(drawStyle = Stroke(width = outlinePx, join = StrokeJoin.Round)))
-            } else {
-                Text(label, color = look.outline, style = textStyle,
-                    modifier = Modifier.offset(look.shadowOffset, look.shadowOffset))
             }
             Text(label, color = look.ink, style = textStyle)
         }
@@ -404,14 +412,16 @@ internal fun ScaleBar(
                 moveTo(half, 0f); lineTo(half, size.height - half)
                 lineTo(size.width - half, size.height - half); lineTo(size.width - half, 0f)
             }
-            if (look.outlineWidth > 0.dp) {
-                drawPath(bracket, look.outline, style = Stroke(
-                    width = (strokeWidth + look.outlineWidth * 2).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            } else {
+            if (look.shadowOffset > 0.dp) {
                 val shift = look.shadowOffset.toPx()
                 translate(shift, shift) {
-                    drawPath(bracket, look.outline, style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Square))
+                    drawPath(bracket, look.shadow, style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Square))
                 }
+            }
+            if (look.outlineWidth > 0.dp) {
+                // Bouts et angles nets, comme le trait : un halo arrondi empatait la barre.
+                drawPath(bracket, look.outline, style = Stroke(
+                    width = (strokeWidth + look.outlineWidth * 2).toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter))
             }
             drawPath(bracket, look.ink, style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Square))
         }

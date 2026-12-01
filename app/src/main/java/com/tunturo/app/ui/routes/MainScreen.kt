@@ -1176,7 +1176,7 @@ fun MainScreen(
                     val bottomBarPx = insets.bottomBarPx
                     val base = Modifier.align(Alignment.BottomStart)
                     ScaleBar(controller, idleTick, maxWidthPx = constraints.maxWidth * 0.40f,
-                        bg = chromeBg, fg = chromeFg,
+                        dark = chrome.dark,
                         modifier = (if (bottomBarPx > 0) base.padding(bottom = with(density) { bottomBarPx.toDp() } + 8.dp)
                             else base.padding(bottom = 8.dp).navigationBarsPadding()).padding(start = 16.dp))
                 }

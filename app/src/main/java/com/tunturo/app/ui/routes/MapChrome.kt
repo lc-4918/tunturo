@@ -29,6 +29,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -335,11 +341,22 @@ internal val MapControlSpacing = 24.dp
  */
 internal val MyLocationDotSize = 9.dp
 
+/**
+ * L'encre de la barre d'echelle, posee sans fond sur la carte : noire cernee d'un halo blanc en theme clair,
+ * blanche portant une ombre noire decalee vers le bas a droite en theme sombre.
+ * [shadowOffset] nul = halo tout autour ; sinon, decalage de l'ombre (en x comme en y).
+ */
+internal data class ScaleBarInk(val ink: Color, val outline: Color, val outlineWidth: Dp, val shadowOffset: Dp)
+
+internal fun scaleBarInk(dark: Boolean): ScaleBarInk =
+    if (dark) ScaleBarInk(ink = Color.White, outline = Color.Black.copy(alpha = 0.6f), outlineWidth = 0.dp, shadowOffset = 1.dp)
+    else ScaleBarInk(ink = Color.Black, outline = Color.White.copy(alpha = 0.85f), outlineWidth = 1.5.dp, shadowOffset = 0.dp)
+
 @SuppressLint("DefaultLocale")
 @Composable
 internal fun ScaleBar(
     controller: MapController, tick: Int, maxWidthPx: Float,
-    bg: Color, fg: Color, modifier: Modifier = Modifier,
+    dark: Boolean, modifier: Modifier = Modifier,
 ) {
     if (maxWidthPx <= 0f) return
     val cam = remember(tick) { controller.cameraState() }
@@ -354,27 +371,49 @@ internal fun ScaleBar(
     val label = if (nice >= 1000) {
         val km = nice / 1000.0; (if (km % 1.0 == 0.0) "${km.toInt()}" else String.format("%.1f", km)) + " km"
     } else "${nice.toInt()} m"
-    val strokeColor = fg.copy(alpha = 0.7f)
-    val bgAlpha = 0.7f
+    val look = scaleBarInk(dark)
+    val strokeWidth = 2.dp
     Column(
-        // Padding du haut supprimé (le fond ne doit pas déborder au-dessus du texte) ; celui du bas
-        // reste pour ne pas coller le trait horizontal au bord de la carte.
-        modifier.background(bg.copy(alpha = bgAlpha)).padding(start = 2.dp, end = 2.dp, top = 0.dp, bottom = 1.dp),
+        // Plus de fond : le halo (ou l'ombre) suffit a detacher le trait de la carte. Le padding garde la
+        // place du halo pour qu'il ne soit pas rogne au bord.
+        modifier.padding(horizontal = 2.dp, vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // lineHeight réduit sous fontSize : resserre vraiment la boîte du texte (hauteur réservée), au lieu
         // de juste déplacer son rendu. Décalé vers le bas de la moitié de la hauteur des ticks pour que le
         // texte descende plus bas que leur extrémité haute (sans quoi il reste entièrement au-dessus).
-        Text(
-            label, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 0.8f).sp, color = fg,
-            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.offset(y = tickHeightDp / 2),
+        val textStyle = TextStyle(
+            fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 0.8f).sp, fontWeight = FontWeight.Medium,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
         )
-        Box(Modifier.width(barDp).height(tickHeightDp)) {
+        Box(Modifier.offset(y = tickHeightDp / 2)) {
+            if (look.outlineWidth > 0.dp) {
+                val outlinePx = with(density) { (look.outlineWidth * 2).toPx() }
+                Text(label, color = look.outline,
+                    style = textStyle.copy(drawStyle = Stroke(width = outlinePx, join = StrokeJoin.Round)))
+            } else {
+                Text(label, color = look.outline, style = textStyle,
+                    modifier = Modifier.offset(look.shadowOffset, look.shadowOffset))
+            }
+            Text(label, color = look.ink, style = textStyle)
+        }
+        Canvas(Modifier.width(barDp).height(tickHeightDp)) {
             // trait horizontal en bas, traits verticaux qui ne remontent qu'au-dessus (jamais sous la ligne)
-            Box(Modifier.fillMaxWidth().height(2.dp).align(Alignment.BottomCenter).background(strokeColor))
-            Box(Modifier.width(2.dp).height(tickHeightDp).align(Alignment.BottomStart).background(strokeColor))
-            Box(Modifier.width(2.dp).height(tickHeightDp).align(Alignment.BottomEnd).background(strokeColor))
+            val half = strokeWidth.toPx() / 2
+            val bracket = Path().apply {
+                moveTo(half, 0f); lineTo(half, size.height - half)
+                lineTo(size.width - half, size.height - half); lineTo(size.width - half, 0f)
+            }
+            if (look.outlineWidth > 0.dp) {
+                drawPath(bracket, look.outline, style = Stroke(
+                    width = (strokeWidth + look.outlineWidth * 2).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            } else {
+                val shift = look.shadowOffset.toPx()
+                translate(shift, shift) {
+                    drawPath(bracket, look.outline, style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Square))
+                }
+            }
+            drawPath(bracket, look.ink, style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Square))
         }
     }
 }

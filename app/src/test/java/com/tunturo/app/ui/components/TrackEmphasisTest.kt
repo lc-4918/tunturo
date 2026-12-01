@@ -45,7 +45,7 @@ class TrackEmphasisTest {
 
     @Test fun `shadow is a little wider than the casing it underlines`() {
         val shadow = TrackEmphasis.shadowStops(4f)
-        val casing = HighlightWidth.casingStops(4f)
+        val casing = TrackEmphasis.casingStops(4f)
         shadow.zip(casing).forEach { (s, c) -> assertTrue(s.second > c.second) }
     }
 
@@ -54,6 +54,7 @@ class TrackEmphasisTest {
         val stopsByTrack = listOf<(Float) -> List<Pair<Float, Float>>>(
             HighlightWidth::lineStops, HighlightWidth::casingStops,
             TrackEmphasis::routeCasingStops, TrackEmphasis::shadowStops,
+            TrackEmphasis::lineStops, TrackEmphasis::casingStops,
         )
         stopsByTrack.forEach { stops ->
             stops(3f).zip(stops(6f)).forEach { (thin, thick) -> assertEquals(thin.second * 2, thick.second, 1e-4f) }
@@ -61,6 +62,21 @@ class TrackEmphasisTest {
         assertEquals(TrackEmphasis.shadowBlurDp(3f) * 2, TrackEmphasis.shadowBlurDp(6f), 1e-4f)
         assertEquals(TrackEmphasis.shineBlurDp(3f) * 2, TrackEmphasis.shineBlurDp(6f), 1e-4f)
         assertArrayEquals(TrackEmphasis.shadowTranslateDp(3f).map { it * 2 }.toTypedArray(), TrackEmphasis.shadowTranslateDp(6f))
+    }
+
+    /**
+     * Une trace au premier plan s'elargit moins que l'enregistrement ou qu'un segment, jamais moins que la
+     * trace au repos, et son lisere la borde a tout zoom.
+     */
+    @Test fun `foreground trace is widened less than a highlight`() {
+        var zoom = 3f
+        while (zoom <= 18f) {
+            val line = HighlightWidth.at(TrackEmphasis.lineStops(4f), zoom)
+            assertTrue("zoom $zoom", line >= 4f)
+            assertTrue("zoom $zoom", line <= HighlightWidth.at(HighlightWidth.lineStops(4f), zoom))
+            assertTrue("zoom $zoom", HighlightWidth.at(TrackEmphasis.casingStops(4f), zoom) > line)
+            zoom += 0.5f
+        }
     }
 
     /** La largeur par defaut garde le rendu qu'elle avait avant le passage en proportion. */

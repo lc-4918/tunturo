@@ -217,9 +217,24 @@ object TrackEmphasis {
     /** Ce que l'ombre ajoute au lisere, en largeurs de trace : elle deborde a peine sous le flou. */
     private const val SHADOW_EXTRA = 0.25f
 
+    // Le trait mis au premier plan, en largeurs de trace : moins elargi que l'enregistrement ou qu'un
+    // segment (1,75), qui faisait une trace selectionnee trop epaisse. Lisere d'environ 0,45 de chaque cote.
+    private const val LINE_LOW = 1f
+    private const val LINE_FULL = 1.3f
+    private const val CASING_LOW = 1.3f
+    private const val CASING_FULL = 2.2f
+
+    /** Les paliers du trait d'une trace au premier plan, (zoom, largeur en dp), pour une trace de [trackDp]. */
+    fun lineStops(trackDp: Float): List<Pair<Float, Float>> =
+        listOf(HighlightWidth.LOW_ZOOM to trackDp * LINE_LOW, HighlightWidth.FULL_ZOOM to trackDp * LINE_FULL)
+
+    /** Les paliers de son lisere blanc. */
+    fun casingStops(trackDp: Float): List<Pair<Float, Float>> =
+        listOf(HighlightWidth.LOW_ZOOM to trackDp * CASING_LOW, HighlightWidth.FULL_ZOOM to trackDp * CASING_FULL)
+
     /** Les paliers de l'ombrage, (zoom, largeur en dp), pour une trace de largeur [trackDp]. */
     fun shadowStops(trackDp: Float): List<Pair<Float, Float>> =
-        HighlightWidth.casingStops(trackDp).map { (zoom, width) -> zoom to width + trackDp * SHADOW_EXTRA }
+        casingStops(trackDp).map { (zoom, width) -> zoom to width + trackDp * SHADOW_EXTRA }
 
     /** Flou de la brillance de la trace suivie, en dp. */
     fun shineBlurDp(trackDp: Float): Float = trackDp * SHINE_BLUR

@@ -677,7 +677,7 @@ class MapController {
         else {
             s.addSource(GeoJsonSource(slopeSrc(r.key), geo))
             val layer = slopeLineLayer(slopeLayerId(r.key), slopeSrc(r.key))
-            if (r.key in widenedKeys) layer.setProperties(highlightWidth(HighlightWidth.lineStops(trackWidthDp)))
+            if (r.key in widenedKeys) layer.setProperties(highlightWidth(TrackEmphasis.lineStops(trackWidthDp)))
             if (s.getLayer(lineLayerId(r.key)) != null) s.addLayerAbove(layer, lineLayerId(r.key)) else addLayerSafe(layer)
         }
         s.getLayer(lineLayerId(r.key))?.setProperties(PropertyFactory.visibility(Property.NONE))
@@ -1523,7 +1523,7 @@ class MapController {
 
     /**
      * Met une trace au premier plan, selon [TrackEmphasis] : son trait, de SA couleur ou de ses pentes,
-     * elargi comme celui de l'enregistrement, borde de blanc et ombre, au-dessus des autres traces.
+     * un peu elargi (cf. TrackEmphasis.lineStops), borde de blanc et ombre, au-dessus des autres traces.
      * [shine] : un reflet court sur le trait de la trace suivie (cf. [setFollowShinePhase]).
      *
      * [layerKey] : la couche de la bibliotheque qui dessine la trace - l'emphase lit sa source, sans
@@ -1627,7 +1627,7 @@ class MapController {
                 s.addSource(GeoJsonSource(emphasisSrcId(role), e.fallbackGeoJson))
                 val line = LineLayer(emphasisLineId(role), emphasisSrcId(role)).withProperties(
                     PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
-                    highlightWidth(HighlightWidth.lineStops(trackWidthDp)),
+                    highlightWidth(TrackEmphasis.lineStops(trackWidthDp)),
                     PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
                     .withFilter(lineGeometryFilter)
                 val layers = emphasisBackLayers(role, emphasisSrcId(role)) + line +
@@ -1638,7 +1638,7 @@ class MapController {
             placedEmphases[role] = e
         }
         // La largeur du trait des couches mises en avant : seules celles qui changent d'etat sont touchees.
-        val wide = highlightWidth(HighlightWidth.lineStops(trackWidthDp))
+        val wide = highlightWidth(TrackEmphasis.lineStops(trackWidthDp))
         val normal = PropertyFactory.lineWidth(trackWidthDp)
         val changed = if (widthChanged) widenedKeys + stillWidened else (widenedKeys - stillWidened) + (stillWidened - widenedKeys)
         changed.forEach { k ->
@@ -1662,7 +1662,7 @@ class MapController {
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
             .withFilter(lineGeometryFilter)
         val casing = LineLayer(emphasisCasingId(role), source).withProperties(
-            PropertyFactory.lineColor("#FFFFFF"), highlightWidth(HighlightWidth.casingStops(trackWidthDp)),
+            PropertyFactory.lineColor("#FFFFFF"), highlightWidth(TrackEmphasis.casingStops(trackWidthDp)),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
             .withFilter(lineGeometryFilter)
         return listOf(shadow, casing)
@@ -1679,7 +1679,7 @@ class MapController {
             LineLayer(id, source).withProperties(
                 PropertyFactory.lineColor("#FFFFFF"),
                 PropertyFactory.lineOpacity(TrackEmphasis.SHINE_OPACITY),
-                highlightWidth(HighlightWidth.lineStops(trackWidthDp)),
+                highlightWidth(TrackEmphasis.lineStops(trackWidthDp)),
                 PropertyFactory.lineBlur(TrackEmphasis.shineBlurDp(trackWidthDp)),
                 PropertyFactory.lineDasharray(FollowShine.dashArray(shinePhase, shineForward, length)),
                 PropertyFactory.lineCap("butt"), PropertyFactory.lineJoin("round"))

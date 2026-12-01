@@ -653,6 +653,8 @@ class MapController {
         }
         // Une couche recreee a perdu ses calques d'emphase, une couche apparue peut etre celle qu'on attendait.
         applyEmphasis(s)
+        // Une couche ajoutee se pose par-dessus le parcours : s'il est au premier plan, il y revient.
+        applyRouteForeground(s)
     }
 
     /**
@@ -728,6 +730,7 @@ class MapController {
         layerKeys.forEach { k -> applyArrows(s, k, src(k), pointLayerId(k)) }
         if (s.getSource(ROUTE_ARROW_SRC) != null) applyArrows(s, ROUTE_KEY, ROUTE_ARROW_SRC, null)
         applyEmphasis(s)
+        applyRouteForeground(s)
     }
 
     /**
@@ -1094,6 +1097,8 @@ class MapController {
     private val ROUTE_LINE = "geocode-route"
     /** Le lisere blanc du parcours, juste sous son trait (cf. TrackEmphasis : un trait actif). */
     private val ROUTE_CASING = "geocode-route-casing"
+    /** Son ombre, quand le parcours est au premier plan (cf. [setRouteForeground]). */
+    private val ROUTE_SHADOW = "geocode-route-shadow"
     private val ROUTE_SRC = "geocode-route-src"
     /** Cle des chevrons de l'itineraire (cf. [applyArrows]). */
     private val ROUTE_KEY = "geocode-route"
@@ -1404,6 +1409,7 @@ class MapController {
             s.getLayer(arrowLayerId(ROUTE_KEY))?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_LINE)?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_CASING)?.let { s.removeLayer(it) }
+            s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
             s.getSource(ROUTE_SRC)?.let { s.removeSource(it) }
             s.getSource(ROUTE_ARROW_SRC)?.let { s.removeSource(it) }
             return
@@ -1435,6 +1441,7 @@ class MapController {
         if (sourceFleches == null) s.addSource(GeoJsonSource(ROUTE_ARROW_SRC, fleches)) else sourceFleches.setGeoJson(fleches)
         val belowPin = routeBelow(s)
         applyArrows(s, ROUTE_KEY, ROUTE_ARROW_SRC, belowPin)
+        applyRouteForeground(s)
     }
 
     /**
@@ -1653,14 +1660,7 @@ class MapController {
      * trait de la couche : MapLibre range alors ces calques avec lui, sans redecouper la trace pour eux.
      */
     private fun emphasisBackLayers(role: String, source: String): List<LineLayer> {
-        val shadow = LineLayer(emphasisShadowId(role), source).withProperties(
-            PropertyFactory.lineColor(TrackEmphasis.SHADOW_COLOR),
-            PropertyFactory.lineOpacity(TrackEmphasis.SHADOW_OPACITY),
-            PropertyFactory.lineBlur(TrackEmphasis.shadowBlurDp(trackWidthDp)),
-            PropertyFactory.lineTranslate(TrackEmphasis.shadowTranslateDp(trackWidthDp)),
-            highlightWidth(TrackEmphasis.shadowStops(trackWidthDp)),
-            PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
-            .withFilter(lineGeometryFilter)
+        val shadow = shadowLayer(emphasisShadowId(role), source)
         val casing = LineLayer(emphasisCasingId(role), source).withProperties(
             PropertyFactory.lineColor("#FFFFFF"), highlightWidth(TrackEmphasis.casingStops(trackWidthDp)),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
@@ -1687,6 +1687,81 @@ class MapController {
                 // Sans fondu enchaine entre deux motifs : il brouillerait le reflet a chaque pas.
                 .apply { lineDasharrayTransition = org.maplibre.android.style.layers.TransitionOptions(0, 0) }
         }
+
+    /** L'ombrage d'un trait au premier plan (cf. TrackEmphasis), sur la source [source]. */
+    private fun shadowLayer(id: String, source: String): LineLayer =
+        LineLayer(id, source).withProperties(
+            PropertyFactory.lineColor(TrackEmphasis.SHADOW_COLOR),
+            PropertyFactory.lineOpacity(TrackEmphasis.SHADOW_OPACITY),
+            PropertyFactory.lineBlur(TrackEmphasis.shadowBlurDp(trackWidthDp)),
+            PropertyFactory.lineTranslate(TrackEmphasis.shadowTranslateDp(trackWidthDp)),
+            highlightWidth(TrackEmphasis.shadowStops(trackWidthDp)),
+            PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+            .withFilter(lineGeometryFilter)
+
+    private var routeForeground = false
+    /** La largeur de trait avec laquelle l'etat du parcours a ete pose. */
+    private var routeForegroundWidth = 0f
+    private var routeForegroundPlaced = false
+
+    /**
+     * Met le parcours de l'itineraire au premier plan, ou l'y retire (cf. TrackEmphasis) : la bande du
+     * calcul deployee, c'est lui qu'on regarde - elargi comme une trace selectionnee, borde de blanc,
+     * ombre, et pose au-dessus des traces. Sinon, un trait actif : son lisere seul.
+     */
+    fun setRouteForeground(on: Boolean) {
+        if (on == routeForeground) return
+        routeForeground = on
+        style?.let { applyRouteForeground(it) }
+    }
+
+    private fun applyRouteForeground(s: Style) {
+        val line = s.getLayer(ROUTE_LINE) as? LineLayer
+        if (line == null) { routeForegroundPlaced = false; return }
+        val casing = s.getLayer(ROUTE_CASING) as? LineLayer
+        // Les largeurs ne changent qu'avec l'etat, la largeur reglee, ou un parcours recree (calques neufs).
+        val fresh = s.getLayer(ROUTE_SHADOW) == null
+        val restyle = routeForegroundPlaced != routeForeground || routeForegroundWidth != trackWidthDp ||
+            (routeForeground && fresh)
+        if (restyle) {
+            if (routeForeground) {
+                line.setProperties(highlightWidth(TrackEmphasis.lineStops(trackWidthDp)))
+                casing?.setProperties(highlightWidth(TrackEmphasis.casingStops(trackWidthDp)))
+                s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
+                s.addLayerBelow(shadowLayer(ROUTE_SHADOW, ROUTE_SRC), if (casing != null) ROUTE_CASING else ROUTE_LINE)
+            } else {
+                s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
+                line.setProperties(PropertyFactory.lineWidth(trackWidthDp))
+                casing?.setProperties(highlightWidth(TrackEmphasis.routeCasingStops(trackWidthDp)))
+            }
+            routeForegroundPlaced = routeForeground
+            routeForegroundWidth = trackWidthDp
+        }
+        if (routeForeground) bringRouteToFront(s)
+    }
+
+    /**
+     * Pose le parcours - ombre, lisere, trait, chevrons - au-dessus du dernier calque des traces, et la
+     * mise en evidence de ses categories juste au-dessus de lui : elle le recouvre toujours. Rien ne bouge
+     * s'il y est deja : deplacer un calque fait relire la source.
+     */
+    private fun bringRouteToFront(s: Style) {
+        val traceIds = layerKeys.flatMap { listOf(lineLayerId(it), slopeLayerId(it), arrowLayerId(it)) }.toSet() +
+            EMPHASIS_ROLES.flatMap { emphasisLayerIds(it) }
+        val order = s.layers.map { it.id }
+        val lastTrace = order.indexOfLast { it in traceIds }
+        if (lastTrace < 0) return
+        val group = listOf(ROUTE_SHADOW, ROUTE_CASING, ROUTE_LINE, arrowLayerId(ROUTE_KEY), hlCasingId("planner"), hlId("planner"))
+            .filter { s.getLayer(it) != null }
+        if (group.all { order.indexOf(it) > lastTrace }) return
+        var anchor = order[lastTrace]
+        for (id in group) {
+            val layer = s.getLayer(id) ?: continue
+            s.removeLayer(layer)
+            s.addLayerAbove(layer, anchor)
+            anchor = id
+        }
+    }
 
     /** Ou se glisse une trace mise en avant sans couche : au-dessus des traces, sous le parcours d'itineraire
      *  et les mises en evidence de categories, qui la recouvrent. */

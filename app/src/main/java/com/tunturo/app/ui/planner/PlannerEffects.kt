@@ -20,6 +20,7 @@ import com.tunturo.app.geocode.PlaceSearch
 import com.tunturo.app.routing.RouteOutcome
 import com.tunturo.app.routing.Router
 import com.tunturo.app.ui.components.MapController
+import com.tunturo.app.ui.components.TrackEmphasis
 import com.tunturo.app.ui.profile.SlopeRamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -261,6 +262,9 @@ fun PlannerEffects(
     LaunchedEffect(state.revision, state.route, routeRevision, styleTick, slopeTint, plannerColor) {
         controller.setRouteLines(state.done?.track, routeTracks, slopeTint, SlopeRamp.DefaultClassTenths, plannerColor)
     }
+    // Bande deployee sur un parcours - ouverte d'un tap sur lui ou par son bouton : il passe au premier plan.
+    val routeForeground = TrackEmphasis.routeInForeground(state.expanded, state.done != null)
+    LaunchedEffect(routeForeground) { controller.setRouteForeground(routeForeground) }
     // Curseur du profil du planificateur : il n'entre pas en concurrence avec celui d'une trace, le
     // planificateur fermant le profil ouvert quand il s'ouvre.
     val couverture by rememberUpdatedState(topPaddingPx to bandHeightPx)

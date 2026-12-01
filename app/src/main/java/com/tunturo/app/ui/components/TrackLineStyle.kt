@@ -185,14 +185,21 @@ object HighlightWidth {
 object TrackEmphasis {
     enum class Level { NONE, CASING, FOREGROUND }
 
-    /** Le role d'un trait sur la carte. */
-    enum class Role { RESTING, RECORDING, ROUTE, SEGMENT, SELECTED, FOLLOWED }
+    /** Le role d'un trait sur la carte. [ROUTE_OPEN] : le parcours, bande du calcul deployee. */
+    enum class Role { RESTING, RECORDING, ROUTE, SEGMENT, SELECTED, FOLLOWED, ROUTE_OPEN }
 
     fun levelOf(role: Role): Level = when (role) {
         Role.RESTING -> Level.NONE
         Role.RECORDING, Role.ROUTE, Role.SEGMENT -> Level.CASING
-        Role.SELECTED, Role.FOLLOWED -> Level.FOREGROUND
+        Role.SELECTED, Role.FOLLOWED, Role.ROUTE_OPEN -> Level.FOREGROUND
     }
+
+    /**
+     * Le parcours de l'itineraire est au premier plan quand la bande du calcul est deployee et qu'il
+     * existe - qu'on l'ait ouverte d'un tap sur le parcours ou par son bouton. Repliee ou fermee, il
+     * redevient un trait actif.
+     */
+    fun routeInForeground(plannerExpanded: Boolean, hasRoute: Boolean): Boolean = plannerExpanded && hasRoute
 
     /**
      * La trace a mettre en evidence comme SELECTIONNEE, quand [followedKey] est deja suivie : une trace a

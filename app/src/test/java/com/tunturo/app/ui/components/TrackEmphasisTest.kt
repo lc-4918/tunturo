@@ -4,6 +4,7 @@ import com.tunturo.app.ui.components.TrackEmphasis.Level
 import com.tunturo.app.ui.components.TrackEmphasis.Role
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,14 @@ class TrackEmphasisTest {
         assertEquals(Level.CASING, TrackEmphasis.levelOf(Role.SEGMENT))
         assertEquals(Level.FOREGROUND, TrackEmphasis.levelOf(Role.SELECTED))
         assertEquals(Level.FOREGROUND, TrackEmphasis.levelOf(Role.FOLLOWED))
+        assertEquals(Level.FOREGROUND, TrackEmphasis.levelOf(Role.ROUTE_OPEN))
+    }
+
+    /** Le parcours passe au premier plan bande deployee, et seulement s'il existe. */
+    @Test fun `route comes to the foreground only with the planner expanded on a route`() {
+        assertTrue(TrackEmphasis.routeInForeground(plannerExpanded = true, hasRoute = true))
+        assertFalse(TrackEmphasis.routeInForeground(plannerExpanded = false, hasRoute = true))
+        assertFalse(TrackEmphasis.routeInForeground(plannerExpanded = true, hasRoute = false))
     }
 
     /** Une trace a la fois selectionnee et suivie ne recoit que l'emphase de la suivie. */

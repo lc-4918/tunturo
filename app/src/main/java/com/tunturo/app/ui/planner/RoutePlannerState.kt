@@ -124,6 +124,10 @@ fun stepBadgeLabels(marks: List<StepMark>): Map<Long, String> = marks.associate 
     }
 }
 
+/** Une etape a montrer dans la bande (cf. [RoutePlannerState.revealRequest]) ; [sequence] distingue deux
+ *  demandes pour la meme etape. */
+data class RevealRequest(val stepId: Long, val quick: Boolean, val sequence: Int)
+
 class PlannerStep(val id: Long) {
     var query by mutableStateOf("")
     var results by mutableStateOf<List<GeocodePlace>>(emptyList())
@@ -223,13 +227,41 @@ class RoutePlannerState {
     var profileVisible by mutableStateOf(false)
         private set
 
-    fun toggleProfile() { profileVisible = !profileVisible }
+    /** Profil et details s'excluent : un seul ouvert a la fois, sous les segments Profil | Details. */
+    fun toggleProfile() {
+        profileVisible = !profileVisible
+        if (profileVisible) detailsVisible = false
+    }
 
     /** La zone "Details", sous le profil : repliee par defaut, pour la meme raison que lui. */
     var detailsVisible by mutableStateOf(false)
         private set
 
-    fun toggleDetails() { detailsVisible = !detailsVisible }
+    fun toggleDetails() {
+        detailsVisible = !detailsVisible
+        if (detailsVisible) profileVisible = false
+    }
+
+    /**
+     * L'etape a montrer dans la bande, juste ajoutee : la bande monte et fait defiler sa liste pour la poser
+     * au milieu, puis l'allume (cf. RoutePlannerBand). [RevealRequest.quick] : ajoutee depuis la bande
+     * elle-meme, ou le regard est deja - le meme effet, plus court.
+     *
+     * Posee par ce qui ajoute une etape (le plus de la bande, les trois actions des infobulles), levee par
+     * la bande une fois l'effet joue (cf. [consumeReveal]).
+     */
+    var revealRequest by mutableStateOf<RevealRequest?>(null)
+        private set
+    private var revealSequence = 0
+
+    private fun requestReveal(stepId: Long, quick: Boolean) {
+        revealRequest = RevealRequest(stepId, quick, ++revealSequence)
+    }
+
+    /** La bande a montre [request] : rien de plus a faire, sauf si une autre demande l'a remplacee. */
+    fun consumeReveal(request: RevealRequest) {
+        if (revealRequest == request) revealRequest = null
+    }
 
     /** Les details a l'ecran : ouverts, sur un parcours calcule, et hors de la saisie d'une etape - comme
      *  le profil (cf. [profileShown]), ils rendraient sinon la place aux propositions du champ. */
@@ -717,7 +749,9 @@ class RoutePlannerState {
      */
     fun addStep() {
         if (!canAddStep) return
-        steps.add(steps.lastIndex.coerceAtLeast(0), PlannerStep(nextId++))
+        val step = PlannerStep(nextId++)
+        steps.add(steps.lastIndex.coerceAtLeast(0), step)
+        requestReveal(step.id, quick = true)
         // Pas d'invalidation : une etape vierge n'ajoute aucun point au trajet, qui reste celui d'avant.
     }
 
@@ -821,6 +855,7 @@ class RoutePlannerState {
         }
         choose(first, StepTarget.Place(place))
         if (completeFromCurrentPosition) useCurrentPosition(steps.last())
+        requestReveal(first.id, quick = false)
     }
 
     /**
@@ -842,6 +877,7 @@ class RoutePlannerState {
         }
         choose(last, StepTarget.Place(place))
         if (completeFromCurrentPosition) useCurrentPosition(steps.first())
+        requestReveal(last.id, quick = false)
     }
 
     /**
@@ -906,7 +942,7 @@ class RoutePlannerState {
         // l'avant-derniere place sinon.
         val amont = segments.minByOrNull { it.second }?.first ?: run {
             val vierge = steps.firstOrNull { it.target == null }
-            if (vierge != null) { choose(vierge, StepTarget.Place(place)); return true }
+            if (vierge != null) { choose(vierge, StepTarget.Place(place)); requestReveal(vierge.id, quick = false); return true }
             return insertWaypoint(steps.size - 1, place)
         }
         return insertWaypoint(steps.indexOf(amont) + 1, place)
@@ -918,6 +954,7 @@ class RoutePlannerState {
         val etape = PlannerStep(nextId++)
         steps.add(index, etape)
         choose(etape, StepTarget.Place(place))
+        requestReveal(etape.id, quick = false)
         return true
     }
 

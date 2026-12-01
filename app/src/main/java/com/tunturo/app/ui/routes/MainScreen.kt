@@ -1348,8 +1348,10 @@ fun MainScreen(
                             // L'UNION des deux marges, et non les deux appliquees l'une apres l'autre :
                             // elle en prend le maximum, la sur ou la barre de navigation s'additionnerait
                             // a un clavier qui la recouvre deja.
-                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-                            .onGloballyPositioned { insets.plannerBandPx = it.size.height },
+                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+                        // La hauteur MONTREE de la feuille a crans, une fois posee : la carte se cadre au-dessus
+                        // d'elle, sans relancer ses effets de cadrage a chaque image d'un geste.
+                        onVisibleHeight = { insets.plannerBandPx = it },
                     )
                 }
                 // Consigne de la mesure sur trace : le point à poser, et la croix qui referme la fonction.
@@ -1835,5 +1837,6 @@ private const val GeocodeResultLimit = 10
  *  (cf. PoiCorridor) : le couloir se mesure en kilometres, un sommet tous les cent metres y suffit. */
 private const val CorridorMaxPoints = 1_000
 
-/** Part de la hauteur d'ecran que la bande du planificateur ne depasse jamais. */
-private const val PlannerMaxHeightRatio = 0.6f
+/** Part de la hauteur d'ecran que la bande du planificateur ne depasse jamais : comme le tableau de bord.
+ *  Elle s'ouvre bien plus bas, sur le cran des etapes ; ce plafond ne sert qu'a lire profil et details. */
+private const val PlannerMaxHeightRatio = 0.7f

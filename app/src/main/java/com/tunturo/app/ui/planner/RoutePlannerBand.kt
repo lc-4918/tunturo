@@ -148,6 +148,33 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import com.tunturo.app.ui.components.DetentSheet
+import com.tunturo.app.ui.components.DetentSheetState
+import com.tunturo.app.ui.components.SheetAnimationMs
+import com.tunturo.app.ui.components.SheetDetentMargin
+import com.tunturo.app.ui.components.SheetDetentMinGap
+import com.tunturo.app.ui.components.SheetDetents
+import com.tunturo.app.ui.components.SheetEasing
+import com.tunturo.app.ui.components.detentAnchor
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -170,7 +197,7 @@ private const val BandAlpha = 0.96f
  * ligne de texte, l'affichage replie sur sa bordure, et les etapes remplies se collaient les unes aux
  * autres la ou les vides gardaient un jour entre elles.
  */
-private val FieldHeight = 44.dp
+private val FieldHeight = 40.dp
 private val FieldTextPadding = 14.dp
 
 /** Marge droite du texte d'une etape : la place de la croix (et du spinner), posee sur le champ. */
@@ -232,6 +259,9 @@ fun RoutePlannerBand(
     /** Libelle de la pastille de chaque etape, comme sur la carte (cf. [stepBadgeLabels]). */
     stepLabels: Map<Long, String> = emptyMap(),
     modifier: Modifier = Modifier,
+    /** La hauteur montree de la bande, en pixels, une fois posee (fin de geste ou de mouvement) : la carte
+     *  se cadre au-dessus d'elle, et la recadrer a chaque image relancerait ses effets. */
+    onVisibleHeight: (Int) -> Unit = {},
 ) {
     if (state.collapsed) return
     var confirmerReset by remember { mutableStateOf(false) }
@@ -240,110 +270,202 @@ fun RoutePlannerBand(
     val bandFocusManager = LocalFocusManager.current
     val bandKeyboard = LocalSoftwareKeyboardController.current
     val stepFieldAreas = remember { StepFieldAreas() }
-    val addStepPlacement = remember { AddStepPlacement() }
     var bandCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // Coins hauts arrondis, bas droits : la bande est une feuille posee au bord de l'ecran.
-    //
-    // La forme DESSINE le fond et l'ombre, mais ne decoupe pas le contenu : un Surface a forme decoupe, et
-    // un contenu decoupe ne recoit un toucher qu'apres un test de contour. Ce test echoue sous Robolectric
-    // pour des coins inegaux - tous les touchers de la bande s'y perdaient. Rien ne deborde de toute
-    // facon : le contenu garde sa marge, loin des coins.
-    val bandShape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))
-    Surface(
-        modifier = modifier.fillMaxWidth()
-            .shadow(8.dp, bandShape, clip = false)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = BandAlpha), bandShape),
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        // La bande ne depasse jamais [maxHeight] : au-dela, elle recouvrirait la carte qu'elle sert a
-        // composer. C'est la LISTE DES ETAPES qui absorbe le reste, l'en-tete, les disciplines et les
-        // resultats gardant leur hauteur propre - une etape de plus fait donc defiler la liste plutot
-        // que grandir la bande.
-        Column(
-            // Le plancher cede devant le plafond : sur un petit ecran, un clavier haut peut ne laisser
-            // moins que [BandMinHeight], et une hauteur minimale superieure au maximum ferait a
-            // nouveau deborder la bande hors de l'ecran.
-            Modifier.heightIn(min = minOf(BandMinHeight, maxHeight), max = maxHeight)
-                .swipeDownToCollapse { state.collapseOrClose() }
-                // Un tap hors du champ qui a le focus (et de sa croix) quitte la saisie ; un glissement non.
-                // Observe sans rien prendre : le bouton ou la proposition touches font aussi leur office.
-                .onGloballyPositioned { bandCoordinates = it; stepFieldAreas.bandBottom = it.boundsInWindow().bottom }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        var isTap = true
-                        while (true) {
-                            val change = awaitPointerEvent(PointerEventPass.Final).changes
-                                .firstOrNull { it.id == down.id } ?: break
-                            // Au-dela du seuil de glissement, ce n'est plus un tap : un swipe range la bande.
-                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                isTap = false
+    // La bande ne monte jamais seule : ni au contenu qui grandit, ni a l'ouverture d'un bloc au-dela de ce
+    // qu'il faut pour le voir. C'est l'utilisateur qui choisit son cran.
+    val sheet = remember { DetentSheetState(pinned = false) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val marginPx = with(density) { SheetDetentMargin.toPx() }
+    val minGapPx = with(density) { SheetDetentMinGap.toPx() }
+    val listScroll = rememberScrollState()
+    val bodyScroll = rememberScrollState()
+    // Profil ou details ouverts : etapes et resultats defilent D'UN SEUL TENANT. Deux defilements dans le
+    // meme sens ne s'imbriquent pas, et les details, longs, demandent tout le contenu pour se lire.
+    val oneScroll = state.profileShown || state.detailsShown
+    val rowPositions = remember { HashMap<Long, LayoutCoordinates>() }
+    var highlight by remember { mutableStateOf<RevealRequest?>(null) }
+    // La legende des pentes se lit au bout de la ligne d'ajout tant que le profil est ferme ; ouvert, son
+    // "i" passe a cote des segments (cf. ResultsSummary).
+    val slopeLegend = settings.takeIf {
+        it.routeSlopeLine && state.route is RouteState.Done && !state.profileVisible
+    }
+    val railLabels = if (settings.plannerStepNumbers) stepLabels else null
+
+    /*
+     * Les crans : sous le resume (l'apercu, qui rend la carte), sous la ligne des etapes que retient
+     * [SheetDetents.stepsDetentRow], sous le profil ouvert, sous les surfaces et sous les details ouverts.
+     * Un repere dans un contenu qui defile compte a sa place NON defilee : le cran ne bouge pas avec la liste.
+     */
+    val marks: (Map<String, Float>) -> List<Float> = { bottoms ->
+        val bodyOffset = if (oneScroll) bodyScroll.value.toFloat() else 0f
+        val listOffset = if (oneScroll) bodyScroll.value.toFloat() else listScroll.value.toFloat()
+        listOfNotNull(
+            bottoms[AnchorSummary]?.plus(bodyOffset) ?: bottoms[AnchorHeader],
+            bottoms[AnchorStepsRow]?.plus(listOffset),
+            bottoms[AnchorProfile]?.plus(bodyOffset),
+            bottoms[AnchorSurfaces]?.plus(bodyOffset),
+            bottoms[AnchorDetails]?.plus(bodyOffset),
+        )
+    }
+    val collapseAnimated: () -> Unit = {
+        scope.launch {
+            sheet.animateTo(0f, followContentGrowth = false)
+            state.collapseOrClose()
+        }
+    }
+
+    // Une etape vient d'etre ajoutee : la bande monte au besoin et fait defiler sa liste pour la poser au
+    // milieu, puis l'allume (cf. SheetDetents.planReveal).
+    LaunchedEffect(state.revealRequest) {
+        val request = state.revealRequest ?: return@LaunchedEffect
+        // La bande ouverte et posee, et la nouvelle ligne mise en page.
+        snapshotFlow { sheet.fullPx > 0 && sheet.heightPx > 0f && sheet.settled }.first { it }
+        withFrameNanos { }
+        val scroll = if (oneScroll) bodyScroll else listScroll
+        val panel = sheet.panel?.takeIf { it.isAttached }
+        val row = rowPositions[request.stepId]?.takeIf { it.isAttached }
+        val scroller = sheet.anchors[if (oneScroll) AnchorBody else AnchorList]?.takeIf { it.isAttached }
+        if (panel != null && row != null && scroller != null) {
+            val scrollerTop = panel.localBoundingBoxOf(scroller, clipBounds = false).top
+            val rowBox = panel.localBoundingBoxOf(row, clipBounds = false)
+            val plan = SheetDetents.planReveal(
+                rowTopPx = rowBox.top - scrollerTop + scroll.value,
+                rowHeightPx = rowBox.height,
+                scrollerTopPx = scrollerTop,
+                viewportPx = scroller.size.height.toFloat(),
+                maxScrollPx = scroll.maxValue.toFloat(),
+                detents = sheet.detents(marks, marginPx, minGapPx),
+                currentPx = sheet.visible(),
+                rowsWanted = minOf(3, state.steps.size),
+            )
+            val duration = if (request.quick) QuickRevealMs else SheetAnimationMs
+            val sheetMoves = abs(plan.heightPx - sheet.visible()) > 1f
+            val listMoves = abs(plan.scrollPx - scroll.value) > 1f
+            coroutineScope {
+                if (sheetMoves) launch { sheet.animateTo(plan.heightPx, followContentGrowth = false, durationMs = duration) }
+                if (listMoves) launch { scroll.animateScrollTo(plan.scrollPx.roundToInt(), tween(duration, easing = SheetEasing)) }
+                // Depuis une infobulle, la surbrillance attend que tout soit pose : vue pendant le mouvement,
+                // elle serait perdue. Depuis la bande, le regard y est deja : elle part a mi-course.
+                if (sheetMoves || listMoves) delay(if (request.quick) duration / 2L else duration.toLong())
+                highlight = request
+            }
+        } else highlight = request
+        state.consumeReveal(request)
+    }
+
+    // Profil ou details ouverts par les segments : la bande monte JUSTE assez pour les voir - le profil
+    // entier, les details jusqu'a la fin des surfaces - et jamais plus bas qu'elle n'etait.
+    fun revealBlock(blockKey: String, wantedKey: String) {
+        scope.launch {
+            withFrameNanos { }
+            withFrameNanos { }
+            val bottom = sheet.anchorBottoms()[wantedKey] ?: return@launch
+            val top = sheet.anchorTop(blockKey) ?: return@launch
+            val scrollerTop = sheet.anchorTop(AnchorBody) ?: return@launch
+            val offset = bodyScroll.value.toFloat()
+            val plan = SheetDetents.revealBlock(
+                wantedBottomPx = bottom + offset + marginPx, blockTopPx = top + offset,
+                currentPx = sheet.visible(), scrollPx = offset, fullPx = sheet.fullPx.toFloat(),
+                scrollerTopPx = scrollerTop, maxScrollPx = bodyScroll.maxValue.toFloat(), marginPx = marginPx,
+            )
+            coroutineScope {
+                if (plan.heightPx > sheet.visible() + 1f) launch { sheet.animateTo(plan.heightPx, followContentGrowth = false) }
+                if (plan.scrollPx > offset + 1f) launch {
+                    bodyScroll.animateScrollTo(plan.scrollPx.roundToInt(), tween(SheetAnimationMs, easing = SheetEasing))
+                }
+            }
+        }
+    }
+    val onProfileTab: () -> Unit = {
+        state.toggleProfile()
+        if (state.profileVisible) revealBlock(AnchorProfile, AnchorProfile)
+    }
+    val onDetailsTab: () -> Unit = {
+        state.toggleDetails()
+        if (state.detailsVisible) revealBlock(AnchorDetails, AnchorSurfaces)
+    }
+
+    @Composable
+    fun Steps(scrollable: Boolean, listModifier: Modifier) = StepList(
+        state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history, onPlaceChosen,
+        onPlaceForgotten, slopeLegend = slopeLegend, scrollState = if (scrollable) listScroll else null,
+        stepLabels = railLabels, stepFieldAreas = stepFieldAreas, sheet = sheet, rowPositions = rowPositions,
+        highlight = highlight, modifier = listModifier,
+    )
+
+    @Composable
+    fun Summary() = ResultsSummary(state, imperial, settings, lastLabelInsetPx, sheet, onProfileTab, onDetailsTab)
+
+    DetentSheet(
+        state = sheet,
+        maxHeight = maxHeight,
+        marks = marks,
+        onCollapse = { state.collapseOrClose() },
+        modifier = modifier,
+        backgroundAlpha = BandAlpha,
+        followContentGrowth = false,
+        // A l'ouverture, la bande monte jusqu'au cran des etapes : trois etapes et l'ajout se voient.
+        openTarget = { detents ->
+            val stepsBottom = sheet.anchorBottoms()[AnchorStepsRow]
+            if (stepsBottom == null) detents.last() else SheetDetents.nearest(detents, stepsBottom + marginPx)
+        },
+        reportWhileMoving = false,
+        onVisibleHeight = onVisibleHeight,
+        innerModifier = Modifier
+            // Un tap hors du champ qui a le focus (et de sa croix) quitte la saisie ; un glissement non.
+            // Observe sans rien prendre : le bouton ou la proposition touches font aussi leur office.
+            .onGloballyPositioned { bandCoordinates = it; stepFieldAreas.bandBottom = it.boundsInWindow().bottom }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var isTap = true
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Final).changes
+                            .firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            isTap = false
+                        }
+                        if (!change.pressed) {
+                            val inWindow = bandCoordinates?.localToWindow(change.position)
+                            val onStepField = inWindow != null && stepFieldAreas.contains(inWindow)
+                            if (isTap && !onStepField) {
+                                bandKeyboard?.hide()
+                                bandFocusManager.clearFocus()
                             }
-                            if (!change.pressed) {
-                                val inWindow = bandCoordinates?.localToWindow(change.position)
-                                val onStepField = inWindow != null && stepFieldAreas.contains(inWindow)
-                                if (isTap && !onStepField) {
-                                    bandKeyboard?.hide()
-                                    bandFocusManager.clearFocus()
-                                }
-                                break
-                            }
+                            break
                         }
                     }
                 }
-                .padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l),
-        ) {
-            BandHeader(
-                recomputing = state.recomputing,
-                // Seulement quand le calcul n'a pu aboutir faute de reseau et de zone hors ligne : c'est la
-                // seule panne qu'un nouvel essai peut lever. Le parcours parti de la position, lui, se refait
-                // seul des qu'on s'est eloigne de cinquante metres (cf. RoutePlannerState.refreshIfMoved).
-                canRefresh = state.route is RouteState.NoNetwork,
-                // Un nouvel essai, depuis la position du moment si le parcours en part.
-                onRefresh = { if (state.usesCurrentPosition) state.refreshCurrentPosition() else state.retryRoute() },
-                onClose = { state.collapseOrClose() },
-            )
-            ProfileAndActions(
-                state = state,
-                onImport = onImport,
-                onDownload = onDownload,
-                onReset = { confirmerReset = true },
-                modifier = Modifier.padding(top = Spacing.s),
-            )
-            // La legende des pentes se lit sous "Ajouter une etape" tant que le profil est replie ;
-            // deplie, son "i" passe sur la ligne du profil (cf. ResultsZone).
-            val slopeLegend = settings.takeIf {
-                it.routeSlopeLine && state.route is RouteState.Done && !state.profileVisible
             }
-            if (state.detailsShown) {
-                /*
-                 * Details ouverts, les etapes et les resultats defilent D'UN SEUL TENANT. Chacun sa part de
-                 * hauteur ne marchait pas : la bande pleine - etapes, totaux, profil - ne laissait aux
-                 * details qu'une hauteur nulle, et ils etaient la sans qu'on puisse les voir. Les etapes ne
-                 * defilent plus d'elles-memes ici : deux defilements dans le meme sens ne s'imbriquent pas.
-                 * La saisie d'une etape referme les details (cf. detailsShown), et rend la liste a son
-                 * propre defilement, celui qui ramene les propositions sous le champ.
-                 */
-                Column(Modifier.weight(1f, fill = false).then(addStepPlacement.viewport)
-                    .verticalScroll(rememberScrollState())) {
-                    StepList(state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history,
-                        onPlaceChosen, onPlaceForgotten, slopeLegend = slopeLegend, scrollable = false,
-                        stepLabels = if (settings.plannerStepNumbers) stepLabels else null, stepFieldAreas = stepFieldAreas,
-                        addStepPlacement = addStepPlacement,
-                        modifier = Modifier.padding(top = Spacing.m))
-                    ResultsZone(state, imperial, settings, lastLabelInsetPx)
-                }
-                PinnedAddStep(state, addStepPlacement)
-            } else {
-                StepList(state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history, onPlaceChosen,
-                    onPlaceForgotten, slopeLegend = slopeLegend,
-                    stepLabels = if (settings.plannerStepNumbers) stepLabels else null, stepFieldAreas = stepFieldAreas,
-                    addStepPlacement = addStepPlacement,
-                    modifier = Modifier.weight(1f, fill = false).padding(top = Spacing.m))
-                PinnedAddStep(state, addStepPlacement)
-                ResultsZone(state, imperial, settings, lastLabelInsetPx)
+            .padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l),
+    ) {
+        BandHeader(
+            state = state,
+            // Seulement quand le calcul n'a pu aboutir faute de reseau et de zone hors ligne : c'est la
+            // seule panne qu'un nouvel essai peut lever. Le parcours parti de la position, lui, se refait
+            // seul des qu'on s'est eloigne de cinquante metres (cf. RoutePlannerState.refreshIfMoved).
+            canRefresh = state.route is RouteState.NoNetwork,
+            // Un nouvel essai, depuis la position du moment si le parcours en part.
+            onRefresh = { if (state.usesCurrentPosition) state.refreshCurrentPosition() else state.retryRoute() },
+            onCollapse = collapseAnimated,
+            onSave = onImport,
+            onExport = onDownload,
+            onReset = { confirmerReset = true },
+            modifier = Modifier.detentAnchor(sheet, AnchorHeader),
+        )
+        if (oneScroll) {
+            Column(Modifier.weight(1f, fill = false).detentAnchor(sheet, AnchorBody).verticalScroll(bodyScroll)) {
+                Summary()
+                Steps(scrollable = false, listModifier = Modifier.padding(top = Spacing.s))
             }
+        } else {
+            Summary()
+            // La liste absorbe ce qui manque de hauteur, mais garde au moins trois lignes : en dessous, elle
+            // defile au lieu de se tasser.
+            val rows = state.steps.size + if (state.canAddStep) 1 else 0
+            Steps(scrollable = true, listModifier = Modifier.weight(1f, fill = false).padding(top = Spacing.s)
+                .heightIn(min = (FieldHeight + FieldGap * 2) * minOf(3, rows)))
         }
     }
     if (confirmerReset) {
@@ -363,28 +485,55 @@ fun RoutePlannerBand(
     }
 }
 
+/** Les reperes des crans de la bande (cf. [detentAnchor]), et les zones qui defilent. */
+private const val AnchorHeader = "header"
+private const val AnchorSummary = "summary"
+private const val AnchorStepsRow = "stepsRow"
+private const val AnchorProfile = "profile"
+private const val AnchorSurfaces = "surfaces"
+private const val AnchorDetails = "details"
+private const val AnchorList = "list"
+private const val AnchorBody = "body"
+
+/** Une etape ajoutee depuis la bande elle-meme : le regard y est deja, le defilement va plus vite. */
+private const val QuickRevealMs = 220
+
+/** Duree de la surbrillance d'une etape ajoutee : depuis une infobulle, puis depuis la bande. */
+private const val HighlightMs = 2000
+private const val QuickHighlightMs = 1000
+
 /**
- * En-tete : le titre, puis la croix qui range la bande.
+ * En-tete : la poignee, le titre et la pastille de la discipline ; puis, une fois le parcours calcule,
+ * Enregistrer et le menu des autres gestes (Exporter, Reinitialiser) ; enfin la croix.
  *
- * **Un seul bouton pour ranger, la ou il y en avait deux.** Le chevron "reduire" gardait le trajet, la
- * croix le detruisait apres une question : deux boutons voisins, presque identiques, dont l'un se
- * rattrapait et l'autre non. La croix range desormais, comme le chevron qu'elle remplace, et le seul
- * bouton qui perd quelque chose le dit dans son libelle.
+ * **La discipline en pastille, et non sur une ligne a elle.** Elle se regle une fois par trajet et se
+ * change rarement apres : 60 dp de ligne pleine pour elle repoussaient les etapes. Elle reste visible a
+ * cote du titre - elle conditionne tout le calcul.
  *
- * Au-dessus du titre, la poignee (cf. SheetHandle) range la bande d'un toucher ou d'un glissement vers le
- * bas : le geste des feuilles des applications de cartographie, que la main tente d'elle-meme. Elle range
- * comme la croix : toutes deux gardent le trajet (cf. collapseOrClose).
+ * **Enregistrer reste visible**, c'est le geste attendu une fois le parcours calcule ; Exporter et
+ * Reinitialiser, plus rares, passent dans le menu. Reinitialiser, seul geste qui efface, demande toujours
+ * confirmation.
+ *
+ * La poignee et la croix rangent la bande (cf. collapseOrClose) : toutes deux gardent le trajet.
  */
 @Composable
 private fun BandHeader(
-    recomputing: Boolean,
+    state: RoutePlannerState,
     canRefresh: Boolean,
     onRefresh: () -> Unit,
-    onClose: () -> Unit,
+    onCollapse: () -> Unit,
+    onSave: () -> Unit,
+    onExport: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // La croix s'aligne sur le bord des champs, et se tient aussi loin du haut de la bande.
-    SheetTop(onCollapse = onClose, onClose = onClose, edgeGap = Spacing.l,
+    var menuOpen by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val done = state.route is RouteState.Done
+    SheetTop(onCollapse = onCollapse, onClose = onCollapse, edgeGap = Spacing.l, modifier = modifier,
         handleModifier = Modifier.testTag("planner_handle"),
+        // La feuille entiere se tire, poignee comprise : la poignee ne range que d'un toucher.
+        handleSwipe = false,
         // Le calcul a echoue faute de reseau et de zone hors ligne : un appui le relance.
         extraAction = if (canRefresh) { {
             SheetRoundButton(Icons.Filled.Refresh, stringResource(R.string.action_refresh), onRefresh,
@@ -392,75 +541,70 @@ private fun BandHeader(
         } } else null) {
         // Le style des titres d'ecran, ceux de la bibliotheque et des reglages.
         Text(stringResource(R.string.planner_title), style = MaterialTheme.typography.titleLarge,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        // Le recalcul se signale ICI, dans une ligne de hauteur fixe, et non en remplacant la zone
-        // resultats : celle-ci porte le profil, et la bande se replierait a chaque changement d'etape.
-        if (recomputing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-    }
-}
-
-/**
- * La discipline, puis les trois gestes du parcours : enregistrer, exporter, reinitialiser.
- *
- * **Un selecteur, et non une rangee de cinq pastilles.** La rangee prenait toute une ligne pour un choix
- * qu'on fait une fois par trajet, et ses cinq libelles, serres, passaient sur deux lignes. Ferme, le
- * selecteur ne montre que la discipline en cours ; il libere a cote la place des trois gestes, qui se
- * perdaient auparavant sous les etapes, en icones seules.
- *
- * Les trois gestes n'apparaissent qu'une fois un parcours calcule (demande de Luc, 2026-12-01 : ils etaient
- * auparavant grises en attendant). Reinitialiser, seul geste qui efface, est en rouge - et demande
- * confirmation ; il porte l'icone de la remise a zero du compteur (cf. Dashboard).
- */
-@Composable
-private fun ProfileAndActions(
-    state: RoutePlannerState,
-    onImport: () -> Unit,
-    onDownload: () -> Unit,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val calcule = state.route is RouteState.Done
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        ProfileSelect(state.profile, { state.chooseProfile(it) }, Modifier.weight(1f))
-        // Sans aplat : l'essai en aplat primary (2026-11-15) a ete refuse par Luc, les trois gestes gardent
-        // leur dessin d'origine - neutres, et Reinitialiser en rouge.
-        val neutre = MaterialTheme.colorScheme.onSurfaceVariant
-        // Les trois gestes portent sur un parcours calcule : aucun n'apparait avant.
-        if (calcule) {
-            BandAction(Icons.Outlined.Folder, stringResource(R.string.planner_action_save), neutre, true, onImport)
-            BandAction(Icons.Outlined.FileUpload, stringResource(R.string.planner_action_export), neutre, true,
-                onDownload)
-            BandAction(Icons.Filled.RestartAlt, stringResource(R.string.planner_reset),
-                MaterialTheme.colorScheme.error, true, onReset)
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        DisciplineChip(state.profile, { state.chooseProfile(it) }, Modifier.padding(start = Spacing.s))
+        Spacer(Modifier.weight(1f))
+        // Le recalcul se signale ICI, dans une ligne de hauteur fixe : la bande ne saute pas a chaque
+        // changement d'etape.
+        if (state.recomputing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        if (done) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                IconButton(onClick = onSave, modifier = Modifier.size(40.dp).testTag("planner_save")) {
+                    Icon(Icons.Outlined.Folder, stringResource(R.string.planner_action_save), Modifier.size(22.dp),
+                        tint = scheme.onSurfaceVariant)
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp).testTag("planner_more")) {
+                        Icon(Icons.Filled.MoreVert, stringResource(R.string.planner_more_actions), Modifier.size(22.dp),
+                            tint = scheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        shape = MaterialTheme.shapes.medium,
+                        containerColor = scheme.surfaceContainer,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.planner_action_export)) },
+                            leadingIcon = { Icon(Icons.Outlined.FileUpload, null, Modifier.size(20.dp)) },
+                            onClick = { menuOpen = false; onExport() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.planner_reset)) },
+                            leadingIcon = { Icon(Icons.Filled.RestartAlt, null, Modifier.size(20.dp)) },
+                            onClick = { menuOpen = false; onReset() },
+                            colors = MenuDefaults.itemColors(textColor = scheme.error, leadingIconColor = scheme.error),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * Le selecteur de discipline : l'icone et le libelle court de la discipline en cours, et le menu des
- * cinq, chacune avec son icone. Meme fond et meme contour que les champs des etapes, dont il est le voisin.
+ * La pastille de la discipline : son icone, son libelle court et le menu des cinq, chacune avec son icone.
  */
 @Composable
-private fun ProfileSelect(current: RoutingProfile, onSelect: (RoutingProfile) -> Unit, modifier: Modifier = Modifier) {
+private fun DisciplineChip(current: RoutingProfile, onSelect: (RoutingProfile) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
+    val label = routingProfileShortLabel(current)
+    val description = stringResource(R.string.planner_discipline, label)
     Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().height(FieldHeight).clip(shape)
-                .background(scheme.surfaceContainerLow)
-                .border(if (open) 2.dp else 1.dp, if (open) scheme.primary else scheme.outlineVariant, shape)
+            Modifier.height(32.dp).clip(CircleShape)
+                .border(1.dp, if (open) scheme.primary else scheme.outlineVariant, CircleShape)
                 .clickable { open = true }
-                .padding(start = Spacing.m, end = Spacing.s),
+                .semantics { contentDescription = description }
+                .testTag("planner_discipline")
+                .padding(start = Spacing.s, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            Icon(routingProfileIcon(current), null, Modifier.size(20.dp), tint = scheme.primary)
-            Text(routingProfileShortLabel(current), style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+            Icon(routingProfileIcon(current), null, Modifier.size(18.dp), tint = scheme.primary)
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Filled.ExpandMore, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
         }
         DropdownMenu(
             expanded = open,
@@ -492,27 +636,12 @@ private fun ProfileSelect(current: RoutingProfile, onSelect: (RoutingProfile) ->
     }
 }
 
-/** Un geste du parcours : l'icone, et son libelle dessous. Grise et inerte tant qu'il n'a rien a faire. */
-@Composable
-private fun BandAction(icon: ImageVector, label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
-    Column(
-        Modifier.width(62.dp).height(52.dp).clip(MaterialTheme.shapes.small)
-            .clickable(enabled = enabled, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.38f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = color)
-        Text(label, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.sp, color = color,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /**
- * Les etapes sur leur rail, et le bouton d'ajout sous la derniere.
+ * Les etapes sur leur rail, puis la ligne fantome qui en ajoute une.
  *
- * L'ajout se pose a l'aplomb du rail, son "+" a la place d'un repere : il n'appartient a aucune etape, il
- * en cree une de plus au bout du trajet.
+ * La ligne fantome a la forme d'une etape a venir - un rond pointille sur le rail, un champ pointille - :
+ * on comprend ce qui va se passer, au meme endroit que le futur champ. Le texte comme le rond ajoutent
+ * l'etape, avant l'arrivee (cf. RoutePlannerState.addStep).
  */
 @Composable
 private fun StepList(
@@ -526,23 +655,28 @@ private fun StepList(
     onPlaceForgotten: (GeocodePlace) -> Unit,
     /** Les reglages de la legende des pentes, quand son "i" doit se poser au bout de la ligne d'ajout. */
     slopeLegend: SettingsEntity? = null,
-    /** Faux quand un conteneur exterieur defile deja (cf. les details ouverts, dans la bande). */
-    scrollable: Boolean = true,
-    /** Libelle des pastilles par etape ; nul quand le reglage les masque, et la colonne n'existe pas. */
+    /** Le defilement propre de la liste ; nul quand tout le contenu defile d'un tenant (cf. la bande). */
+    scrollState: ScrollState? = null,
+    /** Libelle des pastilles par etape ; nul quand le reglage les masque. */
     stepLabels: Map<Long, String>? = null,
     stepFieldAreas: StepFieldAreas? = null,
-    /** Ou se tient la ligne d'ajout, pour son double fixe (cf. [PinnedAddStep]). */
-    addStepPlacement: AddStepPlacement? = null,
+    sheet: DetentSheetState,
+    rowPositions: MutableMap<Long, LayoutCoordinates>,
+    highlight: RevealRequest? = null,
     modifier: Modifier = Modifier,
 ) {
     val drag = remember { StepDrag() }
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val scrollModifier = if (scrollable) {
-        modifier.then(addStepPlacement?.viewport ?: Modifier).verticalScroll(rememberScrollState())
+    val dragLabel = stringResource(R.string.planner_drag_step)
+    val listModifier = if (scrollState != null) {
+        modifier.detentAnchor(sheet, AnchorList).verticalScroll(scrollState)
     } else modifier
-    Column(scrollModifier) {
+    // Le cran des etapes se pose sous la troisieme, ou sous la ligne d'ajout tant qu'il y en a trois ou moins.
+    val rowCount = state.steps.size + if (state.canAddStep) 1 else 0
+    val anchorRow = SheetDetents.stepsDetentRow(state.steps.size, rowCount)
+    Column(listModifier) {
         state.steps.forEachIndexed { i, step ->
             // Par identifiant, et non par rang : une ligne deposee ailleurs garde son champ, son focus et
             // ses propositions, au lieu de les laisser a celle qui prend sa place.
@@ -564,7 +698,10 @@ private fun StepList(
                     history = history,
                     onPlaceChosen = onPlaceChosen,
                     onPlaceForgotten = onPlaceForgotten,
+                    highlight = highlight?.takeIf { it.stepId == step.id },
+                    onPositioned = { rowPositions[step.id] = it },
                     modifier = Modifier
+                        .then(if (i == anchorRow) Modifier.detentAnchor(sheet, AnchorStepsRow) else Modifier)
                         .onSizeChanged { drag.heights[step.id] = it.height }
                         .zIndex(if (drag.from == i) 1f else 0f)
                         .graphicsLayer { translationY = drag.shift(i, state.steps.map { it.id }) }
@@ -576,138 +713,119 @@ private fun StepList(
                                 MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall)
                             else Modifier
                         ),
-                    handle = Modifier.pointerInput(step.id) {
-                        // Des que le doigt bouge, sans appui long : la poignee ne sert qu'a ca. L'ecart de
-                        // toucher du systeme fait la difference avec un effleurement, et la vibration dit
-                        // l'instant ou la ligne est prise en main.
-                        detectDragGestures(
-                            onDragStart = {
-                                // Le clavier et le focus se retirent : on range des etapes, on n'en saisit plus.
-                                focusManager.clearFocus()
-                                drag.start(state.steps.indexOfFirst { it.id == step.id })
-                                strongHaptic(context)
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                val avant = drag.to
-                                drag.move(amount.y, state.steps.map { it.id })
-                                if (drag.to != avant) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            },
-                            onDragEnd = { drag.end()?.let { (a, b) -> state.moveStepTo(a, b) } },
-                            onDragCancel = { drag.end() },
-                        )
-                    },
+                    // Le glisser-deposer part de la PASTILLE du rail : plus de poignee, ses 28 dp reviennent aux
+                    // libelles. Le geste est celui d'avant : la ligne suit le doigt, ses voisines se decalent,
+                    // l'ordre ne change qu'au lacher.
+                    handle = Modifier
+                        .semantics { contentDescription = dragLabel }
+                        .pointerInput(step.id) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    // Le clavier et le focus se retirent : on range des etapes, on n'en saisit plus.
+                                    focusManager.clearFocus()
+                                    drag.start(state.steps.indexOfFirst { it.id == step.id })
+                                    strongHaptic(context)
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    val avant = drag.to
+                                    drag.move(amount.y, state.steps.map { it.id })
+                                    if (drag.to != avant) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onDragEnd = { drag.end()?.let { (a, b) -> state.moveStepTo(a, b) } },
+                                onDragCancel = { drag.end() },
+                            )
+                        },
                 )
             }
         }
-        if (state.canAddStep || slopeLegend != null) {
-            var legende by rememberSaveable { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    if (state.canAddStep) {
-                        AddStepButton(addStepPlacement?.row ?: Modifier) { state.addStep() }
-                    }
-                }
-                if (slopeLegend != null) {
-                    Box(
-                        Modifier.padding(top = Spacing.xs).size(SlopeLegendButtonSize).clip(CircleShape)
-                            .clickable { legende = !legende }.testTag("planner_slope_legend_info"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Info, stringResource(R.string.settings_profile_slope_legend),
-                            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        var legende by rememberSaveable { mutableStateOf(false) }
+        val legendButton: @Composable () -> Unit = {
+            if (slopeLegend != null) {
+                Box(
+                    Modifier.size(SlopeLegendButtonSize).clip(CircleShape)
+                        .clickable { legende = !legende }.testTag("planner_slope_legend_info"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Info, stringResource(R.string.settings_profile_slope_legend),
+                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            // Sous la ligne, et non dans une fenetre : le trace colorie reste visible au-dessus de la bande,
-            // et la legende se lit a cote de lui.
-            if (slopeLegend != null && legende) {
-                SlopeLegend(SlopeRamp.DefaultClassTenths, slopeLegend.profLegendFont,
-                    Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("planner_slope_legend"),
-                    bold = slopeLegend.profLegendBold)
-            }
+        }
+        if (state.canAddStep) {
+            GhostAddRow(
+                onAdd = { state.addStep() },
+                modifier = if (anchorRow == state.steps.size) Modifier.detentAnchor(sheet, AnchorStepsRow) else Modifier,
+                trailing = legendButton,
+            )
+        } else if (slopeLegend != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { legendButton() }
+        }
+        // Sous la ligne, et non dans une fenetre : le trace colorie reste visible au-dessus de la bande,
+        // et la legende se lit a cote de lui.
+        if (slopeLegend != null && legende) {
+            SlopeLegend(SlopeRamp.DefaultClassTenths, slopeLegend.profLegendFont,
+                Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("planner_slope_legend"),
+                bold = slopeLegend.profLegendBold)
         }
     }
 }
 
-/**
- * Ou se tiennent, en coordonnees de fenetre, la ligne "Ajouter une etape" et la zone qui la fait defiler.
- *
- * Les positions sont prises SANS decoupe (positionInWindow et taille, et non boundsInWindow) : une ligne
- * sortie de la zone visible garderait sinon un contour ecrase sur le bord, et on la croirait encore la.
- */
-@Stable
-internal class AddStepPlacement {
-    var rowTop by mutableStateOf<Float?>(null)
-    var rowBottom by mutableStateOf<Float?>(null)
-    var viewportTop by mutableStateOf<Float?>(null)
-    var viewportBottom by mutableStateOf<Float?>(null)
-
-    val row: Modifier = Modifier.onGloballyPositioned {
-        val top = it.positionInWindow().y
-        rowTop = top
-        rowBottom = top + it.size.height
-    }
-
-    val viewport: Modifier = Modifier.onGloballyPositioned {
-        val top = it.positionInWindow().y
-        viewportTop = top
-        viewportBottom = top + it.size.height
-    }
-
-    fun pinned(canAddStep: Boolean): Boolean =
-        addStepPinned(canAddStep, rowTop, rowBottom, viewportTop, viewportBottom)
-}
+/** Largeur du bout de ligne, a droite du champ : celle de la corbeille. */
+private val TrashSlotWidth = 36.dp
 
 /**
- * Le double fixe de "Ajouter une etape" se montre-t-il ? Oui quand on peut encore ajouter une etape et que
- * la ligne d'ajout, dans la liste qui defile, n'est plus vue : son milieu est sorti de la zone visible.
- * Le milieu, et non le moindre pixel : a demi visible, elle se touche encore, et deux boutons a demi
- * l'un sous l'autre se liraient comme un doublon. Sans mesure, rien ne s'affiche.
- */
-internal fun addStepPinned(
-    canAddStep: Boolean, rowTop: Float?, rowBottom: Float?, viewportTop: Float?, viewportBottom: Float?,
-): Boolean {
-    if (!canAddStep || rowTop == null || rowBottom == null || viewportTop == null || viewportBottom == null) return false
-    val middle = (rowTop + rowBottom) / 2
-    return middle < viewportTop || middle > viewportBottom
-}
-
-/**
- * "Ajouter une etape", hors du defilement, sous la liste : il ne parait que lorsque celui de la liste est
- * sorti de la vue (cf. [addStepPinned]), pour qu'on n'ait pas a faire defiler les etapes jusqu'au bout.
+ * "Ajouter une etape" : une etape a venir. Un rond pointille portant un "+" sur le rail, puis un champ au
+ * contour pointille portant le libelle ; l'un et l'autre ajoutent l'etape. A droite, la place de la
+ * corbeille des etapes (ou le "i" de la legende des pentes), pour que le champ s'aligne sur les leurs.
  */
 @Composable
-private fun PinnedAddStep(state: RoutePlannerState, placement: AddStepPlacement) {
-    if (placement.pinned(state.canAddStep)) {
-        AddStepButton(Modifier.testTag("planner_add_step_pinned")) { state.addStep() }
-    }
-}
-
-/** "Ajouter une etape" : un "+" cercle en pointille a l'aplomb du rail, et le libelle a cote. */
-@Composable
-private fun AddStepButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    Row(
-        modifier.padding(top = Spacing.xs).height(40.dp).clip(CircleShape).clickable(onClick = onClick)
-            .padding(end = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(RailWidth), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(20.dp).drawBehind {
-                    val w = 1.5.dp.toPx()
-                    drawCircle(primary, radius = (size.minDimension - w) / 2, style = Stroke(
-                        width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())),
-                    ))
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Add, null, Modifier.size(14.dp), tint = primary)
+private fun GhostAddRow(onAdd: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+    val scheme = MaterialTheme.colorScheme
+    val primary = scheme.primary
+    val dashed = scheme.outline
+    val addLabel = stringResource(R.string.planner_add_step)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.width(RailWidth + Spacing.s).height(FieldHeight + FieldGap * 2)
+                .clickable(onClick = onAdd)
+                .semantics { contentDescription = addLabel }
+                .testTag("planner_add_step_icon"),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.width(RailWidth), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(20.dp).drawBehind {
+                        val w = 1.5.dp.toPx()
+                        drawCircle(primary, radius = (size.minDimension - w) / 2, style = Stroke(
+                            width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())),
+                        ))
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(14.dp), tint = primary)
+                }
             }
         }
-        Text(stringResource(R.string.planner_add_step), style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold, color = primary, modifier = Modifier.padding(start = Spacing.m))
+        Box(
+            Modifier.weight(1f).padding(vertical = FieldGap).height(FieldHeight)
+                .clip(MaterialTheme.shapes.small)
+                .drawBehind {
+                    val w = 1.dp.toPx()
+                    drawRoundRect(dashed, topLeft = Offset(w / 2, w / 2),
+                        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                        style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+                }
+                .clickable(onClick = onAdd)
+                .testTag("planner_add_step")
+                .padding(start = FieldTextPadding),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(addLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                color = primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.width(TrashSlotWidth).offset(x = Spacing.s), contentAlignment = Alignment.Center) { trailing() }
     }
 }
 
@@ -722,6 +840,8 @@ private fun Modifier.stepRail(
     label: String? = null,
     /** Couleur du libelle, posee sur [mark] : celle du texte sur la couleur primaire du theme. */
     onMark: Color = Color.White,
+    /** Echelle du repere : le rebond d'une etape qu'on vient d'ajouter. */
+    markScale: Float = 1f,
 ) = drawWithCache {
     // Le pinceau du libelle, cree une fois pour toutes tant que le libelle et la taille ne changent pas.
     val labelPaint = label?.let {
@@ -729,7 +849,7 @@ private fun Modifier.stepRail(
             color = onMark.toArgb()
             textAlign = android.graphics.Paint.Align.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = railLabelTextSp(it.length).sp.toPx()
+            textSize = railLabelTextSp(it.length).sp.toPx() * markScale
         }
     }
     onDrawBehind {
@@ -742,7 +862,7 @@ private fun Modifier.stepRail(
         if (label != null && labelPaint != null) {
             // Aux couleurs du theme, comme la pastille de la carte : disque primaire detache du rail par un
             // anneau du fond, libelle au centre.
-            val radius = RailBadgeRadius.toPx()
+            val radius = RailBadgeRadius.toPx() * markScale
             drawCircle(hole, radius, c)
             drawCircle(mark, radius * (1 - RailBadgeRing), c)
             val baseline = y - (labelPaint.ascent() + labelPaint.descent()) / 2f
@@ -779,7 +899,7 @@ private class StepFieldAreas {
     fun contains(point: Offset): Boolean = bounds.values.any { it.contains(point) }
 }
 
-/** Une etape : son champ, sa poignee de glissement, sa suppression, puis ses propositions. */
+/** Une etape : sa pastille (qu'on glisse), son champ, sa suppression, puis ses propositions. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun StepRow(
@@ -798,9 +918,24 @@ private fun StepRow(
     onPlaceChosen: (GeocodePlace) -> Unit,
     onPlaceForgotten: (GeocodePlace) -> Unit,
     modifier: Modifier = Modifier,
-    /** Le geste de la poignee : le glisser-deposer, pose par la liste qui sait ou deposer (cf. StepDrag). */
+    /** Le geste de la pastille du rail : le glisser-deposer, pose par la liste qui sait ou deposer (cf. StepDrag). */
     handle: Modifier = Modifier,
+    /** L'etape vient d'etre ajoutee : son champ s'allume puis s'eteint, sa pastille rebondit. */
+    highlight: RevealRequest? = null,
+    /** La ligne a l'ecran : la bande la retrouve pour la montrer (cf. SheetDetents.planReveal). */
+    onPositioned: (LayoutCoordinates) -> Unit = {},
 ) {
+    val glow = remember(step.id) { Animatable(0f) }
+    val markPop = remember(step.id) { Animatable(1f) }
+    LaunchedEffect(highlight) {
+        val request = highlight ?: return@LaunchedEffect
+        launch {
+            markPop.snapTo(0.4f)
+            markPop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+        }
+        glow.snapTo(1f)
+        glow.animateTo(0f, tween(if (request.quick) QuickHighlightMs else HighlightMs, easing = LinearOutSlowInEasing))
+    }
     var focused by remember(step.id) { mutableStateOf(false) }
     // Le clic sur l'affichage replie ne peut PAS demander le focus lui-meme : tant qu'il tient la place du
     // champ, celui-ci n'est pas compose et son FocusRequester n'a aucun noeud a saisir - la demande levait
@@ -875,18 +1010,30 @@ private fun StepRow(
     val fieldShape = MaterialTheme.shapes.small
     val fieldStyle = MaterialTheme.typography.bodyMedium
     Column(
-        modifier.bringIntoViewRequester(bringIntoView).onGloballyPositioned { rowCoordinates = it }.stepRail(
+        modifier.bringIntoViewRequester(bringIntoView).onGloballyPositioned { rowCoordinates = it; onPositioned(it) }.stepRail(
             index, state.steps.size,
             line = scheme.outlineVariant, mark = scheme.primary, hole = scheme.surface, via = scheme.onSurfaceVariant,
-            label = railLabel, onMark = scheme.onPrimary,
+            label = railLabel, onMark = scheme.onPrimary, markScale = markPop.value,
         )
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(RailWidth + Spacing.s))
+            // La pastille du rail se tient sous le doigt : on y saisit l'etape pour la glisser ailleurs.
+            Box(handle.width(RailWidth + Spacing.s).height(FieldHeight + FieldGap * 2))
+            val glowColor = scheme.primary
             Box(
                 Modifier.weight(1f).padding(vertical = FieldGap).height(FieldHeight)
                     // La zone du champ, croix comprise (cf. StepFieldAreas).
-                    .onGloballyPositioned { coordinates -> stepFieldAreas?.bounds?.put(step.id, coordinates.boundsInWindow()) },
+                    .onGloballyPositioned { coordinates -> stepFieldAreas?.bounds?.put(step.id, coordinates.boundsInWindow()) }
+                    // La surbrillance d'une etape ajoutee, posee PAR-DESSUS le champ : son fond est opaque.
+                    .drawWithContent {
+                        drawContent()
+                        val alpha = glow.value
+                        if (alpha > 0f) {
+                            val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
+                            drawRoundRect(glowColor.copy(alpha = 0.22f * alpha), cornerRadius = radius)
+                            drawRoundRect(glowColor.copy(alpha = alpha), cornerRadius = radius, style = Stroke(1.5.dp.toPx()))
+                        }
+                    },
             ) {
                 if (step.target != null && !focused && !wantsFocus) {
                     // Etape choisie et champ au repos : on montre le libelle TRONQUE. Un champ de saisie
@@ -978,19 +1125,6 @@ private fun StepRow(
                 }
             }
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                // Une poignee de glissement, qui remplace les deux fleches : une etape se range en un geste,
-                // la ou il fallait taper autant de fois qu'elle avait de rangs a franchir. Le geste part de la
-                // poignee seule, apres un appui long, et la ne dispute rien au defilement de la liste ni au
-                // champ de saisie.
-                Box(
-                    handle.size(width = 28.dp, height = FieldHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Le meme dessin que la poignee des couches et des dossiers du menu lateral : meme icone,
-                    // meme taille, meme gris - c'est le meme geste.
-                    Icon(Icons.Filled.DragIndicator, stringResource(R.string.planner_drag_step),
-                        Modifier.size(18.dp), tint = scheme.onSurfaceVariant.copy(alpha = 0.6f))
-                }
                 // Le bord droit de la corbeille, et non celui de sa cible, tombe sur le bord de la bande.
                 IconButton(onClick = { state.removeStep(index) }, enabled = state.steps.size > 2,
                     modifier = Modifier.offset(x = Spacing.s).size(width = 36.dp, height = 40.dp)) {
@@ -1178,35 +1312,39 @@ private fun SuggestionRow(
 }
 
 /**
- * Ce que donne le calcul : les totaux, et le profil.
+ * Le resume du calcul, en tete de la bande : les totaux (Distance, Duree, D+, D-), puis les segments
+ * Profil | Details et ce qu'ils ouvrent.
  *
- * Rien tant que le parcours n'a pas deux etapes : la zone n'apparait qu'avec quelque chose a dire.
+ * **En tete, et non sous les etapes** : les totaux restent a la meme place quel que soit le nombre
+ * d'etapes, et forment a eux seuls le premier cran, l'apercu, qui rend la carte.
+ *
+ * **Distance puis Duree** : la paire qui dit si le trajet convient, lue d'abord ; l'effort ensuite.
+ *
+ * Rien tant que le parcours n'a pas deux etapes ; les echecs se disent ici, a la place des totaux.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultsZone(
+private fun ResultsSummary(
     state: RoutePlannerState,
     imperial: Boolean,
     settings: SettingsEntity,
     lastLabelInsetPx: Float,
+    sheet: DetentSheetState,
+    onProfileTab: () -> Unit,
+    onDetailsTab: () -> Unit,
 ) {
     when (val r = state.route) {
         RouteState.Idle -> Unit
-        // Premier calcul : rien a montrer encore, et le spinner de l'en-tete le dit deja. Ne rien poser
-        // ici evite d'ouvrir puis refermer une zone de 40 dp a chaque frappe.
+        // Premier calcul : rien a montrer encore, et le spinner de l'en-tete le dit deja.
         RouteState.Loading -> Unit
         // Deux echecs, deux messages : le trajet qu'on ne sait pas relier, et la position qu'on ne sait pas
-        // trouver. Le second n'a jamais atteint le moteur, et le dire "Aucun itineraire" envoyait chercher
-        // la faute du cote de la discipline ou des etapes.
+        // trouver. Le second n'a jamais atteint le moteur.
         RouteState.Failed -> Text(stringResource(R.string.geocode_no_route),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.m))
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.s))
         RouteState.NoPosition -> Text(stringResource(R.string.planner_no_position),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.m))
-        // Le reseau, lui, porte de quoi REDEMANDER : rien n'est a corriger dans le trajet, il n'y a qu'a
-        // recommencer une fois la liaison revenue. Meme ligne que l'echec de la recherche d'un lieu, au
-        // dessus : c'est le meme genre de panne, et le meme geste la repare.
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.s))
+        // Le reseau, lui, porte de quoi REDEMANDER : rien n'est a corriger dans le trajet.
         RouteState.NoNetwork -> Row(
             Modifier.padding(top = Spacing.s).fillMaxWidth().heightIn(min = 44.dp)
                 .clickable { state.retryRoute() },
@@ -1229,126 +1367,120 @@ private fun ResultsZone(
                 if (zoom != null) TrackMath.statsOf(samples) else r.track.stats
             }
             // Zoome, la duree est ESTIMEE au prorata de la distance : le moteur ne la rend que pour
-            // le trajet entier. C'est une approximation - une portion qui monte se parcourt plus
-            // lentement qu'une portion plate de meme longueur - d'ou le "~" qui la precede.
+            // le trajet entier - d'ou le "~" qui la precede.
             val partSeconds = if (r.track.stats.distance > 0)
                 r.seconds * stats.distance / r.track.stats.distance else 0.0
-            // Les resultats sur une carte a eux : ils se lisent a part des etapes qui les ont produits.
             Column(
-                Modifier.padding(top = Spacing.m).fillMaxWidth()
+                Modifier.padding(top = Spacing.s).fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
-                    .padding(start = Spacing.m, end = Spacing.m, top = Spacing.m, bottom = Spacing.xs),
+                    .padding(start = Spacing.m, end = Spacing.m, top = Spacing.m, bottom = Spacing.s),
             ) {
-            // Memes colonnes, memes tailles et meme reglage que les infos d'une trace sous son profil :
-            // c'est la meme lecture, sur un parcours qu'on vient de calculer plutot que sur un fichier.
-            TrackInfoColumns(
-                routeInfos(stats, if (state.zoomed) partSeconds else r.seconds, state.zoomed, imperial),
-                fontSp = settings.profBarFont,
-                bold = settings.profBarBold,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            HorizontalDivider(Modifier.padding(top = 10.dp, bottom = 2.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            // Le profil est replie derriere son libelle : il occupe a lui seul la moitie de la hauteur
-            // disponible, et il n'a d'interet qu'une fois le trajet compose. La zone resultats se reduit
-            // donc a une ligne de totaux et a cette bascule, tant qu'on ne demande pas le relief.
-            Row(
-                Modifier.fillMaxWidth().height(40.dp).clickable { state.toggleProfile() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            ) {
-                Text(
-                    stringResource(
-                        if (state.profileVisible) R.string.planner_hide_profile
-                        else R.string.planner_show_profile
-                    ),
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f),
+                // Memes colonnes, memes tailles et meme reglage que les infos d'une trace sous son profil.
+                TrackInfoColumns(
+                    routeInfos(stats, if (state.zoomed) partSeconds else r.seconds, state.zoomed, imperial,
+                        durationSecond = true),
+                    fontSp = settings.profBarFont,
+                    bold = settings.profBarBold,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                // La legende des pentes, derriere un "i", quand le profil est colorie par pente : comme celui
-                // d'une trace, elle ne se deplie plus dans la bande (cf. SlopeLegendInfo).
-                if (settings.routeSlopeLine && state.profileVisible) SlopeLegendInfo(settings)
-                // Retour a la vue complete : sur cette ligne parce qu'il concerne le profil, et non le
-                // parcours. Bouton a part DANS une ligne cliquable : son propre clic l'emporte sur celui
-                // de la ligne, qui continue d'ouvrir et de fermer le profil partout ailleurs.
-                if (state.zoomed) {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                        IconButton(onClick = { state.resetZoom() }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Filled.Fullscreen, stringResource(R.string.planner_zoom_out),
-                                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    Modifier.padding(top = Spacing.s).fillMaxWidth().detentAnchor(sheet, AnchorSummary),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    ResultTabs(state.profileVisible, state.detailsVisible, onProfileTab, onDetailsTab, Modifier.weight(1f))
+                    // La legende des pentes, derriere un "i", quand le profil est colorie par pente.
+                    if (settings.routeSlopeLine && state.profileVisible) SlopeLegendInfo(settings)
+                    // Retour a la vue complete du profil zoome.
+                    if (state.zoomed) {
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            IconButton(onClick = { state.resetZoom() }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Filled.Fullscreen, stringResource(R.string.planner_zoom_out),
+                                    Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
-                // Le chevron montre le SENS DU GESTE a venir, non l'etat courant : profil replie, il
-                // pointe vers le bas pour dire qu'il va se deployer ; deploye, vers le haut pour le
-                // refermer.
-                Icon(
-                    if (state.profileVisible) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.profileShown) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val hauteurGraphe = profileChartHeight(
-                    settings.profileVerticalScale, stats.min, stats.max,
-                    samples.last().x - samples.first().x,
-                    constraints.maxWidth, PlannerChartMaxHeight, settings.profAxisFont,
-                )
-                Box(Modifier.fillMaxWidth().height(hauteurGraphe), contentAlignment = Alignment.Center) {
-                    ElevationProfile(
-                        samples = samples, stats = stats,
-                        grid = settings.profileGrid,
-                        slope = settings.routeSlopeLine,
-                        lineColor = MaterialTheme.colorScheme.primary,
-                        axisFontSp = settings.profAxisFont,
-                        axisBold = settings.profAxisBold,
-                        cursorX = state.cursor,
-                        onScrub = { state.tapProfile(it) },
-                        // Un appui simple ouvre le profil en grand, le curseur pose ou l'on a touche.
-                        onTap = { state.tapProfile(it); state.openViewer(PlannerViewer.PROFILE) },
-                        onZoom = { scale, fraction -> state.zoomBy(scale, fraction, r.track.samples.size) },
-                        // Double-tap : un grossissement franc au point vise, la ou le pincement dose.
-                        onDoubleTap = { fraction -> state.zoomBy(2f, fraction, r.track.samples.size) },
-                        lastLabelInsetPx = lastLabelInsetPx,
-                        verticalScale = settings.profileVerticalScale,
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("planner_profile"),
+                if (state.profileShown) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = Spacing.s).detentAnchor(sheet, AnchorProfile)) {
+                        val hauteurGraphe = profileChartHeight(
+                            settings.profileVerticalScale, stats.min, stats.max,
+                            samples.last().x - samples.first().x,
+                            constraints.maxWidth, PlannerChartMaxHeight, settings.profAxisFont,
+                        )
+                        Box(Modifier.fillMaxWidth().height(hauteurGraphe), contentAlignment = Alignment.Center) {
+                            ElevationProfile(
+                                samples = samples, stats = stats,
+                                grid = settings.profileGrid,
+                                slope = settings.routeSlopeLine,
+                                lineColor = MaterialTheme.colorScheme.primary,
+                                axisFontSp = settings.profAxisFont,
+                                axisBold = settings.profAxisBold,
+                                cursorX = state.cursor,
+                                onScrub = { state.tapProfile(it) },
+                                // Un appui simple ouvre le profil en grand, le curseur pose ou l'on a touche.
+                                onTap = { state.tapProfile(it); state.openViewer(PlannerViewer.PROFILE) },
+                                onZoom = { scale, fraction -> state.zoomBy(scale, fraction, r.track.samples.size) },
+                                // Double-tap : un grossissement franc au point vise, la ou le pincement dose.
+                                onDoubleTap = { fraction -> state.zoomBy(2f, fraction, r.track.samples.size) },
+                                lastLabelInsetPx = lastLabelInsetPx,
+                                verticalScale = settings.profileVerticalScale,
+                                modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("planner_profile"),
+                            )
+                        }
+                    }
+                }
+                if (state.detailsShown) {
+                    DetailsZone(
+                        done = r, imperial = imperial,
+                        onOpen = { v, initial -> state.openViewer(v, initial) },
+                        modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.xs).detentAnchor(sheet, AnchorDetails),
+                        // Un cran entre les surfaces et les types de voies.
+                        surfacesModifier = Modifier.detentAnchor(sheet, AnchorSurfaces),
                     )
                 }
-                }
-            }
-            // La zone "Details", sous le profil et repliee comme lui : les surfaces et les types de voies.
-            HorizontalDivider(Modifier.padding(top = 2.dp, bottom = 2.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            // Ouverts, les details se ramenent a l'ecran : ils naissent sous le profil, souvent sous le bord.
-            val detailsInView = remember { BringIntoViewRequester() }
-            LaunchedEffect(state.detailsShown) {
-                if (state.detailsShown) { delay(50); detailsInView.bringIntoView() }
-            }
-            Column(Modifier.bringIntoViewRequester(detailsInView)) {
-            Row(
-                Modifier.fillMaxWidth().height(40.dp).clickable { state.toggleDetails() }.testTag("planner_details_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(
-                        if (state.detailsVisible) R.string.planner_hide_details else R.string.planner_show_details
-                    ),
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (state.detailsVisible) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.detailsShown) {
-                DetailsZone(
-                    done = r, imperial = imperial,
-                    onOpen = { v, initial -> state.openViewer(v, initial) },
-                    modifier = Modifier.padding(bottom = Spacing.s),
-                )
-            }
-            }
             }
         }
+    }
+}
+
+/**
+ * Les segments Profil | Details : un seul ouvert a la fois, toucher celui qui l'est le referme. L'etat
+ * ouvert se lit sur le segment, en teinte secondaire, sans ligne de plus.
+ */
+@Composable
+private fun ResultTabs(
+    profileOpen: Boolean,
+    detailsOpen: Boolean,
+    onProfile: () -> Unit,
+    onDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.height(36.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp),
+    ) {
+        ResultTab(stringResource(R.string.planner_tab_profile), profileOpen, onProfile,
+            Modifier.weight(1f).testTag("planner_tab_profile"))
+        ResultTab(stringResource(R.string.planner_tab_details), detailsOpen, onDetails,
+            Modifier.weight(1f).testTag("planner_details_toggle"))
+    }
+}
+
+@Composable
+private fun ResultTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(9.dp))
+            .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

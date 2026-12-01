@@ -172,6 +172,10 @@
     <string name="planner_no_network">Sare-konexio arazoa</string>
     <string name="planner_add_step">Gehitu etapa bat</string>
     <string name="planner_drag_step">Arrastatu etapa mugitzeko</string>
+    <string name="planner_tab_profile">Profila</string>
+    <string name="planner_tab_details">Xehetasunak</string>
+    <string name="planner_more_actions">Ekintza gehiago</string>
+    <string name="planner_discipline">Jarduera: %1$s</string>
     <string name="planner_remove_step">Kendu etapa</string>
     <string name="planner_import_layer">Inportatu geruza gisa</string>
     <string name="planner_download_gpx">Deskargatu GPX gisa</string>

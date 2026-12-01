@@ -91,6 +91,11 @@ import com.tunturo.app.R
 import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.domain.geo.Trip
 import com.tunturo.app.domain.model.Sample
+import com.tunturo.app.ui.components.DetentSheet
+import com.tunturo.app.ui.components.DetentSheetState
+import com.tunturo.app.ui.components.SheetAnimationMs
+import com.tunturo.app.ui.components.SheetDetents
+import com.tunturo.app.ui.components.detentAnchor
 import com.tunturo.app.ui.components.SheetRoundButton
 import com.tunturo.app.ui.components.SheetTop
 import com.tunturo.app.ui.routes.MapChromeActive
@@ -283,19 +288,7 @@ private const val PanelAlpha = 0.96f
 private const val MaxHeightFraction = 0.7f
 
 /** Duree des animations du panneau : crans, blocs et profils qui s'ouvrent ou se masquent. */
-private const val AnimationMs = 380
-
-/** Le panneau lache glisse vers son cran vite, puis se pose en douceur. */
-private val SheetEasing = CubicBezierEasing(0.2f, 0.85f, 0.25f, 1f)
-
-/** Marge entre le bas d'un element et le bord de l'ecran, quand le panneau s'arrete sous lui. */
-private val DetentMargin = 8.dp
-
-/** Deux crans plus proches n'en font qu'un. */
-private val DetentMinGap = 24.dp
-
-/** Glissement sous le cran le plus bas au-dela duquel le panneau se range. */
-private val CollapseDistance = 24.dp
+private const val AnimationMs = SheetAnimationMs
 
 /** Les reperes des crans : les tuiles de chaque bloc, et les boutons de profil. */
 private const val AnchorTripTile = "trip#"
@@ -352,44 +345,13 @@ data class DashboardLayout(
     }
 }
 
-/**
- * La hauteur montree du panneau, ses crans, et ce qui les mesure.
- *
- * [pinned] : le panneau est deplie en entier, et le reste quand son contenu change - un profil qui
- * s'ouvre le fait grandir. Pose sur un cran plus bas, il garde sa hauteur, puis se recale sur le cran
- * le plus proche une fois le contenu pose.
- */
-@Stable
-private class DashboardSheetState {
-    var fullPx by mutableIntStateOf(0)
-    var pinned by mutableStateOf(true)
-    var heightPx by mutableFloatStateOf(0f)
-    var dragging = false
-    var rawPx = 0f
-    var panel: LayoutCoordinates? = null
-    val anchors = HashMap<String, LayoutCoordinates>()
-
-    fun visible(): Float = if (pinned) fullPx.toFloat() else heightPx.coerceAtMost(fullPx.toFloat())
-
-    /** Les crans, en hauteur montree : sous chaque repere, plus la marge et la barre de navigation. */
-    fun detents(extraPx: Float, minGapPx: Float): List<Float> {
-        val full = fullPx.toFloat()
-        val panelCoordinates = panel?.takeIf { it.isAttached } ?: return listOf(full)
-        val bottoms = anchors.mapNotNull { (key, coordinates) ->
-            if (!coordinates.isAttached) null
-            else key to panelCoordinates.localBoundingBoxOf(coordinates, clipBounds = false).bottom
-        }
-        fun tiles(prefix: String) = DashboardDetents.rowBottoms(bottoms.filter { it.first.startsWith(prefix) }.map { it.second })
-        fun button(key: String) = bottoms.filter { it.first == key }.map { it.second }
-        val marks = tiles(AnchorTripTile).take(2) + button(AnchorTripButton) +
-            tiles(AnchorTrackTile).take(1) + button(AnchorTrackButton)
-        return DashboardDetents.of(marks.map { it + extraPx }, full, minGapPx)
-    }
+/** Les crans du tableau de bord, tires de ses reperes : sous les deux premieres lignes du compteur, sous
+ *  son bouton de profil, sous la premiere ligne du suivi, sous son bouton de profil. */
+private fun dashboardMarks(bottoms: Map<String, Float>): List<Float> {
+    fun tiles(prefix: String) = SheetDetents.rowBottoms(bottoms.filterKeys { it.startsWith(prefix) }.values.toList())
+    fun button(key: String) = listOfNotNull(bottoms[key])
+    return tiles(AnchorTripTile).take(2) + button(AnchorTripButton) + tiles(AnchorTrackTile).take(1) + button(AnchorTrackButton)
 }
-
-/** Retient l'element comme repere de cran. */
-private fun Modifier.detentAnchor(sheet: DashboardSheetState, key: String): Modifier =
-    onGloballyPositioned { sheet.anchors[key] = it }
 
 /**
  * Le tableau de bord de la sortie, en bas de la carte.
@@ -406,7 +368,7 @@ private fun Modifier.detentAnchor(sheet: DashboardSheetState, key: String): Modi
  * monte pas au-dela de 70 % de l'ecran.
  *
  * Il se tire de n'importe ou - sauf d'un profil, qui garde ses gestes de zoom - et se pose sur des crans
- * (cf. [DashboardDetents]) : sous la premiere et la deuxieme ligne du compteur, sous son bouton de
+ * (cf. [SheetDetents]) : sous la premiere et la deuxieme ligne du compteur, sous son bouton de
  * profil, sous la premiere ligne du suivi, sous son bouton de profil, et deplie en entier. Tire sous le
  * cran le plus bas, il se range ; la poignee touchee le range aussi. La croix ferme le tableau de bord.
  *
@@ -474,75 +436,32 @@ fun Dashboard(
     val tripProfileState = rememberDashboardProfileState(Unit)
     val trackProfileState = rememberDashboardProfileState(shownTrack)
 
-    val sheet = remember { DashboardSheetState() }
+    val sheet = remember { DetentSheetState() }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * MaxHeightFraction).dp
     val navigationBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val extraPx = with(density) { DetentMargin.toPx() } + navigationBottomPx
-    val minGapPx = with(density) { DetentMinGap.toPx() }
-    val collapsePx = with(density) { CollapseDistance.toPx() }
-    val currentOnCollapse by rememberUpdatedState(onCollapse)
-    val currentOnVisibleHeight by rememberUpdatedState(onVisibleHeight)
-    val sheetSpec = tween<Float>(AnimationMs, easing = SheetEasing)
-
-    LaunchedEffect(sheet) {
-        snapshotFlow { sheet.visible().roundToInt() }.collect { currentOnVisibleHeight(it) }
-    }
-    // Le contenu a change, le panneau pose sur un cran : une fois les blocs poses, il se recale sur le
-    // cran le plus proche. Deplie en entier, il le reste.
-    LaunchedEffect(sheet.fullPx, layout) {
-        if (sheet.pinned || sheet.dragging) return@LaunchedEffect
-        kotlinx.coroutines.delay(AnimationMs + 80L)
-        val full = sheet.fullPx.toFloat()
-        val target = DashboardDetents.nearest(sheet.detents(extraPx, minGapPx), sheet.heightPx.coerceAtMost(full))
-        animate(sheet.heightPx.coerceAtMost(full), target, animationSpec = sheetSpec) { value, _ -> sheet.heightPx = value }
-        sheet.pinned = target >= full - 1f
-    }
-
-    val dragState = rememberDraggableState { delta ->
-        sheet.rawPx -= delta
-        sheet.heightPx = DashboardDetents.rubber(sheet.rawPx, sheet.fullPx.toFloat())
-    }
-    val shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))
     val blockEnter = expandVertically(tween(AnimationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(AnimationMs))
     val blockExit = shrinkVertically(tween(AnimationMs, easing = FastOutSlowInEasing)) + fadeOut(tween(AnimationMs * 6 / 10))
 
     CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
-        Column(
-            modifier
-                .offset { IntOffset(0, (sheet.fullPx - sheet.visible()).roundToInt().coerceAtLeast(0)) }
-                .onSizeChanged { sheet.fullPx = it.height }
-                .onGloballyPositioned { sheet.panel = it }
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .shadow(8.dp, shape, clip = false)
-                .background(scheme.surface.copy(alpha = PanelAlpha), shape)
-                .draggable(
-                    dragState, Orientation.Vertical,
-                    onDragStarted = {
-                        sheet.dragging = true
-                        sheet.rawPx = sheet.visible()
-                        sheet.heightPx = sheet.rawPx
-                        sheet.pinned = false
-                    },
-                    onDragStopped = { velocity ->
-                        sheet.dragging = false
-                        val detents = sheet.detents(extraPx, minGapPx)
-                        val shown = sheet.heightPx.coerceAtMost(sheet.fullPx.toFloat())
-                        if (DashboardDetents.collapses(detents, shown, velocity, collapsePx)) {
-                            // Range : il reviendra deplie, comme avant les crans.
-                            sheet.pinned = true
-                            currentOnCollapse()
-                        } else {
-                            val target = DashboardDetents.settle(detents, shown, velocity)
-                            animate(shown, target, animationSpec = sheetSpec) { value, _ -> sheet.heightPx = value }
-                            sheet.pinned = target >= sheet.fullPx - 1f
-                        }
-                    },
-                )
+        DetentSheet(
+            state = sheet,
+            maxHeight = maxHeight,
+            marks = ::dashboardMarks,
+            onCollapse = onCollapse,
+            modifier = modifier,
+            backgroundAlpha = PanelAlpha,
+            // Deplie en entier, il suit son contenu ; pose sur un cran, il s'y recale une fois les blocs poses.
+            followContentGrowth = true,
+            resnapKey = layout,
+            // Il monte du bas de l'ecran a son ouverture, deplie.
+            openTarget = { detents -> detents.last() },
+            onVisibleHeight = onVisibleHeight,
+            extraDetentPx = navigationBottomPx,
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            innerModifier = Modifier
                 .navigationBarsPadding()
                 .padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.l)
                 .testTag("dashboard"),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
             SheetTop(onCollapse = onCollapse, onClose = onClose, edgeGap = Spacing.m,
                 handleModifier = Modifier.testTag("dashboard_handle"),

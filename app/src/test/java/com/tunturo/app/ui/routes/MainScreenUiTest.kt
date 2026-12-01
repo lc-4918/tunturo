@@ -758,10 +758,12 @@ class MainScreenUiTest {
             garde.planner.publish(com.tunturo.app.ui.planner.RouteState.Done(
                 1000.0, 300.0, com.tunturo.app.domain.geo.TrackMath.compute(points)))
         }
-        attend { texte(R.string.planner_reset) }
+        attend { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("planner_more")).fetchSemanticsNodes().isNotEmpty() }
 
-        // Le bouton, puis la confirmation : effacer ce qu'on a compose se demande deux fois. Les deux
-        // portent le meme mot ; la confirmation est celui de la boite de dialogue.
+        // Le menu de l'en-tete, Reinitialiser, puis la confirmation : effacer ce qu'on a compose se demande
+        // deux fois. Les deux portent le meme mot ; la confirmation est celui de la boite de dialogue.
+        compose.onNodeWithTag("planner_more").performClick()
+        attend { texte(R.string.planner_reset) }
         compose.onNodeWithText(libelle(R.string.planner_reset)).performClick()
         attend { texte(R.string.planner_reset_confirm_title) }
         compose.onNode(hasText(libelle(R.string.planner_reset)) and hasAnyAncestor(isDialog())).performClick()

@@ -105,12 +105,18 @@ internal fun titleInfos(
 @Composable
 internal fun routeInfos(
     stats: TrackStats, seconds: Double, estimated: Boolean, imp: Boolean,
+    /** La duree juste apres la distance (Distance, Duree, D+, D-) : la paire qui dit si le trajet convient,
+     *  lue d'abord, l'effort ensuite. Faux : en dernier, comme sous le profil d'une trace. */
+    durationSecond: Boolean = false,
 ): List<TitleInfo> {
     val lDur = stringResource(R.string.chip_duration)
     val nDur = stringResource(R.string.info_name_duration)
     val duration = Format.duration(seconds)
-    return titleInfos(stats, "dist,asc,desc", imp) +
-        TitleInfo("dur", lDur, nDur, if (estimated) "~$duration" else duration)
+    val base = titleInfos(stats, "dist,asc,desc", imp)
+    val durationInfo = TitleInfo("dur", lDur, nDur, if (estimated) "~$duration" else duration)
+    if (!durationSecond) return base + durationInfo
+    val (distance, effort) = base.partition { it.key == "dist" }
+    return distance + durationInfo + effort
 }
 
 /** Les memes colonnes pour le point courant : distance parcourue, altitude, pente, horaire. */

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -289,19 +290,22 @@ class RoutePlannerBandUiTest {
         compose.onNodeWithText(ctx.getString(R.string.profile_hybrid_bike)).assertDoesNotExist()
     }
 
-    /** Enregistrer, exporter et reinitialiser n'apparaissent qu'une fois un parcours calcule. */
+    /** Enregistrer et le menu des autres gestes n'apparaissent qu'une fois un parcours calcule. */
     @Test fun `actions hidden until route is computed`() {
         affiche(planificateurOuvert())
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertDoesNotExist()
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertDoesNotExist()
-        compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertDoesNotExist()
+        assertFalse(existe("planner_save"))
+        assertFalse(existe("planner_more"))
     }
 
+    /** Enregistrer reste visible dans l'en-tete ; Exporter et Reinitialiser sont dans le menu 3 points. */
     @Test fun `actions shown once route is computed`() {
         affiche(calcule())
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertIsEnabled()
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsEnabled()
-        compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsEnabled()
+        compose.onNodeWithContentDescription(ctx.getString(R.string.planner_action_save)).assertIsEnabled()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertDoesNotExist()
+        compose.onNodeWithTag("planner_more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsDisplayed()
+        compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsDisplayed()
     }
 
     /** Reinitialiser demande confirmation avant d'effacer : la boite s'ouvre, rien n'est encore perdu. */
@@ -309,34 +313,36 @@ class RoutePlannerBandUiTest {
         val state = calcule()
         state.choose(state.steps.first(), StepTarget.Place(grenoble))
         affiche(state)
+        compose.onNodeWithTag("planner_more").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).performClick()
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset_confirm_title)).assertIsDisplayed()
         compose.onNodeWithText(grenoble.label).assertExists()
     }
 
-    /** Peu d'etapes : la ligne d'ajout se voit, pas de double fixe. */
-    @Test fun `peu d'etapes, pas d'ajout fixe`() {
-        affiche(planificateurOuvert())
+    /** La ligne fantome ajoute une etape avant l'arrivee, par son texte comme par son rond du rail. */
+    @Test fun `la ligne fantome ajoute une etape, par son texte ou son rond`() {
+        val state = planificateurOuvert()
+        affiche(state)
+        compose.onNodeWithTag("planner_add_step").performClick()
         compose.waitForIdle()
-        assertFalse(existe("planner_add_step_pinned"))
+        assertEquals("le texte ajoute une etape", 3, state.steps.size)
+        compose.onNodeWithTag("planner_add_step_icon").performClick()
+        compose.waitForIdle()
+        assertEquals("le rond aussi", 4, state.steps.size)
+        assertTrue("l'arrivee reste la derniere", state.steps.last().id == 1L)
     }
 
-    /**
-     * Assez d'etapes pour que la ligne d'ajout sorte de la vue : son double fixe parait sous la liste, et
-     * repart des qu'on a fait defiler jusqu'a elle.
-     */
-    @Test fun `la ligne d'ajout hors de vue a son double fixe`() {
+    /** Beaucoup d'etapes : plus de bouton epingle, la ligne fantome se rejoint en faisant defiler la liste. */
+    @Test fun `avec beaucoup d'etapes, la ligne fantome se rejoint en defilant`() {
         val state = planificateurOuvert().apply { repeat(14) { addStep() } }
         affiche(state)
         compose.waitForIdle()
-        assertTrue("le double fixe parait", existe("planner_add_step_pinned"))
-        compose.onNodeWithTag("planner_add_step_pinned").performClick()
+        assertFalse(existe("planner_add_step_pinned"))
+        compose.onNodeWithTag("planner_add_step").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals("il ajoute une etape", 17, state.steps.size)
-        compose.onAllNodesWithText(ctx.getString(R.string.planner_add_step))[0].performScrollTo()
-        compose.waitForIdle()
-        assertFalse("il repart une fois la ligne en vue", existe("planner_add_step_pinned"))
+        assertEquals("elle ajoute une etape", 17, state.steps.size)
     }
 
     /** Un itineraire calcule, qui monte : de quoi colorier par pente et montrer un profil. */
@@ -364,7 +370,7 @@ class RoutePlannerBandUiTest {
         val legende = compose.onNodeWithTag("planner_slope_legend").fetchSemanticsNode().positionInRoot.y
         assertTrue("la legende sous la ligne d'ajout", legende > ajout)
 
-        compose.onNodeWithText(ctx.getString(R.string.planner_show_profile)).performClick()
+        compose.onNodeWithTag("planner_tab_profile").performClick()
         compose.waitForIdle()
         assertTrue(existe("slope_legend_info"))
         assertTrue("plus de i sur la ligne d'ajout", !existe("planner_slope_legend_info"))
@@ -373,7 +379,7 @@ class RoutePlannerBandUiTest {
     @Test fun `sans coloration par pente, pas de legende`() {
         affiche(calcule(), SettingsEntity(routeSlopeLine = false))
         assertTrue(!existe("planner_slope_legend_info"))
-        compose.onNodeWithText(ctx.getString(R.string.planner_show_profile)).performClick()
+        compose.onNodeWithTag("planner_tab_profile").performClick()
         compose.waitForIdle()
         assertTrue(!existe("slope_legend_info"))
     }
@@ -398,7 +404,7 @@ class RoutePlannerBandUiTest {
         val state = calculeAvecVoies()
         affiche(state)
         assertTrue(!existe("planner_details_surfaces"))
-        compose.onNodeWithText(ctx.getString(R.string.planner_show_details)).performClick()
+        compose.onNodeWithTag("planner_details_toggle").performClick()
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_details_surfaces)).assertExists()
         compose.onNodeWithText(ctx.getString(R.string.planner_details_ways)).assertExists()
@@ -417,7 +423,7 @@ class RoutePlannerBandUiTest {
     /** Un parcours sans attributs de voies (Valhalla) le dit, au lieu d'afficher un trajet "inconnu". */
     @Test fun `sans attributs de voies, les details le disent`() {
         affiche(calcule())
-        compose.onNodeWithText(ctx.getString(R.string.planner_show_details)).performClick()
+        compose.onNodeWithTag("planner_details_toggle").performClick()
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_details_unavailable)).assertExists()
         assertTrue(!existe("planner_details_surfaces"))
@@ -431,7 +437,7 @@ class RoutePlannerBandUiTest {
         }
         affiche(state)
         fun shown(res: Int) = compose.onAllNodesWithText(ctx.getString(res)).fetchSemanticsNodes().isNotEmpty()
-        assertTrue("la ligne du profil", shown(R.string.planner_show_profile) || shown(R.string.planner_hide_profile))
+        assertTrue("les segments Profil | Details", shown(R.string.planner_tab_profile) && shown(R.string.planner_tab_details))
         assertTrue(compose.onAllNodesWithText("hors ligne", substring = true, ignoreCase = true)
             .fetchSemanticsNodes().isEmpty())
     }

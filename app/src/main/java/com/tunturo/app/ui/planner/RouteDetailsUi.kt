@@ -209,13 +209,15 @@ internal fun DetailsZone(
     imperial: Boolean,
     onOpen: (PlannerViewer, Any?) -> Unit,
     modifier: Modifier = Modifier,
+    /** Pose sur la rubrique des surfaces : la bande y accroche un cran (entre surfaces et types de voies). */
+    surfacesModifier: Modifier = Modifier,
 ) {
     if (done.segments.isEmpty()) {
         Text(stringResource(R.string.planner_details_unavailable), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(vertical = Spacing.s))
         return
     }
-    DetailsRubrics(done.segments, imperial, onOpen, modifier)
+    DetailsRubrics(done.segments, imperial, onOpen, modifier, surfacesModifier)
 }
 
 /**
@@ -230,6 +232,7 @@ fun DetailsRubrics(
     imperial: Boolean,
     onOpen: (PlannerViewer, Any?) -> Unit,
     modifier: Modifier = Modifier,
+    surfacesModifier: Modifier = Modifier,
 ) {
     val surfaces = remember(segments) { RouteDetails.surfaces(segments) }
     val paved = remember(segments) { RouteDetails.paved(segments) }
@@ -239,7 +242,7 @@ fun DetailsRubrics(
         Rubric(
             title = stringResource(R.string.planner_details_surfaces),
             onClick = { onOpen(PlannerViewer.SURFACES, surfaces.firstOrNull()?.kind) },
-            modifier = Modifier.testTag("planner_details_surfaces"),
+            modifier = surfacesModifier.testTag("planner_details_surfaces"),
         ) {
             PavedSummary(paved)
             ShareBar(surfaces.map { surfaceColor(it.kind) to it.fraction }, Modifier.padding(top = Spacing.s))

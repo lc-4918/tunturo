@@ -184,7 +184,11 @@ internal fun BoxScope.TrackProfileLayer(
             titleInfos(stats, settings.titleInfos, imperial, tobler)
         },
         pointInfos = { point -> cursorInfos(point, settings.cursorInfos, imperial) },
-        waysContent = { PanelWays(panel, ways, trackIndex, imperial, onSelect, onRetryWays) },
+        waysContent = {
+            // Le rond du curseur des parts prend la couleur de la trace, comme celui du profil.
+            val cursorColor = if (lineColor != Color.Unspecified) lineColor else MaterialTheme.colorScheme.primary
+            PanelWays(panel, ways, trackIndex, imperial, cursorColor, onSelect, onRetryWays)
+        },
         onHeightChange = onHeightChange, onExpandZoom = onExpandZoom,
         onScrub = onScrub, onZoom = onZoom, onDoubleTapZoom = onDoubleTapZoom,
         onRightCoverTop = onRightCoverTop,
@@ -431,7 +435,7 @@ internal fun BoxScope.ProfilePanelLayer(
  */
 @Composable
 private fun PanelWays(
-    view: TrackPanelView, ways: WaysLoad?, trackIndex: Int, imperial: Boolean,
+    view: TrackPanelView, ways: WaysLoad?, trackIndex: Int, imperial: Boolean, cursorColor: Color,
     onSelect: (Any?) -> Unit, onRetry: () -> Unit,
 ) {
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
@@ -441,7 +445,7 @@ private fun PanelWays(
                 val segments = remember(ways, trackIndex) { lineWays(ways.ways, trackIndex) }
                 if (segments.isEmpty()) Text(stringResource(R.string.stats_ways_no_match), color = sub,
                     style = MaterialTheme.typography.bodyMedium)
-                else Column { WaysShareContent(view.viewer, segments, view.highlight, imperial, onSelect) }
+                else Column { WaysShareContent(view.viewer, segments, view.highlight, imperial, cursorColor, onSelect) }
             }
             WaysLoad.NoMatch -> Text(stringResource(R.string.stats_ways_no_match), color = sub,
                 style = MaterialTheme.typography.bodyMedium)

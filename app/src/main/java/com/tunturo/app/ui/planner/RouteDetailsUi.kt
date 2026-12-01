@@ -75,14 +75,21 @@ import com.tunturo.app.ui.profile.ElevationProfile
 import com.tunturo.app.ui.profile.TitleInfo
 import com.tunturo.app.ui.profile.TrackInfoColumns
 import com.tunturo.app.ui.profile.cursorInfos
+import com.tunturo.app.ui.profile.drawProfileCursor
+import com.tunturo.app.ui.profile.profileColors
 import com.tunturo.app.ui.profile.profileChartHeight
 import com.tunturo.app.ui.profile.routeInfos
 import com.tunturo.app.ui.routes.SlopeLegendInfo
 import com.tunturo.app.ui.theme.Spacing
 import kotlin.math.roundToInt
 
-/** Bleu de la part revetue, le meme que la mise en evidence sur la carte (cf. RouteHighlightColor). */
-private val PavedBlue = Color(0xFF2459C4)
+/*
+ * La synthese revetu / non revetu reprend les familles du detail en dessous : le gris de l'asphalte pour
+ * le revetu, le brun du gravier pour le reste. Elle etait bleue, le bleu de la mise en evidence sur la
+ * carte (cf. RouteHighlightColor) : la barre et le trace mis en avant se confondaient (Luc, 2026-12-01).
+ */
+private val PavedGrey = Color(0xFF8A919C)
+private val UnpavedBrown = Color(0xFFAE9B7F)
 
 /** Gris d'un revetement ou d'un type de voie inconnu. */
 private val UnknownGrey = Color(0xFFD6D6D6)
@@ -317,8 +324,8 @@ private fun Rubric(title: String, onClick: () -> Unit, modifier: Modifier = Modi
 }
 
 /**
- * Revetu contre non revetu, en tete des surfaces : une barre bleue, pleine pour le revetu et hachuree pour
- * le reste, puis les deux pourcentages. L'inconnu, s'il y en a, en gris a la suite.
+ * Revetu contre non revetu, en tete des surfaces : une barre pleine grise pour le revetu, hachuree brune
+ * pour le reste, puis les deux pourcentages. L'inconnu, s'il y en a, en gris a la suite.
  */
 @Composable
 private fun PavedSummary(paved: List<RouteDetails.Share<Boolean?>>) {
@@ -330,8 +337,8 @@ private fun PavedSummary(paved: List<RouteDetails.Share<Boolean?>>) {
             val w = (size.width * f.toFloat() - gap).coerceAtLeast(1f)
             val r = CornerRadius(size.height / 2)
             when (kind) {
-                true -> drawRoundRect(PavedBlue, Offset(x, 0f), Size(w, size.height), r)
-                false -> hatched(PavedBlue, x, w)
+                true -> drawRoundRect(PavedGrey, Offset(x, 0f), Size(w, size.height), r)
+                false -> hatched(UnpavedBrown, x, w)
                 null -> drawRoundRect(UnknownGrey, Offset(x, 0f), Size(w, size.height), r)
             }
             x += w + gap
@@ -356,8 +363,8 @@ private fun PavedSummary(paved: List<RouteDetails.Share<Boolean?>>) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Canvas(Modifier.size(width = 16.dp, height = 8.dp)) {
                     when (kind) {
-                        true -> drawRoundRect(PavedBlue, cornerRadius = CornerRadius(size.height / 2))
-                        false -> hatched(PavedBlue, 0f, size.width)
+                        true -> drawRoundRect(PavedGrey, cornerRadius = CornerRadius(size.height / 2))
+                        false -> hatched(UnpavedBrown, 0f, size.width)
                         null -> drawRoundRect(UnknownGrey, cornerRadius = CornerRadius(size.height / 2))
                     }
                 }
@@ -385,7 +392,8 @@ private fun DrawScope.hatched(color: Color, x: Float, w: Float) {
 
 /**
  * Une barre des parts, les categories cote a cote dans l'ordre donne, separees d'un filet. Avec
- * [cursorFraction], un curseur la traverse a cette fraction de sa largeur.
+ * [cursorFraction], un curseur la traverse a cette fraction de sa largeur : celui du profil (cf.
+ * drawProfileCursor), son rond cercle de [cursorColor], la couleur de la trace.
  */
 @Composable
 private fun ShareBar(
@@ -395,8 +403,8 @@ private fun ShareBar(
     height: Dp = thickness,
     cursorFraction: Float? = null,
     cursorColor: Color = Color.Unspecified,
-    cursorFill: Color = Color.White,
 ) {
+    val profileColors = profileColors()
     Canvas(modifier.fillMaxWidth().height(height)) {
         val t = thickness.toPx()
         val y = (size.height - t) / 2
@@ -409,10 +417,7 @@ private fun ShareBar(
         }
         if (cursorFraction != null) {
             val cx = (size.width * cursorFraction).coerceIn(0f, size.width)
-            drawLine(cursorColor, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx())
-            drawCircle(cursorColor, 8.dp.toPx(), Offset(cx, size.height / 2))
-            drawCircle(cursorFill, 6.dp.toPx(), Offset(cx, size.height / 2))
-            drawCircle(cursorColor, 3.dp.toPx(), Offset(cx, size.height / 2))
+            drawProfileCursor(cx, size.height / 2, 0f, size.height, cursorColor, profileColors)
         }
     }
 }
@@ -487,7 +492,9 @@ fun PlannerViewerPanel(
             },
             waysContent = {
                 Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
-                    Column { WaysShareContent(viewer, done.segments, state.highlight, imperial) { state.select(it) } }
+                    Column { WaysShareContent(viewer, done.segments, state.highlight, imperial, MaterialTheme.colorScheme.primary) {
+                        state.select(it)
+                    } }
                 }
             },
             onHeightChange = onHeightChange,
@@ -522,6 +529,7 @@ private fun <K> ShareViewer(
     shares: List<RouteDetails.Share<K>>,
     selected: K?,
     imperial: Boolean,
+    cursorColor: Color,
     onSelect: (K) -> Unit,
 ) {
     if (shares.isEmpty()) return
@@ -593,8 +601,7 @@ private fun <K> ShareViewer(
         thickness = 14.dp,
         height = 72.dp,
         cursorFraction = curseur,
-        cursorColor = MaterialTheme.colorScheme.onSurface,
-        cursorFill = MaterialTheme.colorScheme.surface,
+        cursorColor = cursorColor,
     )
 }
 
@@ -645,7 +652,8 @@ internal fun ViewerSelect(
 
 /**
  * Le contenu d'un VIEWER des surfaces ([PlannerViewer.SURFACES]) ou des types de voies de [segments] : la
- * categorie mise en evidence et son menu, puis la barre des parts qu'un curseur parcourt.
+ * categorie mise en evidence et son menu, puis la barre des parts qu'un curseur parcourt. Le rond du
+ * curseur prend [cursorColor], la couleur de la trace, comme celui du profil.
  */
 @Composable
 internal fun WaysShareContent(
@@ -653,13 +661,14 @@ internal fun WaysShareContent(
     segments: List<WaySegment>,
     highlight: Any?,
     imperial: Boolean,
+    cursorColor: Color,
     onSelect: (Any?) -> Unit,
 ) {
     if (viewer == PlannerViewer.WAYS) {
         val shares = remember(segments) { RouteDetails.ways(segments) }
-        ShareViewer(shares, highlight as? WayKind, imperial) { onSelect(it) }
+        ShareViewer(shares, highlight as? WayKind, imperial, cursorColor) { onSelect(it) }
     } else {
         val shares = remember(segments) { RouteDetails.surfaces(segments) }
-        ShareViewer(shares, highlight as? SurfaceKind, imperial) { onSelect(it) }
+        ShareViewer(shares, highlight as? SurfaceKind, imperial, cursorColor) { onSelect(it) }
     }
 }

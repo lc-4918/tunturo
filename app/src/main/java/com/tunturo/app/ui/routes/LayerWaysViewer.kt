@@ -287,7 +287,7 @@ internal fun LayerWaysViewerPanel(
             waysContent = {
                 Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
                     Column {
-                        WaysShareContent(state.viewer, state.ways?.all.orEmpty(), state.highlight, imperial) {
+                        WaysShareContent(state.viewer, state.ways?.all.orEmpty(), state.highlight, imperial, couleur) {
                             state.select(it)
                         }
                     }

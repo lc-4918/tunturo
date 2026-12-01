@@ -91,6 +91,7 @@ import com.tunturo.app.R
 import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.domain.geo.Trip
 import com.tunturo.app.domain.model.Sample
+import com.tunturo.app.ui.components.SheetRoundButton
 import com.tunturo.app.ui.components.SheetTop
 import com.tunturo.app.ui.routes.MapChromeActive
 import com.tunturo.app.ui.theme.Spacing
@@ -302,6 +303,13 @@ private const val AnchorTrackTile = "track#"
 private const val AnchorTripButton = "tripButton"
 private const val AnchorTrackButton = "trackButton"
 
+/**
+ * "Inverser" (retourner le sens de suivi) n'est plus montre : Luc l'a retire le 2026-12-01. Tout son code
+ * reste en place - le bouton, [OutlinedPill], `onReverse`, `TrackWatch.reverse()` - au cas ou les essais
+ * des jours suivants releveraient des retournements de sens a l'arret : il suffira de repasser a vrai.
+ */
+private const val ReverseButtonShown = false
+
 /** Le profil ouvert : un seul a la fois, et l'autre bloc s'efface (mode exclusif). */
 enum class DashboardOpenProfile { NONE, TRIP, TRACK }
 
@@ -388,10 +396,10 @@ private fun Modifier.detentAnchor(sheet: DashboardSheetState, key: String): Modi
  *
  * Une bande aux couleurs du theme, coins hauts arrondis et fond presque opaque, en deux blocs :
  *
- * - **le compteur** : en tete, son titre et "Reinitialiser", qui remet la sortie a zero apres
- *   confirmation ; ses tuiles, puis "Afficher le profil" et le profil de la sortie ;
+ * - **le compteur** : en tete, son titre et "Reinitialiser" (une icone a gauche de la croix), qui remet
+ *   la sortie a zero apres confirmation ; ses tuiles, puis "Afficher le profil" et le profil de la sortie ;
  * - **le suivi**, sur une trace reconnue (cf. `AutoFollow`) : sous un filet, "Trace suivie :" et
- *   "Inverser", qui retourne le sens de suivi ; la cloche, le nom de la trace et son avancement ; les
+ *   "Inverser", qui retourne le sens de suivi (masque, cf. [ReverseButtonShown]) ; la cloche, le nom de la trace et son avancement ; les
  *   tuiles de ce qu'il en reste ; puis "Afficher le profil" et le profil de la trace.
  *
  * Un seul profil s'ouvre a la fois, et l'autre bloc s'efface (cf. [DashboardLayout]). Le panneau ne
@@ -540,18 +548,18 @@ fun Dashboard(
                 handleModifier = Modifier.testTag("dashboard_handle"),
                 closeModifier = Modifier.testTag("dashboard_close"),
                 // Le panneau entier se tire, poignee comprise : elle ne range plus d'un glisser a elle seule.
-                handleSwipe = false) {
+                handleSwipe = false,
+                // Reinitialiser, en icone seule a gauche de la croix comme les autres boutons de coin.
+                extraAction = if (layout.counterShown) { {
+                    SheetRoundButton(Icons.Filled.RestartAlt, stringResource(R.string.dash_reset), { confirmReset = true },
+                        Modifier.testTag("dashboard_reset"))
+                } } else null) {
                 // Le titre du premier bloc visible : le style des titres d'ecran.
                 Text(
                     stringResource(if (layout.followTitleInHeader) R.string.dash_follow_title else R.string.dash_counter_title),
                     style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = Spacing.xs).testTag("dashboard_title"),
                 )
-                if (layout.counterShown) {
-                    OutlinedPill(Icons.Filled.RestartAlt, stringResource(R.string.dash_reset), "dashboard_reset") {
-                        confirmReset = true
-                    }
-                }
             }
             AnimatedVisibility(layout.counterShown, enter = blockEnter, exit = blockExit) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -581,7 +589,10 @@ fun Dashboard(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.dash_follow_title), style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = Spacing.xs))
-                                OutlinedPill(Icons.Filled.SwapHoriz, stringResource(R.string.dash_reverse), "dashboard_reverse", onReverse)
+                                if (ReverseButtonShown) {
+                                    OutlinedPill(Icons.Filled.SwapHoriz, stringResource(R.string.dash_reverse),
+                                        "dashboard_reverse", onReverse)
+                                }
                             }
                         }
                         TrackHeader(trackName.orEmpty(), progress!!, armed, alerting, bellShown, onBell,
@@ -624,9 +635,9 @@ fun Dashboard(
 private fun Color.takeOrElse(other: Color): Color = if (this == Color.Unspecified) other else this
 
 /**
- * "Reinitialiser" et "Inverser" : une pastille a contour de la couleur primaire, icone et libelle. Les
- * deux ont la meme : l'un agit sur le compteur, l'autre sur le suivi, et ils se ressemblent pour se
- * reconnaitre comme les actions de leur bloc.
+ * "Inverser" : une pastille a contour de la couleur primaire, icone et libelle. Reinitialiser l'avait
+ * aussi ; il est passe en icone seule dans le coin (2026-12-01), et Inverser est masque pour l'heure
+ * (cf. [ReverseButtonShown]).
  */
 @Composable
 private fun OutlinedPill(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
@@ -715,7 +726,7 @@ private fun TrackHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("dashboard_track"))
-                if (reverseInline) {
+                if (reverseInline && ReverseButtonShown) {
                     Box(Modifier.padding(start = Spacing.s)) {
                         OutlinedPill(Icons.Filled.SwapHoriz, stringResource(R.string.dash_reverse), "dashboard_reverse", onReverse)
                     }

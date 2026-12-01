@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -142,6 +144,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -237,6 +240,7 @@ fun RoutePlannerBand(
     val bandFocusManager = LocalFocusManager.current
     val bandKeyboard = LocalSoftwareKeyboardController.current
     val stepFieldAreas = remember { StepFieldAreas() }
+    val addStepPlacement = remember { AddStepPlacement() }
     var bandCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Coins hauts arrondis, bas droits : la bande est une feuille posee au bord de l'ecran.
     //
@@ -321,18 +325,23 @@ fun RoutePlannerBand(
                  * La saisie d'une etape referme les details (cf. detailsShown), et rend la liste a son
                  * propre defilement, celui qui ramene les propositions sous le champ.
                  */
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f, fill = false).then(addStepPlacement.viewport)
+                    .verticalScroll(rememberScrollState())) {
                     StepList(state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history,
                         onPlaceChosen, onPlaceForgotten, slopeLegend = slopeLegend, scrollable = false,
                         stepLabels = if (settings.plannerStepNumbers) stepLabels else null, stepFieldAreas = stepFieldAreas,
+                        addStepPlacement = addStepPlacement,
                         modifier = Modifier.padding(top = Spacing.m))
                     ResultsZone(state, imperial, settings, lastLabelInsetPx)
                 }
+                PinnedAddStep(state, addStepPlacement)
             } else {
                 StepList(state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history, onPlaceChosen,
                     onPlaceForgotten, slopeLegend = slopeLegend,
                     stepLabels = if (settings.plannerStepNumbers) stepLabels else null, stepFieldAreas = stepFieldAreas,
+                    addStepPlacement = addStepPlacement,
                     modifier = Modifier.weight(1f, fill = false).padding(top = Spacing.m))
+                PinnedAddStep(state, addStepPlacement)
                 ResultsZone(state, imperial, settings, lastLabelInsetPx)
             }
         }
@@ -399,7 +408,8 @@ private fun BandHeader(
  * perdaient auparavant sous les etapes, en icones seules.
  *
  * Enregistrer et exporter sont GRISES tant que rien n'est calcule, et non retires : la ligne ne bouge pas
- * a l'arrivee du trajet. Reinitialiser, seul geste qui efface, est en rouge - et demande confirmation.
+ * a l'arrivee du trajet. Reinitialiser, seul geste qui efface, est en rouge - et demande confirmation ; il
+ * n'apparait qu'une fois un parcours calcule, avec l'icone de la remise a zero du compteur (cf. Dashboard).
  */
 @Composable
 private fun ProfileAndActions(
@@ -418,8 +428,11 @@ private fun ProfileAndActions(
         val neutre = MaterialTheme.colorScheme.onSurfaceVariant
         BandAction(Icons.Outlined.Folder, stringResource(R.string.planner_action_save), neutre, calcule, onImport)
         BandAction(Icons.Outlined.FileUpload, stringResource(R.string.planner_action_export), neutre, calcule, onDownload)
-        BandAction(TunturoIcons.Trash, stringResource(R.string.planner_reset),
-            MaterialTheme.colorScheme.error, true, onReset)
+        // Reinitialiser n'a rien a effacer tant qu'aucun parcours n'est calcule : il n'apparait qu'ensuite.
+        if (calcule) {
+            BandAction(Icons.Filled.RestartAlt, stringResource(R.string.planner_reset),
+                MaterialTheme.colorScheme.error, true, onReset)
+        }
     }
 }
 
@@ -517,13 +530,18 @@ private fun StepList(
     /** Libelle des pastilles par etape ; nul quand le reglage les masque, et la colonne n'existe pas. */
     stepLabels: Map<Long, String>? = null,
     stepFieldAreas: StepFieldAreas? = null,
+    /** Ou se tient la ligne d'ajout, pour son double fixe (cf. [PinnedAddStep]). */
+    addStepPlacement: AddStepPlacement? = null,
     modifier: Modifier = Modifier,
 ) {
     val drag = remember { StepDrag() }
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    Column(if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier) {
+    val scrollModifier = if (scrollable) {
+        modifier.then(addStepPlacement?.viewport ?: Modifier).verticalScroll(rememberScrollState())
+    } else modifier
+    Column(scrollModifier) {
         state.steps.forEachIndexed { i, step ->
             // Par identifiant, et non par rang : une ligne deposee ailleurs garde son champ, son focus et
             // ses propositions, au lieu de les laisser a celle qui prend sa place.
@@ -584,7 +602,11 @@ private fun StepList(
         if (state.canAddStep || slopeLegend != null) {
             var legende by rememberSaveable { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { if (state.canAddStep) AddStepButton { state.addStep() } }
+                Box(Modifier.weight(1f)) {
+                    if (state.canAddStep) {
+                        AddStepButton(addStepPlacement?.row ?: Modifier) { state.addStep() }
+                    }
+                }
                 if (slopeLegend != null) {
                     Box(
                         Modifier.padding(top = Spacing.xs).size(SlopeLegendButtonSize).clip(CircleShape)
@@ -607,12 +629,66 @@ private fun StepList(
     }
 }
 
+/**
+ * Ou se tiennent, en coordonnees de fenetre, la ligne "Ajouter une etape" et la zone qui la fait defiler.
+ *
+ * Les positions sont prises SANS decoupe (positionInWindow et taille, et non boundsInWindow) : une ligne
+ * sortie de la zone visible garderait sinon un contour ecrase sur le bord, et on la croirait encore la.
+ */
+@Stable
+internal class AddStepPlacement {
+    var rowTop by mutableStateOf<Float?>(null)
+    var rowBottom by mutableStateOf<Float?>(null)
+    var viewportTop by mutableStateOf<Float?>(null)
+    var viewportBottom by mutableStateOf<Float?>(null)
+
+    val row: Modifier = Modifier.onGloballyPositioned {
+        val top = it.positionInWindow().y
+        rowTop = top
+        rowBottom = top + it.size.height
+    }
+
+    val viewport: Modifier = Modifier.onGloballyPositioned {
+        val top = it.positionInWindow().y
+        viewportTop = top
+        viewportBottom = top + it.size.height
+    }
+
+    fun pinned(canAddStep: Boolean): Boolean =
+        addStepPinned(canAddStep, rowTop, rowBottom, viewportTop, viewportBottom)
+}
+
+/**
+ * Le double fixe de "Ajouter une etape" se montre-t-il ? Oui quand on peut encore ajouter une etape et que
+ * la ligne d'ajout, dans la liste qui defile, n'est plus vue : son milieu est sorti de la zone visible.
+ * Le milieu, et non le moindre pixel : a demi visible, elle se touche encore, et deux boutons a demi
+ * l'un sous l'autre se liraient comme un doublon. Sans mesure, rien ne s'affiche.
+ */
+internal fun addStepPinned(
+    canAddStep: Boolean, rowTop: Float?, rowBottom: Float?, viewportTop: Float?, viewportBottom: Float?,
+): Boolean {
+    if (!canAddStep || rowTop == null || rowBottom == null || viewportTop == null || viewportBottom == null) return false
+    val middle = (rowTop + rowBottom) / 2
+    return middle < viewportTop || middle > viewportBottom
+}
+
+/**
+ * "Ajouter une etape", hors du defilement, sous la liste : il ne parait que lorsque celui de la liste est
+ * sorti de la vue (cf. [addStepPinned]), pour qu'on n'ait pas a faire defiler les etapes jusqu'au bout.
+ */
+@Composable
+private fun PinnedAddStep(state: RoutePlannerState, placement: AddStepPlacement) {
+    if (placement.pinned(state.canAddStep)) {
+        AddStepButton(Modifier.testTag("planner_add_step_pinned")) { state.addStep() }
+    }
+}
+
 /** "Ajouter une etape" : un "+" cercle en pointille a l'aplomb du rail, et le libelle a cote. */
 @Composable
-private fun AddStepButton(onClick: () -> Unit) {
+private fun AddStepButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     Row(
-        Modifier.padding(top = Spacing.xs).height(40.dp).clip(CircleShape).clickable(onClick = onClick)
+        modifier.padding(top = Spacing.xs).height(40.dp).clip(CircleShape).clickable(onClick = onClick)
             .padding(end = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {

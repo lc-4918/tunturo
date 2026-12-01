@@ -750,6 +750,15 @@ class MainScreenUiTest {
         attend { affiche(R.string.planner_title) }
         ouvreLeCalcul()
         compose.onNodeWithText(libelle(R.string.planner_end)).performTextInput("Mire")
+        // Reinitialiser n'apparait qu'une fois un parcours calcule : on en pose un, le moteur local ne
+        // repondant pas.
+        val garde = ViewModelProvider(compose.activity)[MapScreenStates::class.java]
+        compose.runOnUiThread {
+            val points = List(10) { com.tunturo.app.domain.model.TrackPoint(5.72 + it * 0.001, 45.18, 200.0, null) }
+            garde.planner.publish(com.tunturo.app.ui.planner.RouteState.Done(
+                1000.0, 300.0, com.tunturo.app.domain.geo.TrackMath.compute(points)))
+        }
+        attend { texte(R.string.planner_reset) }
 
         // Le bouton, puis la confirmation : effacer ce qu'on a compose se demande deux fois. Les deux
         // portent le meme mot ; la confirmation est celui de la boite de dialogue.

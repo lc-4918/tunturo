@@ -27,6 +27,7 @@ import com.tunturo.app.domain.model.TrackPoint
 import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.geocode.GeocodePlace
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -290,25 +291,54 @@ class RoutePlannerBandUiTest {
     }
 
     /**
-     * Enregistrer et exporter sont la, mais inertes, tant que rien n'est calcule : la ligne ne bouge pas a
-     * l'arrivee du trajet. Reinitialiser, lui, sert toujours.
+     * Enregistrer et exporter sont GRISES tant que rien n'est calcule, et non retires. Reinitialiser, lui,
+     * n'apparait qu'une fois un parcours calcule : avant, il n'aurait rien a effacer.
      */
     @Test fun `enregistrer et exporter attendent un trajet calcule`() {
         affiche(planificateurOuvert())
         compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertIsNotEnabled()
         compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsNotEnabled()
+        compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertDoesNotExist()
+    }
+
+    @Test fun `reinitialiser apparait une fois le parcours calcule`() {
+        affiche(calcule())
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsEnabled()
     }
 
     /** Reinitialiser demande confirmation avant d'effacer : la boite s'ouvre, rien n'est encore perdu. */
     @Test fun `reinitialiser demande confirmation`() {
-        val state = planificateurOuvert()
+        val state = calcule()
         state.choose(state.steps.first(), StepTarget.Place(grenoble))
         affiche(state)
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).performClick()
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset_confirm_title)).assertIsDisplayed()
         compose.onNodeWithText(grenoble.label).assertExists()
+    }
+
+    /** Peu d'etapes : la ligne d'ajout se voit, pas de double fixe. */
+    @Test fun `peu d'etapes, pas d'ajout fixe`() {
+        affiche(planificateurOuvert())
+        compose.waitForIdle()
+        assertFalse(existe("planner_add_step_pinned"))
+    }
+
+    /**
+     * Assez d'etapes pour que la ligne d'ajout sorte de la vue : son double fixe parait sous la liste, et
+     * repart des qu'on a fait defiler jusqu'a elle.
+     */
+    @Test fun `la ligne d'ajout hors de vue a son double fixe`() {
+        val state = planificateurOuvert().apply { repeat(14) { addStep() } }
+        affiche(state)
+        compose.waitForIdle()
+        assertTrue("le double fixe parait", existe("planner_add_step_pinned"))
+        compose.onNodeWithTag("planner_add_step_pinned").performClick()
+        compose.waitForIdle()
+        assertEquals("il ajoute une etape", 17, state.steps.size)
+        compose.onAllNodesWithText(ctx.getString(R.string.planner_add_step))[0].performScrollTo()
+        compose.waitForIdle()
+        assertFalse("il repart une fois la ligne en vue", existe("planner_add_step_pinned"))
     }
 
     /** Un itineraire calcule, qui monte : de quoi colorier par pente et montrer un profil. */

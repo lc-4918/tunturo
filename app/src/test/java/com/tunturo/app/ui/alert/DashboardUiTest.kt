@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
@@ -311,19 +312,24 @@ class DashboardUiTest {
         compose.onNodeWithTag("dashboard_reset").assertIsDisplayed()
     }
 
+    /** "Reinitialiser" est une icone seule, comme les boutons de coin : son nom n'est plus qu'une description. */
+    @Test fun `reinitialiser est une icone seule`() {
+        tableau()
+        compose.onNodeWithTag("dashboard_reset").assertContentDescriptionEquals(texte(R.string.dash_reset))
+        compose.onNodeWithText(texte(R.string.dash_reset)).assertDoesNotExist()
+    }
+
     // ---------- Inverser et le mode exclusif ----------
 
     /** Un profil de 4 km, montant puis descendant. */
     private val profil = listOf(0.0 to 200.0, 1_000.0 to 450.0, 2_000.0 to 700.0, 3_000.0 to 500.0, 4_000.0 to 300.0)
         .map { (x, z) -> Sample(x, z, 0.0, null, 0.0, 0.0) }
 
-    /** "Inverser" se tient a droite de "Trace suivie :", et n'existe pas hors trace. */
-    @Test fun `inverser se montre sur une trace et repond`() {
-        var inverses = 0
-        tableau(progress = progress, trackName = "GR 9", onReverse = { inverses++ })
+    /** "Inverser" est retire de l'ecran (2026-12-01) : "Trace suivie :" reste, seul. */
+    @Test fun `sur une trace, pas d'inverser`() {
+        tableau(progress = progress, trackName = "GR 9")
         compose.onNodeWithText(texte(R.string.dash_follow_title)).assertIsDisplayed()
-        compose.onNodeWithTag("dashboard_reverse").performClick()
-        assertEquals(1, inverses)
+        compose.onNodeWithTag("dashboard_reverse").assertDoesNotExist()
     }
 
     @Test fun `hors trace, pas d'inverser`() {
@@ -352,8 +358,8 @@ class DashboardUiTest {
     }
 
     /**
-     * Le profil du suivi ouvert masque le compteur : "Trace suivie :" monte en tete, "Reinitialiser" s'en
-     * va avec le compteur, et "Inverser" passe sur la ligne de position.
+     * Le profil du suivi ouvert masque le compteur : "Trace suivie :" monte en tete, et "Reinitialiser"
+     * s'en va avec le compteur. "Inverser" n'apparait pas davantage sur la ligne de position.
      */
     @Test fun `le profil du suivi masque le compteur et monte son titre`() {
         tableau(progress = progress, trackName = "GR 9", tripProfile = profil, trackSamples = profil)
@@ -363,7 +369,7 @@ class DashboardUiTest {
         compose.onNodeWithTag("dashboard_title").assertTextEquals(texte(R.string.dash_follow_title))
         compose.onNodeWithTag("dashboard_reset").assertDoesNotExist()
         compose.onNodeWithText(libelle(R.string.dash_speed)).assertDoesNotExist()
-        compose.onNodeWithTag("dashboard_reverse").assertExists()
+        compose.onNodeWithTag("dashboard_reverse").assertDoesNotExist()
         compose.onNodeWithTag("dashboard_track_profile_toggle").assertTextEquals(texte(R.string.dash_hide_profile))
     }
 

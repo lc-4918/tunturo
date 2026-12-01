@@ -496,8 +496,9 @@ private fun CatalogActionRow(
             }
             CatalogTab.OFFLINE -> {
                 Spacer(Modifier.weight(1f))
-                // "Importer", dessine comme l'option "Exporter" du menu d'une trace, juste avant le « + ».
-                ImportOption(onImport)
+                // "Importer" : une icone seule, comme le « + » qui la suit ; son nom reste lu par la lecture d'ecran.
+                HeaderIcon(Icons.Outlined.FileUpload, stringResource(R.string.action_import), LayerManagerTags.ActionImport,
+                    onClick = onImport)
                 // Le « + » de chaque page, tout a droite : ici, le telechargement d'une zone.
                 HeaderIcon(Icons.Filled.Add, stringResource(R.string.offline_action_download), LayerManagerTags.ActionDownload, onClick = onDownload)
             }
@@ -507,25 +508,6 @@ private fun CatalogActionRow(
                     onClick = onCreate)
             }
         }
-    }
-}
-
-/**
- * "Importer" des cartes hors ligne : l'option "Exporter" du menu d'une trace (cf. MenuEntry, menu lateral),
- * a l'identique - l'icone d'envoi au trait, 20 dp, dans la couleur attenuee des icones de menu, puis le
- * libelle en texte courant, sans fond. Les deux gestes se repondent : un fichier qui entre, un qui sort.
- */
-@Composable
-private fun ImportOption(onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
-            .height(40.dp).padding(horizontal = 8.dp).testTag(LayerManagerTags.ActionImport),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(Icons.Outlined.FileUpload, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.action_import), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 

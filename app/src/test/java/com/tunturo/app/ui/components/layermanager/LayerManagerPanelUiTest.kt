@@ -451,8 +451,9 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithContentDescription(string(R.string.offline_action_download)).assertIsDisplayed()
         val download = compose.onNodeWithTag(LayerManagerTags.ActionDownload).fetchSemanticsNode().boundsInRoot
         assertEquals(addOnline.right, download.right, 0.5f)
-        // "Importer", comme l'option "Exporter" du menu d'une trace (icone et libelle), juste a gauche du « + ».
-        compose.onNodeWithText(string(R.string.action_import), useUnmergedTree = true).assertIsDisplayed()
+        // "Importer" : une icone decrite, sans libelle, juste a gauche du « + ».
+        compose.onNodeWithContentDescription(string(R.string.action_import)).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(string(R.string.action_import), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         val import = compose.onNodeWithTag(LayerManagerTags.ActionImport).fetchSemanticsNode().boundsInRoot
         assertTrue("a droite", import.center.x > panelBounds.center.x)
         val gapDp = with(compose.density) { (download.left - import.right).toDp().value }

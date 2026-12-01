@@ -92,24 +92,26 @@ class TrackPanelUiTest {
         compose.onNodeWithText(ctx.getString(R.string.planner_details_ways)).assertExists()
     }
 
-    /** Hors du profil : ni graphique, ni infos du point ; les voies a la place. Elles reviennent au retour. */
-    @Test fun `les surfaces remplacent le profil et retirent les infos du point`() {
+    /**
+     * Les infos du point courant ne flottent plus au-dessus du panneau : elles sont dans la pastille,
+     * dessinee sur le graphique (cf. ProfileStyle). Les surfaces remplacent toujours le profil.
+     */
+    @Test fun `plus d'infos du point au-dessus du panneau, et les surfaces remplacent le profil`() {
         chargement = WaysLoad.Done(voies)
         affiche()
         val pente = ctx.getString(R.string.chip_slope)
-        assertEquals(true, existe(pente))
+        assertEquals("pas de bloc du point au-dessus du panneau", false, existe(pente))
         compose.onNodeWithTag("track_viewer_select").performClick()
         compose.onNodeWithText(ctx.getString(R.string.planner_details_surfaces)).performClick()
         compose.waitForIdle()
         assertEquals(listOf(PlannerViewer.SURFACES), demandes)
-        assertEquals(false, existe(pente))
         compose.onNodeWithTag("planner_viewer_bar").assertExists()
         compose.onNodeWithText(ctx.getString(R.string.surface_gravel)).assertExists()
-        // Retour sur le profil : les infos du point reviennent.
+        // Retour sur le profil : toujours pas de bloc.
         compose.onNodeWithTag("track_viewer_select").performClick()
         compose.onNodeWithText(ctx.getString(R.string.planner_viewer_elevation)).performClick()
         compose.waitForIdle()
-        assertEquals(true, existe(pente))
+        assertEquals(false, existe(pente))
     }
 
     @Test fun `pendant la recherche des voies, le panneau le dit`() {

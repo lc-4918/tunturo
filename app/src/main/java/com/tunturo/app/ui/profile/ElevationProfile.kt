@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.domain.model.TrackStats
@@ -51,13 +54,21 @@ private class ProfileDrawCache {
     var gridLines: List<Pair<Offset, Offset>> = emptyList()
     var yLabels: List<Triple<String, Float, Float>> = emptyList()
     var xLabels: List<Triple<String, Float, Float>> = emptyList()
-    var axisPath: Path = Path()
     // aire : par plages de couleur identique (pente) au lieu d'un Path+drawPath par segment.
     var areaRuns: List<Pair<Path, Color>> = emptyList()
+    // aire en degrade (pentes inactives) : un seul chemin, peint au degrade de la couleur du trait.
+    var areaPath: Path? = null
+    var xTickPositions: List<Float> = emptyList()
+    var plotTop: Float = 0f
+    var baseY: Float = 0f
     var linePath: Path = Path()
 }
 
-/** Profil : axes/ticks/grille + aire (pente ou couleur de la trace) + ligne + curseur. La légende est externe. */
+/**
+ * Profil : fond, grille, ticks, aire (pente ou degrade de la couleur de la trace), ligne, curseur et, si
+ * [cursorLabel] est donne, la pastille du point courant. Le style est celui de tous les profils de
+ * l'application (cf. ProfileStyle). La legende est externe.
+ */
 @Composable
 fun ElevationProfile(
     samples: List<Sample>,
@@ -70,9 +81,10 @@ fun ElevationProfile(
     lineColor: Color = Color(0xFF1F6FB2),
     axisFontSp: Int = 9,
     axisBold: Boolean = false,
-    axisColor: Color = Color(0xFF888888),
-    gridColor: Color = Color(0x22000000),
-    textColor: Color = Color(0xFF555555),
+    // Couleurs du theme quand elles ne sont pas donnees (cf. profileColors).
+    axisColor: Color = Color.Unspecified,
+    gridColor: Color = Color.Unspecified,
+    textColor: Color = Color.Unspecified,
     // Abscisse du point courant (m depuis le debut de la trace), et non un indice d'echantillon : le
     // curseur se pose n'importe ou sur le parcours, y compris entre deux sommets (cf. TrackMath.sampleAt).
     cursorX: Double? = null,
@@ -92,9 +104,17 @@ fun ElevationProfile(
     // Appui simple, facultatif : remplace le deplacement du curseur au tap. La bande du planificateur s'en
     // sert pour ouvrir le profil en grand (cf. PlannerViewer) ; le glissement, lui, deplace toujours le curseur.
     onTap: ((Double) -> Unit)? = null,
+    // La pastille du point courant, une info par ligne (cf. cursorInfos), ou null pour n'en montrer
+    // aucune : le petit profil du calcul d'itineraire n'a que le curseur.
+    cursorLabel: List<String>? = null,
 ) {
     if (samples.size < 2) return
-    val areaColor = lineColor.copy(alpha = 0.30f)   // aire = couleur de la trace si pentes inactives
+    val colors = profileColors()
+    val axisColor = if (axisColor == Color.Unspecified) colors.axisText else axisColor
+    val gridColor = if (gridColor == Color.Unspecified) colors.grid else gridColor
+    val textColor = if (textColor == Color.Unspecified) colors.axisText else textColor
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.marker, fontSize = 12.sp)
     val minX = samples.first().x; val maxX = samples.last().x
     val minZ = stats.min; val maxZ = stats.max
     val spanX = (maxX - minX).coerceAtLeast(1.0)
@@ -219,19 +239,18 @@ fun ElevationProfile(
             cache.gridLines = gridLines
             cache.yLabels = yLabels
             cache.xLabels = xLabels
-            cache.axisPath = Path().apply {
-                moveTo(padLpx, padT); lineTo(padLpx, baseY)
-                moveTo(padLpx, baseY); lineTo(padLpx + plotW, baseY)
-            }
-            cache.areaRuns = if (slope) {
-                buildAreaRuns(samples, slopeClassTenths, ::sx, ::sy, baseY)
+            if (slope) {
+                cache.areaRuns = buildAreaRuns(samples, slopeClassTenths, ::sx, ::sy, baseY)
+                cache.areaPath = null
             } else {
-                listOf(
-                    Path().apply {
-                        moveTo(sx(minX), baseY); samples.forEach { lineTo(sx(it.x), sy(it.z)) }; lineTo(sx(maxX), baseY); close()
-                    } to areaColor
-                )
+                cache.areaRuns = emptyList()
+                cache.areaPath = Path().apply {
+                    moveTo(sx(minX), baseY); samples.forEach { lineTo(sx(it.x), sy(it.z)) }; lineTo(sx(maxX), baseY); close()
+                }
             }
+            cache.xTickPositions = (0..xTicks).map { sx(minX + spanX * it / xTicks) }
+            cache.plotTop = padT
+            cache.baseY = baseY
             cache.linePath = Path().apply {
                 moveTo(sx(samples.first().x), sy(samples.first().z)); samples.forEach { lineTo(sx(it.x), sy(it.z)) }
             }
@@ -243,6 +262,7 @@ fun ElevationProfile(
             cache.vscale = verticalScale; cache.w = w; cache.h = h
         }
 
+        drawProfileBackground(colors)
         cache.gridLines.forEach { (a, b) -> drawLine(gridColor, a, b, strokeWidth = 1f) }
         labelPaint.textAlign = Paint.Align.RIGHT
         cache.yLabels.forEach { (t, x, y) -> drawContext.canvas.nativeCanvas.drawText(t, x, y, labelPaint) }
@@ -258,10 +278,12 @@ fun ElevationProfile(
                 drawContext.canvas.nativeCanvas.drawText(t, x, y, labelPaint)
             }
         }
-        drawPath(cache.axisPath, axisColor, style = Stroke(width = 2f))
+        // Des ticks sous la ligne de base, et plus d'axes en L : le fond porte le cadre.
+        drawXTicks(cache.xTickPositions, baseY, colors.copy(axisText = axisColor))
 
         cache.areaRuns.forEach { (path, col) -> drawPath(path, col) }
-        drawPath(cache.linePath, lineColor, style = Stroke(width = 2.5f))
+        cache.areaPath?.let { drawPath(it, profileAreaBrush(lineColor, padT, baseY)) }
+        drawProfileLine(cache.linePath, lineColor)
 
         // Le curseur ne se dessine que s'il tombe dans la fenetre affichee : zoome sur une portion, un
         // point courant reste ailleurs sur la trace, et le rabattre sur le bord le montrerait la ou il
@@ -269,9 +291,19 @@ fun ElevationProfile(
         cursorX?.takeIf { it in minX..maxX }?.let { cxVal ->
             TrackMath.sampleAt(samples, cxVal)?.let { s ->
                 val cx = sx(s.x); val cy = sy(s.z)
-                drawLine(Color(0x99000000), Offset(cx, padT), Offset(cx, baseY), strokeWidth = 2f)
-                drawCircle(Color.White, radius = 7f, center = Offset(cx, cy))
-                drawCircle(lineColor, radius = 7f, center = Offset(cx, cy), style = Stroke(width = 3.5f))
+                drawProfileCursor(cx, cy, padT, baseY, lineColor, colors)
+                if (!cursorLabel.isNullOrEmpty()) {
+                    val lines = cursorLabel.mapIndexed { i, text ->
+                        measurer.measure(text, if (i == 0) labelStyle.copy(fontWeight = FontWeight.Bold) else labelStyle)
+                    }
+                    // La courbe pres du curseur suffit : la pastille ne s'en eloigne pas.
+                    val reach = lines.maxOf { it.size.width } + 40.dp.toPx()
+                    val curve = samples.mapNotNull { p ->
+                        val px = sx(p.x)
+                        if (px < cx - reach || px > cx + reach) null else Offset(px, sy(p.z))
+                    }
+                    drawProfilePastille(lines, cx, curve, padLpx, padLpx + plotW, lineColor, colors)
+                }
             }
         }
 

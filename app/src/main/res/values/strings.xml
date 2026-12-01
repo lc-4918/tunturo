@@ -691,6 +691,14 @@
     <string name="dash_set_ascent">Dénivelé positif</string>
     <string name="dash_set_descent">Dénivelé négatif</string>
     <string name="dash_reset">Réinitialiser</string>
+    <string name="dash_counter_title">Compteur</string>
+    <string name="dash_follow_title">Trace suivie :</string>
+    <string name="dash_reverse">Inverser</string>
+    <string name="dash_show_profile">Afficher le profil</string>
+    <string name="dash_hide_profile">Masquer le profil</string>
+    <string name="dash_profile_my_position">Ma position</string>
+    <string name="dash_set_trip_profile">Profil altimétrique du compteur</string>
+    <string name="dash_set_track_profile">Profil altimétrique de la trace suivie</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Tableau de bord</string>
     <string name="dash_reset_title">Réinitialiser les compteurs ?</string>

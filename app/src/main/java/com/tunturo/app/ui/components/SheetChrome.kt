@@ -55,11 +55,15 @@ private val SheetHandleCollapseDistance = 24.dp
  * tenir des deux facons. Un glissement trop court, ou vers le haut, ne fait rien.
  */
 @Composable
-fun SheetHandle(onCollapse: () -> Unit, height: Dp, modifier: Modifier = Modifier) {
+fun SheetHandle(
+    onCollapse: () -> Unit, height: Dp, modifier: Modifier = Modifier,
+    /** Faux : le panneau se tire lui-meme, poignee comprise (cf. le tableau de bord), et elle ne range qu'au toucher. */
+    swipeToCollapse: Boolean = true,
+) {
     val currentOnCollapse by rememberUpdatedState(onCollapse)
     Box(
         modifier.fillMaxWidth().height(height)
-            .swipeDownToCollapse(onCollapse)
+            .then(if (swipeToCollapse) Modifier.swipeDownToCollapse(onCollapse) else Modifier)
             // Sans ondulation : elle balaierait toute la largeur du panneau pour un trait de quelques dp.
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -122,6 +126,7 @@ fun SheetRoundButton(icon: ImageVector, description: String, onClick: () -> Unit
  *
  * @param edgeGap la marge laterale du panneau, que la croix reprend au-dessus d'elle.
  * @param extraAction une action posee a gauche de la croix, ou null (cf. [SheetRoundButton]).
+ * @param handleSwipe faux : la poignee ne range pas d'un glisser (cf. [SheetHandle]).
  * @param header la ligne du titre, qui s'arrete avant les boutons.
  */
 @Composable
@@ -133,11 +138,12 @@ fun SheetTop(
     handleModifier: Modifier = Modifier,
     closeModifier: Modifier = Modifier,
     extraAction: (@Composable () -> Unit)? = null,
+    handleSwipe: Boolean = true,
     header: @Composable RowScope.() -> Unit,
 ) {
     Box(modifier.fillMaxWidth()) {
         Column {
-            SheetHandle(onCollapse = onCollapse, height = edgeGap, modifier = handleModifier)
+            SheetHandle(onCollapse = onCollapse, height = edgeGap, modifier = handleModifier, swipeToCollapse = handleSwipe)
             Row(
                 Modifier.fillMaxWidth().height(SheetCloseSize).padding(end = (SheetCloseSize + Spacing.s) * (if (extraAction != null) 2 else 1)),
                 verticalAlignment = Alignment.CenterVertically,

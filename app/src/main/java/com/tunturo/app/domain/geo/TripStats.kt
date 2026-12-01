@@ -27,7 +27,39 @@ data class Trip(
     val lastTimeMs: Long? = null,
     val refAltM: Double? = null,
     val anchorTimeMs: Long? = null,
+    /** Le profil de la sortie, pour le tableau de bord (cf. [TripProfile]). */
+    val profile: List<TripPoint> = emptyList(),
 )
+
+/** Un point du profil de la sortie : la distance parcourue jusque-la, et l'altitude mesuree. */
+@Serializable
+data class TripPoint(val distanceM: Double, val altitudeM: Double)
+
+/**
+ * Le profil de la sortie, point apres point : ce que le tableau de bord dessine sous le compteur.
+ *
+ * Les compteurs ne gardaient que des totaux ; le profil demande l'histoire. Un point tous les
+ * [STEP_M] metres suffit a dessiner la sortie, et [MAX_POINTS] en borne le poids : au-dela, un point
+ * sur deux s'en va, et la sortie entiere reste dessinee, a un pas plus large.
+ */
+object TripProfile {
+
+    /** Ecart minimal entre deux points du profil, en metres parcourus. */
+    const val STEP_M = 25.0
+
+    /** Au-dela, le profil s'eclaircit d'un point sur deux. */
+    const val MAX_POINTS = 2000
+
+    /** Le profil apres une position comptee a [distanceM] du depart, a l'altitude [altitudeM]. */
+    fun append(profile: List<TripPoint>, distanceM: Double, altitudeM: Double): List<TripPoint> {
+        val last = profile.lastOrNull()
+        if (last != null && distanceM - last.distanceM < STEP_M) return profile
+        val next = profile + TripPoint(distanceM, altitudeM)
+        if (next.size <= MAX_POINTS) return next
+        // Le dernier point reste : c'est la ou l'on est.
+        return next.filterIndexed { index, _ -> index % 2 == 0 || index == next.lastIndex }
+    }
+}
 
 /**
  * Le calcul des compteurs, position apres position. Sans Android : une faute y serait silencieuse - un
@@ -100,6 +132,7 @@ object TripStats {
             lastLat = lat, lastLon = lon, anchorTimeMs = timeMs,
         )
         if (altitudeM != null) {
+            next = next.copy(profile = TripProfile.append(next.profile, next.distanceM, altitudeM))
             val ref = next.refAltM
             next = when {
                 ref == null -> next.copy(refAltM = altitudeM)

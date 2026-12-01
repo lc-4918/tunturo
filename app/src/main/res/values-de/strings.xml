@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Gesamtanstieg</string>
     <string name="dash_set_descent">Gesamtabstieg</string>
     <string name="dash_reset">Zurücksetzen</string>
+    <string name="dash_counter_title">Zähler</string>
+    <string name="dash_follow_title">Verfolgte Strecke:</string>
+    <string name="dash_reverse">Umkehren</string>
+    <string name="dash_show_profile">Profil anzeigen</string>
+    <string name="dash_hide_profile">Profil ausblenden</string>
+    <string name="dash_profile_my_position">Meine Position</string>
+    <string name="dash_set_trip_profile">Höhenprofil des Zählers</string>
+    <string name="dash_set_track_profile">Höhenprofil der verfolgten Strecke</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Dashboard</string>
     <string name="dash_reset_title">Zähler zurücksetzen?</string>

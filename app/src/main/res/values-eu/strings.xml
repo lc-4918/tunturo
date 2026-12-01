@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Desnibel positiboa</string>
     <string name="dash_set_descent">Desnibel negatiboa</string>
     <string name="dash_reset">Berrezarri</string>
+    <string name="dash_counter_title">Kontagailua</string>
+    <string name="dash_follow_title">Jarraitutako arrastoa:</string>
+    <string name="dash_reverse">Alderantzikatu</string>
+    <string name="dash_show_profile">Erakutsi profila</string>
+    <string name="dash_hide_profile">Ezkutatu profila</string>
+    <string name="dash_profile_my_position">Nire kokapena</string>
+    <string name="dash_set_trip_profile">Kontagailuaren altitude-profila</string>
+    <string name="dash_set_track_profile">Jarraitutako arrastoaren altitude-profila</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Aginte-panela</string>
     <string name="dash_reset_title">Kontagailuak berrezarri?</string>

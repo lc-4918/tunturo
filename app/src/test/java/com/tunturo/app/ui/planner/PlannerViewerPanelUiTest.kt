@@ -61,16 +61,19 @@ class PlannerViewerPanelUiTest {
         compose.onNodeWithTag("track_viewer_select").fetchSemanticsNode()
     }
 
-    @Test fun `le point courant se pose au-dessus du panneau`() {
+    /**
+     * Le point courant ne flotte plus au-dessus du panneau : ses infos sont dans la pastille, dessinee sur
+     * le graphique (cf. ProfileStyle), comme sur le profil d'une trace et ceux du tableau de bord.
+     */
+    @Test fun `le point courant ne flotte plus au-dessus du panneau`() {
         val state = computed()
         show(state)
         state.tapProfile(1000.0)
         compose.waitForIdle()
-        // Comme sur le profil d'une trace : le bloc deborde sur la marge haute du panneau, jamais sur son titre.
         val titleTop = compose.onAllNodesWithText("Grenoble - Vizille").fetchSemanticsNodes().single().boundsInRoot.top
-        val duration = compose.onAllNodesWithText("~", substring = true).fetchSemanticsNodes()
-        assertTrue("l'horaire du point", duration.isNotEmpty())
-        assertTrue("au-dessus du titre du panneau", duration.all { it.boundsInRoot.bottom <= titleTop })
+        val above = compose.onAllNodesWithText("~", substring = true).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom <= titleTop }
+        assertTrue("rien du point au-dessus du titre du panneau", above.isEmpty())
     }
 
     @Test fun `seul le profil porte les statistiques generales du parcours`() {

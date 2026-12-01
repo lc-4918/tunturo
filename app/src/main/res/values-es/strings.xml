@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Desnivel positivo</string>
     <string name="dash_set_descent">Desnivel negativo</string>
     <string name="dash_reset">Restablecer</string>
+    <string name="dash_counter_title">Contador</string>
+    <string name="dash_follow_title">Track seguido:</string>
+    <string name="dash_reverse">Invertir</string>
+    <string name="dash_show_profile">Mostrar el perfil</string>
+    <string name="dash_hide_profile">Ocultar el perfil</string>
+    <string name="dash_profile_my_position">Mi posición</string>
+    <string name="dash_set_trip_profile">Perfil de altitud del contador</string>
+    <string name="dash_set_track_profile">Perfil de altitud del track seguido</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Panel</string>
     <string name="dash_reset_title">¿Restablecer los contadores?</string>

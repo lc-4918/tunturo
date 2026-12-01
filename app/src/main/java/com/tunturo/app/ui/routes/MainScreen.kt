@@ -79,6 +79,7 @@ import com.tunturo.app.data.db.routeUrl
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.domain.model.GpsMarkerStyle
 import com.tunturo.app.domain.model.PlannerHistory
+import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.domain.model.PoiFilters
 import com.tunturo.app.domain.model.RouteEngine
 import com.tunturo.app.domain.model.RoutingProfile
@@ -92,6 +93,7 @@ import com.tunturo.app.location.TripWatch
 import com.tunturo.app.ui.alert.Dashboard
 import com.tunturo.app.ui.alert.DashboardField
 import com.tunturo.app.ui.alert.DashboardMath
+import com.tunturo.app.ui.alert.DashboardProfileKind
 import com.tunturo.app.map.offline.Bbox
 import com.tunturo.app.net.ServiceUrl
 import com.tunturo.app.routing.BrouterLocal
@@ -1483,8 +1485,26 @@ fun MainScreen(
                         },
                         onCollapse = { dashboardCollapsed = true },
                         onClose = { TrackWatch.setDashboard(false) },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .onGloballyPositioned { insets.dashboardPx = it.size.height },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        tripProfile = remember(trip.profile) {
+                            trip.profile.map { Sample(it.distanceM, it.altitudeM, 0.0, null, 0.0, 0.0) }
+                        },
+                        trackSamples = followed?.samples.orEmpty(),
+                        trackPositionM = alongM,
+                        direction = direction,
+                        // Le profil du suivi porte la couleur de la trace suivie.
+                        trackColor = remember(followed?.layerId, layers) {
+                            layers.firstOrNull { it.id == followed?.layerId }
+                                ?.let { runCatching { Color(it.color.toColorInt()) }.getOrNull() } ?: Color.Unspecified
+                        },
+                        profilesHidden = remember(settings.dashboardHidden) {
+                            DashboardProfileKind.hidden(settings.dashboardHidden)
+                        },
+                        onReverse = { TrackWatch.reverse() },
+                        // La hauteur MONTREE : pose sur un cran, le panneau en cache une partie sous l'ecran.
+                        onVisibleHeight = { insets.dashboardPx = it },
+                        profileGrid = settings.profileGrid,
+                        cursorInfosCsv = settings.cursorInfos,
                     )
                     DisposableEffect(Unit) { onDispose { insets.dashboardPx = 0 } }
                 }

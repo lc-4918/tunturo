@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Total ascent</string>
     <string name="dash_set_descent">Total descent</string>
     <string name="dash_reset">Reset</string>
+    <string name="dash_counter_title">Counter</string>
+    <string name="dash_follow_title">Followed track:</string>
+    <string name="dash_reverse">Reverse</string>
+    <string name="dash_show_profile">Show profile</string>
+    <string name="dash_hide_profile">Hide profile</string>
+    <string name="dash_profile_my_position">My position</string>
+    <string name="dash_set_trip_profile">Counter elevation profile</string>
+    <string name="dash_set_track_profile">Followed track elevation profile</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Dashboard</string>
     <string name="dash_reset_title">Reset the counters?</string>

@@ -240,6 +240,18 @@ object TrackWatch {
     /** Le sens de parcours de la trace suivie : +1 du debut vers la fin, -1 a l'envers. */
     val direction: StateFlow<Int> = _direction.asStateFlow()
 
+    /**
+     * Le bouton "Inverser" du tableau de bord : le sens de suivi se retourne, et avec lui ce qui reste de
+     * la trace. Rien d'autre ne bouge - ni la trace enregistree, ni les compteurs de la sortie (cf.
+     * [TripWatch]), qui disent ce qu'on a fait et non ce qu'il reste a faire.
+     *
+     * La detection du sens reste active (cf. [step]) : un deplacement franc dans l'autre sens le retablit.
+     */
+    fun reverse() {
+        if (_followed.value == null) return
+        _direction.value = -_direction.value
+    }
+
     /** Ce que la detection a vu jusqu'ici, hors de tout suivi (cf. [AutoFollow.detect]). */
     @Volatile private var detection = AutoFollow.Detection()
 

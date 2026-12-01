@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -15,10 +16,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.doubleClick
 import androidx.test.core.app.ApplicationProvider
 import com.tunturo.app.R
 import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.domain.geo.Trip
+import com.tunturo.app.domain.model.Sample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,7 +35,9 @@ import org.robolectric.annotation.Config
  * et la remise a zero qui demande confirmation.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "fr")
+// Un ecran de telephone : le panneau ne monte qu'a 70 % de sa hauteur, et l'ecran par defaut de
+// Robolectric, petit, couperait le suivi.
+@Config(qualifiers = "fr-w411dp-h891dp")
 class DashboardUiTest {
 
     @get:Rule val compose = createComposeRule()
@@ -52,11 +57,16 @@ class DashboardUiTest {
         onReset: () -> Unit = {},
         onCollapse: () -> Unit = {},
         onClose: () -> Unit = {},
+        onReverse: () -> Unit = {},
+        tripProfile: List<Sample> = emptyList(),
+        trackSamples: List<Sample> = emptyList(),
     ) = compose.setContent {
         Dashboard(
             trip = trip, speedMps = 2.5f, progress = progress, trackName = trackName, armed = armed,
             alerting = false, hidden = hidden, imperial = false,
             onBell = onBell, onReset = onReset, onCollapse = onCollapse, onClose = onClose,
+            tripProfile = tripProfile, trackSamples = trackSamples, trackPositionM = 1_000.0,
+            onReverse = onReverse,
         )
     }
 
@@ -135,7 +145,7 @@ class DashboardUiTest {
     @Test fun `un glissement vers le bas depuis le corps du panneau le range`() {
         var ranges = 0
         tableau(onCollapse = { ranges++ })
-        compose.onNodeWithText(texte(R.string.dash_title)).performTouchInput { swipeDown(startY = top, endY = top + 300f) }
+        compose.onNodeWithText(texte(R.string.dash_counter_title)).performTouchInput { swipeDown(startY = top, endY = top + 300f) }
         assertEquals(1, ranges)
     }
 
@@ -293,10 +303,117 @@ class DashboardUiTest {
         assertEquals(1f, progressFraction(progress.copy(doneM = 5_000.0, remainingM = 0.0)), 0f)
     }
 
-    /** Le titre "Sortie" coiffe les compteurs, et la remise a zero lui fait face. */
+    /** Le titre "Compteur" coiffe les compteurs, et la remise a zero lui fait face. */
     @Test fun `le panneau porte son titre`() {
         tableau()
-        compose.onNodeWithText(texte(R.string.dash_title)).assertIsDisplayed()
+        compose.onNodeWithTag("dashboard_title").assertTextEquals(texte(R.string.dash_counter_title))
+        compose.onNodeWithText(texte(R.string.dash_title)).assertDoesNotExist()
         compose.onNodeWithTag("dashboard_reset").assertIsDisplayed()
+    }
+
+    // ---------- Inverser et le mode exclusif ----------
+
+    /** Un profil de 4 km, montant puis descendant. */
+    private val profil = listOf(0.0 to 200.0, 1_000.0 to 450.0, 2_000.0 to 700.0, 3_000.0 to 500.0, 4_000.0 to 300.0)
+        .map { (x, z) -> Sample(x, z, 0.0, null, 0.0, 0.0) }
+
+    /** "Inverser" se tient a droite de "Trace suivie :", et n'existe pas hors trace. */
+    @Test fun `inverser se montre sur une trace et repond`() {
+        var inverses = 0
+        tableau(progress = progress, trackName = "GR 9", onReverse = { inverses++ })
+        compose.onNodeWithText(texte(R.string.dash_follow_title)).assertIsDisplayed()
+        compose.onNodeWithTag("dashboard_reverse").performClick()
+        assertEquals(1, inverses)
+    }
+
+    @Test fun `hors trace, pas d'inverser`() {
+        tableau()
+        compose.onNodeWithTag("dashboard_reverse").assertDoesNotExist()
+    }
+
+    /** Sans points, pas de bouton de profil : il n'y aurait rien a montrer. */
+    @Test fun `sans profil, pas de bouton`() {
+        tableau(progress = progress, trackName = "GR 9")
+        compose.onNodeWithTag("dashboard_trip_profile_toggle").assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_track_profile_toggle").assertDoesNotExist()
+    }
+
+    /** Le profil du compteur ouvert masque le suivi ; refermer le rend. */
+    @Test fun `le profil du compteur masque le suivi`() {
+        tableau(progress = progress, trackName = "GR 9", tripProfile = profil, trackSamples = profil)
+        compose.onNodeWithTag("dashboard_trip_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_trip_profile").assertExists()
+        compose.onNodeWithTag("dashboard_track").assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_trip_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_trip_profile").assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_track").assertExists()
+    }
+
+    /**
+     * Le profil du suivi ouvert masque le compteur : "Trace suivie :" monte en tete, "Reinitialiser" s'en
+     * va avec le compteur, et "Inverser" passe sur la ligne de position.
+     */
+    @Test fun `le profil du suivi masque le compteur et monte son titre`() {
+        tableau(progress = progress, trackName = "GR 9", tripProfile = profil, trackSamples = profil)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_track_profile").assertExists()
+        compose.onNodeWithTag("dashboard_title").assertTextEquals(texte(R.string.dash_follow_title))
+        compose.onNodeWithTag("dashboard_reset").assertDoesNotExist()
+        compose.onNodeWithText(libelle(R.string.dash_speed)).assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_reverse").assertExists()
+        compose.onNodeWithTag("dashboard_track_profile_toggle").assertTextEquals(texte(R.string.dash_hide_profile))
+    }
+
+    /** Le curseur se deplace au doigt ; "Ma position" le ramene sur la position, et s'en va. */
+    @Test fun `le curseur du suivi se deplace et revient sur la position`() {
+        tableau(progress = progress, trackName = "GR 9", trackSamples = profil)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_my_position").assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_track_profile").performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(120f, 0f)); up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_my_position").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_my_position").assertDoesNotExist()
+    }
+
+    /** Le zoom du profil d'une trace : double-tap pour grossir, et le bouton de la vue entiere y ramene. */
+    @Test fun `le profil se zoome comme celui d'une trace`() {
+        // Assez de points pour zoomer : sous douze, ProfileZoom garde la vue entiere.
+        val fin = (0..40).map { Sample(it * 100.0, 200.0 + 10.0 * it, 0.0, null, 0.0, 0.0) }
+        tableau(progress = progress, trackName = "GR 9", trackSamples = fin)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_zoom_expand").assertDoesNotExist()
+        compose.onNodeWithTag("dashboard_track_profile").performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_zoom_expand").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_profile_zoom_expand").assertDoesNotExist()
+    }
+
+    /**
+     * "Ma position" se range a droite de "Masquer le profil", hors du graphique : pose sur le dessin, il
+     * cachait la pastille du point courant.
+     */
+    @Test fun `ma position se tient hors du graphique`() {
+        tableau(progress = progress, trackName = "GR 9", trackSamples = profil)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_track_profile").performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(120f, 0f)); up()
+        }
+        compose.waitForIdle()
+        val bouton = compose.onNodeWithTag("dashboard_profile_my_position").fetchSemanticsNode().boundsInRoot
+        val toggle = compose.onNodeWithTag("dashboard_track_profile_toggle").fetchSemanticsNode().boundsInRoot
+        val graphique = compose.onNodeWithTag("dashboard_track_profile").fetchSemanticsNode().boundsInRoot
+        assertTrue("au-dessus du graphique", bouton.bottom <= graphique.top)
+        assertTrue("sur la ligne du bouton du profil", bouton.top < toggle.bottom && bouton.bottom > toggle.top)
+        assertTrue("a sa droite", bouton.left >= toggle.right)
     }
 }

@@ -55,6 +55,7 @@ import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.ui.geocode.GeocodeBubble
 import com.tunturo.app.ui.profile.ElevationProfile
+import com.tunturo.app.ui.profile.ProfileLabelOverflow
 import com.tunturo.app.ui.profile.SlopeLegend
 import com.tunturo.app.ui.profile.TrackInfoColumns
 import com.tunturo.app.ui.profile.cursorInfos
@@ -94,12 +95,11 @@ internal fun ProfileZoomButton(
 /** Air autour du titre du bandeau de profil : au-dessus comme au-dessous, dans tous les cas. */
 internal val ProfileTitleGap = 4.dp
 
-/** Air entre les infos de la trace et le graphique quand la legende des pentes n'est pas affichee :
- *  c'est elle qui tenait cette place, et elle en prenait plus que six points. */
-internal val ProfileGraphGap = 12.dp
-
-/** Ecart du bloc d'infos du point courant : le meme a droite de l'ecran qu'au-dessus du profil. */
-internal val CursorInfoGap = 4.dp
+/**
+ * Air entre les infos de la trace et le graphique : la pastille du point courant peut deborder du dessin
+ * vers le haut (cf. ProfileLabelOverflow), et elle ne doit pas recouvrir les infos.
+ */
+internal val ProfileGraphGap = ProfileLabelOverflow + 4.dp
 
 /** Avertissement affiché à la place du tracé quand la trace n'a aucune altitude : 80 % de la largeur et
  *  50 % de la hauteur de la zone de dessin, centré dedans. */
@@ -194,7 +194,7 @@ internal fun BoxScope.TrackProfileLayer(
 /**
  * Le panneau d'un profil au bas de la carte, quel que soit le trace : celui d'une trace de la bibliotheque
  * (cf. [TrackProfileLayer]) et celui du parcours calcule (cf. PlannerViewerPanel) sont le MEME panneau -
- * meme largeur, meme en-tete, le point courant au-dessus, le retour a la vue complete a gauche. Ils ne
+ * meme largeur, meme en-tete, la pastille du point courant sur le graphique, le retour a la vue complete a gauche. Ils ne
  * different que par ce qu'ils disent : leurs chiffres ([titleInfos], [pointInfos]), les surfaces et les
  * voies ([waysContent]), et pour le calcul la fleche qui rend la bande ([leading]).
  *
@@ -222,7 +222,7 @@ internal fun BoxScope.ProfilePanelLayer(
     slopeArea: Boolean,
     /** Les totaux de la portion affichee : la trace entiere, ou sa fenetre zoomee. */
     titleInfos: @Composable (stats: com.tunturo.app.domain.model.TrackStats, samples: List<com.tunturo.app.domain.model.Sample>?) -> List<com.tunturo.app.ui.profile.TitleInfo>,
-    /** Ce que dit le point courant, dans le bloc pose au-dessus du panneau. */
+    /** Ce que dit le point courant, dans la pastille du graphique (reglage "Statistiques du point courant"). */
     pointInfos: @Composable (com.tunturo.app.domain.model.Sample) -> List<com.tunturo.app.ui.profile.TitleInfo>,
     /** Les surfaces ou les types de voies, a la place du graphique. */
     waysContent: @Composable () -> Unit,
@@ -239,9 +239,8 @@ internal fun BoxScope.ProfilePanelLayer(
 ) {
     val density = LocalDensity.current
     var hautPanneau by remember { mutableStateOf<Float?>(null) }
-    var hautInfos by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(hautPanneau, hautInfos, visible) {
-        onRightCoverTop(if (!visible) null else listOfNotNull(hautPanneau, hautInfos).minOrNull()?.toInt())
+    LaunchedEffect(hautPanneau, visible) {
+        onRightCoverTop(if (!visible) null else hautPanneau?.toInt())
     }
     val view = LocalView.current
 
@@ -296,32 +295,11 @@ internal fun BoxScope.ProfilePanelLayer(
     var panelHeightPx by remember { mutableIntStateOf(0) }
     val panelBottomDp = with(density) { panelHeightPx.toDp() }
 
-    // Infos du point courant : flottent au-dessus de la carte, juste au-dessus du titre du profil (décalées
-    // de la hauteur mesurée du panneau, superposé à la carte). Sur le profil seulement : ailleurs, le point
-    // ne designe rien de ce qu'on regarde ; il reparait au retour sur le profil.
-    if (computed != null && cursorSample != null && viewer == PlannerViewer.PROFILE) {
-        // Memes colonnes que les infos de la trace, en plus petit : c'est la meme lecture, sur un point
-        // plutot que sur un parcours. A droite, ou le bouton de zoom se tenait : lui est seul et va a
-        // gauche, ces infos-ci sont trois ou quatre et prennent la largeur.
-        // Les infos parties, le coin se degage d'autant.
-        DisposableEffect(Unit) { onDispose { hautInfos = null } }
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            TrackInfoColumns(
-                pointInfos(cursorSample),
-                fontSp = settings.profCursorFont,
-                bold = settings.profCursorBold,
-                arrangement = Arrangement.spacedBy(14.dp),
-                // Meme ecart a droite qu'entre le bas du bloc et le profil : le coin se lit alors comme un
-                // coin, et non comme deux marges qui ne se repondent pas.
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = CursorInfoGap, bottom = panelBottomDp + CursorInfoGap)
-                    .onGloballyPositioned { hautInfos = it.boundsInRoot().top }
-                    .shadow(3.dp, MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
+    // Les infos du point courant ne flottent plus au-dessus du panneau : elles sont dans la pastille du
+    // graphique, pres du curseur (cf. ElevationProfile, cursorLabel), comme sur les autres profils.
+    val pastille = if (cursorSample != null && viewer == PlannerViewer.PROFILE) {
+        pointInfos(cursorSample).map { it.value }
+    } else null
     // Bouton de zoom du profil : même hauteur que les infos du point ci-dessus, mais à gauche - elles
     // occupent désormais la droite.
     if (visible && shown != null && viewer == PlannerViewer.PROFILE) {
@@ -429,6 +407,7 @@ internal fun BoxScope.ProfilePanelLayer(
                         axisFontSp = settings.profAxisFont,
                         axisBold = settings.profAxisBold,
                         cursorX = cursor, onScrub = onScrub,
+                        cursorLabel = pastille,
                         onZoom = onZoom,
                         onDoubleTap = onDoubleTapZoom,
                         lastLabelInsetPx = lastLabelInsetPx,

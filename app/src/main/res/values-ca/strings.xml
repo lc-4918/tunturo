@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Desnivell positiu</string>
     <string name="dash_set_descent">Desnivell negatiu</string>
     <string name="dash_reset">Restableix</string>
+    <string name="dash_counter_title">Comptador</string>
+    <string name="dash_follow_title">Traça seguida:</string>
+    <string name="dash_reverse">Inverteix</string>
+    <string name="dash_show_profile">Mostra el perfil</string>
+    <string name="dash_hide_profile">Amaga el perfil</string>
+    <string name="dash_profile_my_position">La meva posició</string>
+    <string name="dash_set_trip_profile">Perfil altimètric del comptador</string>
+    <string name="dash_set_track_profile">Perfil altimètric de la traça seguida</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Tauler</string>
     <string name="dash_reset_title">Vols restablir els comptadors?</string>

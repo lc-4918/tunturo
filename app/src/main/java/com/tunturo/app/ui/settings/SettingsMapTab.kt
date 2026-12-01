@@ -51,6 +51,7 @@ import com.tunturo.app.ui.alert.DashboardField
 import com.tunturo.app.ui.alert.DashboardFontDefaultSp
 import com.tunturo.app.ui.alert.DashboardFontMaxSp
 import com.tunturo.app.ui.alert.DashboardFontMinSp
+import com.tunturo.app.ui.alert.DashboardProfileKind
 import com.tunturo.app.data.db.MaxGpsMarkerSizeDp
 import com.tunturo.app.data.db.MaxOffTrackAlertM
 import com.tunturo.app.data.db.MinGpsMarkerSizeDp
@@ -403,6 +404,14 @@ private fun mapButtonRows(
                 vm.save(cur.copy(dashboardHidden = DashboardField.withHidden(cur.dashboardHidden, field, hide = !on)))
             },
         )
+    }
+    // Les deux profils altimetriques : celui de la sortie sous le compteur, celui de la trace sous le suivi.
+    val profilsMasques = DashboardProfileKind.hidden(cur.dashboardHidden)
+    DashboardProfileKind.entries.forEach { kind ->
+        RowDivider()
+        SwitchLine(stringResource(kind.settingsLabel), kind !in profilsMasques) { on ->
+            vm.save(cur.copy(dashboardHidden = DashboardProfileKind.withHidden(cur.dashboardHidden, kind, hide = !on)))
+        }
     }
     /*
      * Le defaire des champs : les neuf reaffiches, et leurs tailles revenues a celle d'origine. Les deux

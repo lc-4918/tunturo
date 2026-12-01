@@ -1,5 +1,6 @@
 package com.tunturo.app.location
 
+import com.tunturo.app.domain.geo.Trip
 import com.tunturo.app.domain.model.Sample
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -259,5 +260,65 @@ class TrackWatchTest {
         TrackWatch.restore(trace)
         TrackWatch.restoreBell("1/0")
         assertTrue(TrackWatch.armed.value)
+    }
+
+    // ---------- Inverser ----------
+
+    /** "Inverser" retourne le sens de suivi, et le retourne a nouveau. */
+    @Test fun `inverser retourne le sens de suivi`() {
+        TrackWatch.follow(trace, awayM = 10.0, thresholdM = 50.0)
+        assertEquals(1, TrackWatch.direction.value)
+        TrackWatch.reverse()
+        assertEquals(-1, TrackWatch.direction.value)
+        TrackWatch.reverse()
+        assertEquals(1, TrackWatch.direction.value)
+    }
+
+    /** Hors suivi, il n'y a pas de sens a retourner. */
+    @Test fun `sans trace suivie, inverser ne fait rien`() {
+        TrackWatch.reverse()
+        assertEquals(1, TrackWatch.direction.value)
+    }
+
+    /** Inverser n'agit que sur le suivi : les compteurs de la sortie ne bougent pas. */
+    @Test fun `inverser ne touche pas au compteur`() {
+        TripWatch.reset()
+        marcher()
+        val avant = TripWatch.trip.value
+        TrackWatch.follow(trace, awayM = 10.0, thresholdM = 50.0)
+        TrackWatch.reverse()
+        assertEquals(avant, TripWatch.trip.value)
+        TripWatch.reset()
+    }
+
+    /** "Reinitialiser" n'agit que sur le compteur, profil de la sortie compris : le suivi ne bouge pas. */
+    @Test fun `reinitialiser ne touche pas au suivi`() {
+        TripWatch.reset()
+        marcher()
+        assertTrue("la sortie a un profil", TripWatch.trip.value.profile.isNotEmpty())
+        TrackWatch.follow(trace, awayM = 10.0, thresholdM = 50.0, alongM = 100.0)
+        TrackWatch.reverse()
+        TripWatch.reset()
+        assertEquals(Trip(), TripWatch.trip.value)
+        assertEquals(trace, TrackWatch.followed.value)
+        assertEquals(-1, TrackWatch.direction.value)
+        assertEquals(100.0, TrackWatch.alongM.value!!, 0.0)
+    }
+
+    /** Deux positions a 50 m l'une de l'autre, avec leur altitude : la sortie compte. */
+    private fun marcher() {
+        TripWatch.add(fix(45.0, 200.0, 1_000L))
+        TripWatch.add(fix(45.0 + 50 / 111_195.0, 210.0, 11_000L))
+    }
+
+    private fun fix(lat: Double, altitudeM: Double, atMs: Long) =
+        LocationHub.Fix(lat, 6.0, 5f, null, null, altitudeM, atMs, atMs)
+
+    /** Le prochain deplacement franc retablit le sens : la detection reste active. */
+    @Test fun `apres inverser, la detection du sens reste active`() {
+        TrackWatch.follow(trace, awayM = 10.0, thresholdM = 50.0, alongM = 100.0)
+        TrackWatch.reverse()
+        TrackWatch.step(away = 10.0, thresholdM = 50.0, alongM = 200.0)
+        assertEquals(1, TrackWatch.direction.value)
     }
 }

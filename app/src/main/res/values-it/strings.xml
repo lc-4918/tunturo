@@ -689,6 +689,14 @@
     <string name="dash_set_ascent">Dislivello positivo</string>
     <string name="dash_set_descent">Dislivello negativo</string>
     <string name="dash_reset">Azzera</string>
+    <string name="dash_counter_title">Contatore</string>
+    <string name="dash_follow_title">Traccia seguita:</string>
+    <string name="dash_reverse">Inverti</string>
+    <string name="dash_show_profile">Mostra il profilo</string>
+    <string name="dash_hide_profile">Nascondi il profilo</string>
+    <string name="dash_profile_my_position">La mia posizione</string>
+    <string name="dash_set_trip_profile">Profilo altimetrico del contatore</string>
+    <string name="dash_set_track_profile">Profilo altimetrico della traccia seguita</string>
     <!-- Titre du tableau de bord, en tete de ses compteurs. -->
     <string name="dash_title">Cruscotto</string>
     <string name="dash_reset_title">Azzerare i contatori?</string>

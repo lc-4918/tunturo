@@ -95,4 +95,30 @@ class TripStatsTest {
         assertEquals(0.0, t.ascentM, 0.0)
         assertEquals(0.0, t.descentM, 0.0)
     }
+
+    // ---------- Le profil de la sortie ----------
+
+    /** Un point du profil tous les 25 m parcourus, avec l'altitude mesuree. */
+    @Test fun `le profil garde un point tous les 25 metres`() {
+        val pas = (0..10).map { Triple(it * 10.0, 200.0 + it, it * 10_000L) }
+        val t = marche(*pas.toTypedArray())
+        assertTrue(t.profile.size >= 3)
+        t.profile.zipWithNext().forEach { (a, b) -> assertTrue(b.distanceM - a.distanceM >= TripProfile.STEP_M) }
+        assertEquals(t.distanceM, t.profile.last().distanceM, TripProfile.STEP_M)
+    }
+
+    /** Sans altitude, pas de profil : il n'y a rien a dessiner. */
+    @Test fun `sans altitude, le profil reste vide`() {
+        val t = marche(Triple(0.0, null, 0L), Triple(40.0, null, 10_000L), Triple(80.0, null, 20_000L))
+        assertTrue(t.profile.isEmpty())
+    }
+
+    /** Au-dela du plafond, un point sur deux s'en va ; le dernier reste, c'est la ou l'on est. */
+    @Test fun `un profil trop long s'eclaircit sans perdre son dernier point`() {
+        var profile = emptyList<TripPoint>()
+        repeat(TripProfile.MAX_POINTS + 1) { profile = TripProfile.append(profile, it * 30.0, 100.0) }
+        assertTrue(profile.size <= TripProfile.MAX_POINTS)
+        assertEquals(TripProfile.MAX_POINTS * 30.0, profile.last().distanceM, 0.0)
+        assertEquals(0.0, profile.first().distanceM, 0.0)
+    }
 }

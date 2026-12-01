@@ -20,6 +20,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
@@ -339,8 +341,12 @@ internal fun BoxScope.ProfilePanelLayer(
         }
     }
     // Le panneau apparaît immédiatement (titre + spinner) ; le graphique le remplace une fois calculé.
+    // Ouverture breve et franche : le ressort par defaut (pres d'une demi-seconde) s'ajoutait a l'attente
+    // de confirmation du tap, et le profil semblait arriver en retard sur le doigt.
     AnimatedVisibility(
-        visible = visible, enter = expandVertically(), exit = shrinkVertically(),
+        visible = visible,
+        enter = expandVertically(animationSpec = tween(ProfilePanelEnterMs, easing = FastOutSlowInEasing)),
+        exit = shrinkVertically(animationSpec = tween(ProfilePanelExitMs, easing = FastOutSlowInEasing)),
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         // Une bande aux couleurs du theme, coins hauts arrondis, comme les autres bandes du bas - et non plus
@@ -477,3 +483,7 @@ private fun PanelWays(
 
 /** Hauteur maximale du graphe d'un profil : ce qu'il prend quand il remplit le cadre. */
 private val ProfileChartMaxHeight = 120.dp
+
+/** Durees d'ouverture et de fermeture du panneau du profil, en ms. */
+private const val ProfilePanelEnterMs = 180
+private const val ProfilePanelExitMs = 150

@@ -134,6 +134,11 @@ object TrackChevron {
  * zoom 11, et ecrasait tout sur EV1 Nantes - Hendaye, cadree vers le zoom 6 : un boudin bleu borde de blanc
  * couvrant la cote, ou l'on ne distinguait plus les morceaux les uns des autres. La largeur d'une trace,
  * elle, ne change pas : c'est le SURPLUS qui fond aux petites echelles, jusqu'a presque rien.
+ *
+ * **Pourquoi en proportion.** Tout se mesure en multiples de la largeur de trace reglee, et non en dp
+ * ajoutes : un trait fin garde une mise en evidence fine, un trait epais une mise en evidence epaisse, et
+ * le reglage d'epaisseur vaut pour tous les traits. Les rapports sont ceux qu'avait la largeur par defaut
+ * (4 dp), qui garde donc exactement son rendu.
  */
 object HighlightWidth {
     /** En deca, le surplus est minimal : on regarde une region, voire le pays. */
@@ -141,18 +146,19 @@ object HighlightWidth {
     /** Au-dela, le surplus est entier : celui qui convenait a une sortie de la journee. */
     const val FULL_ZOOM = 11f
 
-    private const val LINE_LOW = 0.25f
-    private const val LINE_FULL = 3f
-    private const val CASING_LOW = 1.5f
-    private const val CASING_FULL = 7f
+    // En largeurs de trace : 4,25 / 7 dp et 5,5 / 11 dp pour la trace de 4 dp.
+    private const val LINE_LOW = 1.0625f
+    private const val LINE_FULL = 1.75f
+    private const val CASING_LOW = 1.375f
+    private const val CASING_FULL = 2.75f
 
     /** Les paliers du trait mis en evidence, (zoom, largeur en dp), pour la trace de largeur [trackDp]. */
     fun lineStops(trackDp: Float): List<Pair<Float, Float>> =
-        listOf(LOW_ZOOM to trackDp + LINE_LOW, FULL_ZOOM to trackDp + LINE_FULL)
+        listOf(LOW_ZOOM to trackDp * LINE_LOW, FULL_ZOOM to trackDp * LINE_FULL)
 
     /** Les paliers de son lisere blanc. */
     fun casingStops(trackDp: Float): List<Pair<Float, Float>> =
-        listOf(LOW_ZOOM to trackDp + CASING_LOW, FULL_ZOOM to trackDp + CASING_FULL)
+        listOf(LOW_ZOOM to trackDp * CASING_LOW, FULL_ZOOM to trackDp * CASING_FULL)
 
     /** La largeur au zoom [zoom], entre les paliers [stops] (lineaire, constante au-dela). Ce que calcule
      *  la carte a partir des memes paliers ; ici pour le verifier. */
@@ -162,5 +168,129 @@ object HighlightWidth {
         if (zoom <= z0) return w0
         if (zoom >= z1) return w1
         return w0 + (w1 - w0) * (zoom - z0) / (z1 - z0)
+    }
+}
+
+/**
+ * La grammaire des traits sur la carte : ce qui borde un trait dit son role, quelle que soit sa couleur.
+ *
+ * - **rien** : une trace au repos ;
+ * - **lisere blanc** : un trait actif - l'enregistrement, le parcours d'un itineraire, les segments d'un
+ *   type de voie ou de revetement ;
+ * - **lisere et ombrage** : le premier plan - la trace selectionnee, la trace suivie.
+ *
+ * Les segments de voies et de revetements gardent le lisere seul : ils recouvrent une trace deja au
+ * premier plan, une seconde ombre les alourdirait sans rien dire de plus.
+ */
+object TrackEmphasis {
+    enum class Level { NONE, CASING, FOREGROUND }
+
+    /** Le role d'un trait sur la carte. */
+    enum class Role { RESTING, RECORDING, ROUTE, SEGMENT, SELECTED, FOLLOWED }
+
+    fun levelOf(role: Role): Level = when (role) {
+        Role.RESTING -> Level.NONE
+        Role.RECORDING, Role.ROUTE, Role.SEGMENT -> Level.CASING
+        Role.SELECTED, Role.FOLLOWED -> Level.FOREGROUND
+    }
+
+    /**
+     * La trace a mettre en evidence comme SELECTIONNEE, quand [followedKey] est deja suivie : une trace a
+     * la fois selectionnee et suivie ne recoit qu'une emphase, celle de la suivie, qui porte la brillance.
+     */
+    fun selectedKey(selectedKey: String?, followedKey: String?): String? =
+        selectedKey?.takeIf { it != followedKey }
+
+    // L'ombrage : une seule lumiere sur la carte, celle de l'ombre portee du marqueur selectionne (decalee
+    // en bas a droite, cf. MapController.setSelectedMarker). Comme les largeurs (cf. HighlightWidth), flou
+    // et decalage suivent l'epaisseur reglee : en largeurs de trace, 3 dp et (1,5 ; 2) dp pour 4 dp.
+    const val SHADOW_COLOR = "#000000"
+    const val SHADOW_OPACITY = 0.35f
+    private const val SHADOW_BLUR = 0.75f
+    private const val SHADOW_TRANSLATE_X = 0.375f
+    private const val SHADOW_TRANSLATE_Y = 0.5f
+
+    fun shadowBlurDp(trackDp: Float): Float = trackDp * SHADOW_BLUR
+    fun shadowTranslateDp(trackDp: Float): Array<Float> =
+        arrayOf(trackDp * SHADOW_TRANSLATE_X, trackDp * SHADOW_TRANSLATE_Y)
+
+    /** Ce que l'ombre ajoute au lisere, en largeurs de trace : elle deborde a peine sous le flou. */
+    private const val SHADOW_EXTRA = 0.25f
+
+    /** Les paliers de l'ombrage, (zoom, largeur en dp), pour une trace de largeur [trackDp]. */
+    fun shadowStops(trackDp: Float): List<Pair<Float, Float>> =
+        HighlightWidth.casingStops(trackDp).map { (zoom, width) -> zoom to width + trackDp * SHADOW_EXTRA }
+
+    /** Flou de la brillance de la trace suivie, en dp. */
+    fun shineBlurDp(trackDp: Float): Float = trackDp * SHINE_BLUR
+    private const val SHINE_BLUR = 0.375f
+
+    // En largeurs de trace : 5 / 6 dp pour la trace de 4 dp.
+    private const val ROUTE_CASING_LOW = 1.25f
+    private const val ROUTE_CASING_FULL = 1.5f
+
+    /**
+     * Les paliers du lisere du parcours d'un itineraire : plus fin que celui d'une mise en evidence, qui
+     * le recouvre et doit rester lisible par-dessus.
+     */
+    fun routeCasingStops(trackDp: Float): List<Pair<Float, Float>> =
+        listOf(HighlightWidth.LOW_ZOOM to trackDp * ROUTE_CASING_LOW, HighlightWidth.FULL_ZOOM to trackDp * ROUTE_CASING_FULL)
+
+    /**
+     * Opacite de CHAQUE palier du reflet (cf. FollowShine.LENGTHS) : les paliers se superposent, le centre
+     * monte a trois fois cette valeur, les bords restent a une. Un reflet uni a 0,4 ou 0,7 faisait un
+     * ver blanc dans un tuyau.
+     */
+    const val SHINE_OPACITY = 0.1f
+}
+
+/**
+ * Le reflet qui court sur le trait de la trace suivie, dans le sens ou on la parcourt.
+ *
+ * MapLibre ne sait pas decaler un pointille : la brillance est un pointille long - un reflet court, un
+ * grand intervalle - dont on fait defiler une suite de motifs precalcules, chacun decale d'un pas. Le
+ * pointille se mesure en largeurs de trait : le reflet garde donc la meme taille a l'ecran quelle que soit
+ * la longueur de la trace, la ou un degrade sur la progression le long de la ligne s'etirerait sur des
+ * kilometres pour une grande trace.
+ */
+object FollowShine {
+    /**
+     * Les paliers d'un reflet, du plus long au plus court, en largeurs de trait : centres sur le meme
+     * point, ils font un fondu dans la LONGUEUR du trait, que le flou de MapLibre - en travers seulement -
+     * ne sait pas faire. Le reflet n'a ainsi ni bouts droits ni aplat uniforme.
+     */
+    val LENGTHS = listOf(9f, 6f, 3f)
+    /** Longueur du palier le plus long, celle du reflet entier. */
+    val DASH = LENGTHS.first()
+    /** Periode du motif (reflet + intervalle), en largeurs de trait : l'ecart entre deux reflets. */
+    const val PERIOD = 20f
+    /**
+     * Duree d'un tour du motif : un reflet avance d'une periode par tour, soit ~18,5 largeurs de trait
+     * par seconde. Changer la periode sans changer la vitesse demande de garder ce rapport.
+     */
+    const val CYCLE_MS = 1_083L
+    /** Nombre de motifs dans un tour : la cadence de l'animation, ici 30 images par seconde (33 / 1,083 s). */
+    const val STEPS = 33
+
+    /** L'indice du motif a l'instant [elapsedMs] depuis le depart de l'animation. */
+    fun phaseAt(elapsedMs: Long): Int = ((elapsedMs % CYCLE_MS) * STEPS / CYCLE_MS).toInt()
+
+    /**
+     * Le pointille du palier de longueur [dash] au motif [phase] (0 until [STEPS]). [forward] : le reflet
+     * avance dans le sens de la trace ; sinon il la remonte. Tous les paliers d'un motif sont centres sur
+     * le meme point.
+     *
+     * Toujours quatre longueurs (trait, vide, trait, vide) dont la somme vaut [PERIOD] : un palier qui
+     * chevauche la fin de periode se coupe en deux morceaux, un au debut et un a la fin du motif.
+     */
+    fun dashArray(phase: Int, forward: Boolean, dash: Float = DASH): Array<Float> {
+        val step = Math.floorMod(phase, STEPS)
+        val center = PERIOD * (if (forward) step else (STEPS - step) % STEPS) / STEPS
+        val offset = ((center - dash / 2) % PERIOD + PERIOD) % PERIOD
+        return if (offset + dash <= PERIOD) arrayOf(0f, offset, dash, PERIOD - offset - dash)
+        else {
+            val head = offset + dash - PERIOD
+            arrayOf(head, PERIOD - dash, PERIOD - offset, 0f)
+        }
     }
 }

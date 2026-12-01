@@ -113,8 +113,8 @@ class TrackLineStyleTest {
 
     /** Cadree sur une sortie de la journee (zoom 11 et plus) : la largeur qui convenait, inchangee. */
     @Test fun `la mise en evidence garde sa largeur aux grandes echelles`() {
-        assertEquals(5f + 3f, HighlightWidth.at(HighlightWidth.lineStops(5f), 11f), 1e-4f)
-        assertEquals(5f + 7f, HighlightWidth.at(HighlightWidth.casingStops(5f), 14f), 1e-4f)
+        assertEquals(5f * 1.75f, HighlightWidth.at(HighlightWidth.lineStops(5f), 11f), 1e-4f)
+        assertEquals(5f * 2.75f, HighlightWidth.at(HighlightWidth.casingStops(5f), 14f), 1e-4f)
     }
 
     /** Cadree sur EV1 (zoom 6) : a peine plus large que la trace, lisere compris. */

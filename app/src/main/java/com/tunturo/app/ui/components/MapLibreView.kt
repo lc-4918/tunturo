@@ -86,6 +86,10 @@ internal fun pickAmongOverlapping(topFirst: List<String>, shown: String?): Strin
  *  MapController.setRouteHighlight) : la meme couleur designe la meme chose aux deux endroits. */
 const val RouteHighlightColor = "#2459C4"
 
+/** Roles d'une trace mise au premier plan (cf. MapController.setEmphasizedTrack). */
+const val EMPHASIS_SELECTED = "selected"
+const val EMPHASIS_FOLLOWED = "followed"
+
 /** Un point d'interet a poser sur la carte : ce que la couche a besoin d'en savoir, et rien de plus.
  *  [iconRes] est le pictogramme de sa categorie (cf. `ui/poi/PoiIcons.kt`), [colorHex] la teinte de son
  *  groupe. */
@@ -203,7 +207,7 @@ class MapController {
     fun onMapTouch(e: MotionEvent, view: android.view.View): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; downY = e.y; multiTouch = false; fastPicked = false
+                downX = e.x; downY = e.y; multiTouch = false; fastPicked = false; previewedLineKey = null
                 cancelDragStart()
                 val id = plannerBadgeAt(PointF(e.x, e.y))
                 if (id != null) {
@@ -301,10 +305,34 @@ class MapController {
      */
     private fun handleFastTap(screen: PointF) {
         if (onRawTap != null) return          // mode de saisie exclusif (bbox hors-ligne) : pas de selection ici
-        val hit = markerPickAt(screen) ?: return
+        val hit = markerPickAt(screen)
+        if (hit == null) {
+            // Une trace : seulement mise en avant des maintenant, l'ouverture du profil attend la confirmation.
+            if (previewLineOnTap && !plannerRouteAt(screen)) {
+                lineKeyAt(screen)?.let { key ->
+                    previewedLineKey = key
+                    previewLineSelection(key)
+                    // Pas de confirmation dans le delai : c'etait un double-tap, la selection d'avant revient.
+                    touchHandler.removeCallbacks(revertPreviewRunnable)
+                    touchHandler.postDelayed(revertPreviewRunnable, ViewConfiguration.getDoubleTapTimeout() + 150L)
+                }
+            }
+            return
+        }
         fastPicked = true
         hit()
     }
+
+    /** Vrai la ou un tap sur une trace la selectionne (et non en retouche, ou il designe un segment). */
+    var previewLineOnTap = false
+
+    /**
+     * La trace choisie au lever du doigt, que le tap confirme reprend telle quelle : l'apercu l'a deja
+     * passee devant, et refaire le choix parmi des traces confondues (cf. pickAmongOverlapping) sur ce
+     * nouvel ordre en designerait une autre.
+     */
+    private var previewedLineKey: String? = null
+    private val revertPreviewRunnable = Runnable { revertLinePreview() }
 
     /** Action de selection du marqueur sous [screen], ou null si aucun n'y est. */
     private fun markerPickAt(screen: PointF): (() -> Unit)? {
@@ -489,6 +517,7 @@ class MapController {
             layerKeys.clear(); applied.clear(); appliedSlope.clear(); chevronImages.clear()
             pinImages.clear(); gpsImages.clear(); poiImages.clear(); shadowImages.clear()
             appliedUserMarker = null
+            widenedKeys.clear()
             onStyleApplied?.invoke()
         }
     }
@@ -505,8 +534,18 @@ class MapController {
         // un point d'ancrage pris sur les pins ne depasserait qu'un seul trait.
         val others = layerKeys.filter { it != key }
             .flatMap { listOf(lineLayerId(it), slopeLayerId(it), arrowLayerId(it)) }.toSet()
-        var anchor = s.layers.map { it.id }.lastOrNull { it in others } ?: return
-        for (id in listOf(lineLayerId(key), slopeLayerId(key), arrowLayerId(key))) {
+        val order = s.layers.map { it.id }
+        val lastOther = order.indexOfLast { it in others }
+        if (lastOther < 0) return
+        // Ses calques d'emphase la suivent : ombre et lisere sous son trait, reflet dessus.
+        val roles = placedEmphases.filterValues { it.layerKey == key }.keys
+        val group = roles.flatMap { listOf(emphasisShadowId(it), emphasisCasingId(it)) } +
+            listOf(lineLayerId(key), slopeLayerId(key)) + roles.flatMap { emphasisShineIds(it) } + arrowLayerId(key)
+        val present = group.filter { s.getLayer(it) != null }
+        // Deja devant : rien a deplacer. Retirer et reposer un calque fait relire toute la trace a MapLibre.
+        if (present.all { order.indexOf(it) > lastOther }) return
+        var anchor = order[lastOther]
+        for (id in present) {
             val layer = s.getLayer(id) ?: continue
             s.removeLayer(layer)
             s.addLayerAbove(layer, anchor)
@@ -562,6 +601,7 @@ class MapController {
         val s = style ?: return
         val wanted = list.associateBy { it.key }
         (layerKeys - wanted.keys).forEach { k ->
+            removeEmphasisLayersOn(s, k)
             removeSlope(s, k)
             s.getLayer(arrowLayerId(k))?.let { s.removeLayer(it) }
             s.getLayer(pointLayerId(k))?.let { s.removeLayer(it) }
@@ -579,6 +619,7 @@ class MapController {
                 // Si la revision a change (edition de points), on retire d'abord l'ancienne source : reutiliser
                 // la meme URI ne garantit pas un rechargement du contenu.
                 if (source != null) {
+                    removeEmphasisLayersOn(s, r.key)
                     removeSlope(s, r.key)
                     s.getLayer(arrowLayerId(r.key))?.let { s.removeLayer(it) }
                     s.getLayer(pointLayerId(r.key))?.let { s.removeLayer(it) }
@@ -591,7 +632,8 @@ class MapController {
                 addLayerSafe(LineLayer(lineLayerId(r.key), src(r.key)).withProperties(
                     PropertyFactory.lineColor(r.color), PropertyFactory.lineWidth(trackWidthDp),
                     PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
-                    .withFilter(lineGeometryFilter))
+                    .withFilter(lineGeometryFilter)
+                    .apply { lineWidthTransition = TrackWidthTransition })
                 addLayerSafe(SymbolLayer(pointLayerId(r.key), src(r.key)).withProperties(
                     PropertyFactory.iconImage(img),
                     PropertyFactory.iconSize(1f),               // taille fixe à l'écran (pas d'échelle au zoom)
@@ -609,6 +651,8 @@ class MapController {
             applySlope(s, r)
             applyArrows(s, r.key, src(r.key), pointLayerId(r.key))
         }
+        // Une couche recreee a perdu ses calques d'emphase, une couche apparue peut etre celle qu'on attendait.
+        applyEmphasis(s)
     }
 
     /**
@@ -633,6 +677,7 @@ class MapController {
         else {
             s.addSource(GeoJsonSource(slopeSrc(r.key), geo))
             val layer = slopeLineLayer(slopeLayerId(r.key), slopeSrc(r.key))
+            if (r.key in widenedKeys) layer.setProperties(highlightWidth(HighlightWidth.lineStops(trackWidthDp)))
             if (s.getLayer(lineLayerId(r.key)) != null) s.addLayerAbove(layer, lineLayerId(r.key)) else addLayerSafe(layer)
         }
         s.getLayer(lineLayerId(r.key))?.setProperties(PropertyFactory.visibility(Property.NONE))
@@ -652,6 +697,14 @@ class MapController {
             PropertyFactory.lineWidth(trackWidthDp),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
             .withFilter(lineGeometryFilter)
+            .apply { lineWidthTransition = TrackWidthTransition }
+
+    /**
+     * L'elargissement d'un trait mis en avant (cf. [applyEmphasis]) : bref. Les 300 ms par defaut de
+     * MapLibre le faisaient trainer, au rythme de l'ouverture du profil, la ou la selection doit repondre
+     * au doigt.
+     */
+    private val TrackWidthTransition = org.maplibre.android.style.layers.TransitionOptions(120, 0)
 
     /**
      * Largeur du trait et chevrons du sens de parcours, pour toutes les traces et les itineraires.
@@ -671,8 +724,10 @@ class MapController {
             (s.getLayer(hlId(k)) as? LineLayer)?.setProperties(highlightWidth(HighlightWidth.lineStops(w)))
             (s.getLayer(hlCasingId(k)) as? LineLayer)?.setProperties(highlightWidth(HighlightWidth.casingStops(w)))
         }
+        (s.getLayer(ROUTE_CASING) as? LineLayer)?.setProperties(highlightWidth(TrackEmphasis.routeCasingStops(w)))
         layerKeys.forEach { k -> applyArrows(s, k, src(k), pointLayerId(k)) }
         if (s.getSource(ROUTE_ARROW_SRC) != null) applyArrows(s, ROUTE_KEY, ROUTE_ARROW_SRC, null)
+        applyEmphasis(s)
     }
 
     /**
@@ -1037,6 +1092,8 @@ class MapController {
     private val GEO_REF = "geocode-ref"
     /** Calque et source des tracés d'itinéraire mesurés (cf. [setRouteLines]). */
     private val ROUTE_LINE = "geocode-route"
+    /** Le lisere blanc du parcours, juste sous son trait (cf. TrackEmphasis : un trait actif). */
+    private val ROUTE_CASING = "geocode-route-casing"
     private val ROUTE_SRC = "geocode-route-src"
     /** Cle des chevrons de l'itineraire (cf. [applyArrows]). */
     private val ROUTE_KEY = "geocode-route"
@@ -1346,6 +1403,7 @@ class MapController {
         if (drawable.isEmpty()) {
             s.getLayer(arrowLayerId(ROUTE_KEY))?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_LINE)?.let { s.removeLayer(it) }
+            s.getLayer(ROUTE_CASING)?.let { s.removeLayer(it) }
             s.getSource(ROUTE_SRC)?.let { s.removeSource(it) }
             s.getSource(ROUTE_ARROW_SRC)?.let { s.removeSource(it) }
             return
@@ -1362,8 +1420,13 @@ class MapController {
         if (existing == null) {
             s.addSource(GeoJsonSource(ROUTE_SRC, geojson))
             val layer = slopeLineLayer(ROUTE_LINE, ROUTE_SRC)
+            val casing = LineLayer(ROUTE_CASING, ROUTE_SRC).withProperties(
+                PropertyFactory.lineColor("#FFFFFF"), highlightWidth(TrackEmphasis.routeCasingStops(trackWidthDp)),
+                PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+                .withFilter(lineGeometryFilter)
             val belowPin = routeBelow(s)
-            if (belowPin != null) s.addLayerBelow(layer, belowPin) else addLayerSafe(layer)
+            if (belowPin != null) { s.addLayerBelow(casing, belowPin); s.addLayerBelow(layer, belowPin) }
+            else { addLayerSafe(casing); addLayerSafe(layer) }
         } else {
             existing.setGeoJson(geojson)
         }
@@ -1396,7 +1459,8 @@ class MapController {
      *
      * Un trait plus large que celui du parcours, bleu franc borde de blanc : il doit se detacher du trace
      * noir ou teinte par pente qu'il recouvre, sur un fond clair comme sombre. Pose juste au-dessus du
-     * trace, et donc sous les epingles et le repere de position, comme lui.
+     * trace, et donc sous les epingles et le repere de position, comme lui. Lisere seul, sans ombrage :
+     * un trait actif, et non le premier plan (cf. TrackEmphasis).
      */
     fun setRouteHighlight(
         pieces: List<List<Pair<Double, Double>>>, key: String = "planner", color: String = RouteHighlightColor,
@@ -1426,6 +1490,210 @@ class MapController {
         val dessous = routeBelow(s)
         if (dessous != null) { s.addLayerBelow(casing, dessous); s.addLayerBelow(ligne, dessous) }
         else { addLayerSafe(casing); addLayerSafe(ligne) }
+    }
+
+    /**
+     * Une trace mise au premier plan (cf. [setEmphasizedTrack]) : la couche de la bibliotheque qui la
+     * dessine, ou, a defaut, sa propre ligne en GeoJSON - une trace suivie que la carte n'affiche pas.
+     */
+    private data class Emphasis(
+        val layerKey: String?, val fallbackGeoJson: String?, val fallbackColor: String, val shine: Boolean,
+    )
+
+    /** Les roles, dans l'ordre d'empilement : la selection, ce qu'on regarde, passe devant la trace suivie. */
+    private val EMPHASIS_ROLES = listOf(EMPHASIS_FOLLOWED, EMPHASIS_SELECTED)
+    /** Les emphases voulues, par role. */
+    private val emphases = mutableMapOf<String, Emphasis>()
+    /** Les emphases effectivement posees sur la carte, et la largeur de trait avec laquelle. */
+    private val placedEmphases = mutableMapOf<String, Emphasis>()
+    private var placedEmphasisWidth = 0f
+    /** Les couches dont le trait est elargi par une emphase : a rendre a leur largeur quand elle s'en va. */
+    private val widenedKeys = mutableSetOf<String>()
+    private var shinePhase = 0
+    private var shineForward = true
+
+    private fun emphasisShadowId(role: String) = "emph-$role-shadow"
+    private fun emphasisCasingId(role: String) = "emph-$role-casing"
+    /** Les paliers du reflet, du plus long au plus court (cf. FollowShine.LENGTHS). */
+    private fun emphasisShineIds(role: String) = FollowShine.LENGTHS.indices.map { "emph-$role-shine-$it" }
+    private fun emphasisLineId(role: String) = "emph-$role-line"
+    private fun emphasisSrcId(role: String) = "emph-$role-src"
+    private fun emphasisLayerIds(role: String) =
+        emphasisShineIds(role) + listOf(emphasisLineId(role), emphasisCasingId(role), emphasisShadowId(role))
+
+    /**
+     * Met une trace au premier plan, selon [TrackEmphasis] : son trait, de SA couleur ou de ses pentes,
+     * elargi comme celui de l'enregistrement, borde de blanc et ombre, au-dessus des autres traces.
+     * [shine] : un reflet court sur le trait de la trace suivie (cf. [setFollowShinePhase]).
+     *
+     * [layerKey] : la couche de la bibliotheque qui dessine la trace - l'emphase lit sa source, sans
+     * copier la geometrie. Absente de la carte (masquee, ou jamais rangee), la trace est dessinee depuis
+     * [fallbackGeoJson] (des troncons portant leur "color", cf. SlopeLines), s'il est donne.
+     * Les deux nuls retirent l'emphase du role [role].
+     */
+    fun setEmphasizedTrack(
+        role: String, layerKey: String?, fallbackGeoJson: String? = null, fallbackColor: String = "#1F6FB2",
+        shine: Boolean = false,
+    ) {
+        val wanted = if (layerKey == null && fallbackGeoJson == null) null
+            else Emphasis(layerKey, fallbackGeoJson, fallbackColor, shine)
+        if (emphases[role] == wanted) return
+        if (wanted == null) emphases.remove(role) else emphases[role] = wanted
+        style?.let { applyEmphasis(it) }
+    }
+
+    /**
+     * La trace touchee, mise en avant des le lever du doigt (cf. [handleFastTap]) sans attendre la
+     * confirmation du tap, qui ne vient qu'apres le delai du double-tap. Une trace deja suivie porte deja
+     * son emphase : elle passe seulement devant. Un double-tap, qui n'est pas une selection, rend la
+     * selection d'avant (cf. [revertLinePreview]).
+     */
+    private fun previewLineSelection(key: String) {
+        if (emphases[EMPHASIS_FOLLOWED]?.layerKey == key) { bringLayerToFront(key); return }
+        previewRevert = emphases[EMPHASIS_SELECTED]
+        previewPending = true
+        setEmphasizedTrack(EMPHASIS_SELECTED, key)
+    }
+
+    /** La selection d'avant l'apercu, a rendre si le tap n'est pas confirme. */
+    private var previewRevert: Emphasis? = null
+    private var previewPending = false
+
+    private fun revertLinePreview() {
+        if (!previewPending) return
+        previewPending = false
+        val previous = previewRevert
+        setEmphasizedTrack(EMPHASIS_SELECTED, previous?.layerKey, previous?.fallbackGeoJson,
+            previous?.fallbackColor ?: "#1F6FB2", previous?.shine ?: false)
+    }
+
+    /**
+     * Fait avancer le reflet de la trace suivie au motif [phase] (cf. FollowShine), dans le sens de la
+     * trace ou non ([forward]). Ne touche qu'a une propriete d'un calque : appele a chaque image.
+     */
+    fun setFollowShinePhase(phase: Int, forward: Boolean) {
+        if (phase == shinePhase && forward == shineForward) return
+        shinePhase = phase; shineForward = forward
+        val s = style ?: return
+        EMPHASIS_ROLES.forEach { role ->
+            emphasisShineIds(role).zip(FollowShine.LENGTHS).forEach { (id, length) ->
+                (s.getLayer(id) as? LineLayer)
+                    ?.setProperties(PropertyFactory.lineDasharray(FollowShine.dashArray(phase, forward, length)))
+            }
+        }
+    }
+
+    /** Retire les calques d'emphase qui lisent la source de la couche [key] : une source encore lue ne se retire pas. */
+    private fun removeEmphasisLayersOn(s: Style, key: String) {
+        placedEmphases.toMap().forEach { (role, e) ->
+            if (e.layerKey == key) { removeEmphasisRole(s, role); placedEmphases.remove(role) }
+        }
+    }
+
+    private fun removeEmphasisRole(s: Style, role: String) {
+        emphasisLayerIds(role).forEach { id -> s.getLayer(id)?.let { s.removeLayer(it) } }
+        s.getSource(emphasisSrcId(role))?.let { s.removeSource(it) }
+    }
+
+    /**
+     * Met la carte en accord avec [emphases]. Seul un role qui a change est refait : chaque calque ajoute
+     * ou deplace fait relire a MapLibre toute la source de la trace, et c'est ce qui se voyait entre le tap
+     * et la mise en avant. Appele a chaque changement, a chaque couche recreee et a chaque largeur.
+     */
+    private fun applyEmphasis(s: Style) {
+        val widthChanged = placedEmphasisWidth != trackWidthDp
+        placedEmphasisWidth = trackWidthDp
+        val stillWidened = mutableSetOf<String>()
+        EMPHASIS_ROLES.forEach { role ->
+            val e = emphases[role]
+            val key = e?.layerKey?.takeIf { it in layerKeys && s.getLayer(lineLayerId(it)) != null }
+            val upToDate = !widthChanged && placedEmphases[role] == e && (e == null || s.getLayer(emphasisCasingId(role)) != null)
+            if (key != null) stillWidened += key
+            if (upToDate) return@forEach
+            removeEmphasisRole(s, role)
+            placedEmphases.remove(role)
+            if (e == null) return@forEach
+            if (key != null) {
+                val source = src(key)
+                bringLayerToFront(key)
+                // Sous le trait de la couche, le plus bas de ses calques : l'ombre, puis le lisere.
+                emphasisBackLayers(role, source).forEach { s.addLayerBelow(it, lineLayerId(key)) }
+                // Le reflet, lui, passe SUR le trait - colorie par pente ou non -, sous les chevrons.
+                if (e.shine) {
+                    var top = if (s.getLayer(slopeLayerId(key)) != null) slopeLayerId(key) else lineLayerId(key)
+                    emphasisShineLayers(role, source).forEach { s.addLayerAbove(it, top); top = it.id }
+                }
+            } else if (e.fallbackGeoJson != null) {
+                s.addSource(GeoJsonSource(emphasisSrcId(role), e.fallbackGeoJson))
+                val line = LineLayer(emphasisLineId(role), emphasisSrcId(role)).withProperties(
+                    PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+                    highlightWidth(HighlightWidth.lineStops(trackWidthDp)),
+                    PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+                    .withFilter(lineGeometryFilter)
+                val layers = emphasisBackLayers(role, emphasisSrcId(role)) + line +
+                    (if (e.shine) emphasisShineLayers(role, emphasisSrcId(role)) else emptyList())
+                val below = emphasisFallbackBelow(s)
+                layers.forEach { if (below != null) s.addLayerBelow(it, below) else addLayerSafe(it) }
+            } else return@forEach
+            placedEmphases[role] = e
+        }
+        // La largeur du trait des couches mises en avant : seules celles qui changent d'etat sont touchees.
+        val wide = highlightWidth(HighlightWidth.lineStops(trackWidthDp))
+        val normal = PropertyFactory.lineWidth(trackWidthDp)
+        val changed = if (widthChanged) widenedKeys + stillWidened else (widenedKeys - stillWidened) + (stillWidened - widenedKeys)
+        changed.forEach { k ->
+            val width = if (k in stillWidened) wide else normal
+            listOf(lineLayerId(k), slopeLayerId(k)).forEach { id -> (s.getLayer(id) as? LineLayer)?.setProperties(width) }
+        }
+        widenedKeys.clear(); widenedKeys += stillWidened
+    }
+
+    /**
+     * Ombre et lisere blanc : ce qui se pose SOUS le trait mis en avant. Meme filtre et memes bouts que le
+     * trait de la couche : MapLibre range alors ces calques avec lui, sans redecouper la trace pour eux.
+     */
+    private fun emphasisBackLayers(role: String, source: String): List<LineLayer> {
+        val shadow = LineLayer(emphasisShadowId(role), source).withProperties(
+            PropertyFactory.lineColor(TrackEmphasis.SHADOW_COLOR),
+            PropertyFactory.lineOpacity(TrackEmphasis.SHADOW_OPACITY),
+            PropertyFactory.lineBlur(TrackEmphasis.shadowBlurDp(trackWidthDp)),
+            PropertyFactory.lineTranslate(TrackEmphasis.shadowTranslateDp(trackWidthDp)),
+            highlightWidth(TrackEmphasis.shadowStops(trackWidthDp)),
+            PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+            .withFilter(lineGeometryFilter)
+        val casing = LineLayer(emphasisCasingId(role), source).withProperties(
+            PropertyFactory.lineColor("#FFFFFF"), highlightWidth(HighlightWidth.casingStops(trackWidthDp)),
+            PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+            .withFilter(lineGeometryFilter)
+        return listOf(shadow, casing)
+    }
+
+    /**
+     * Le reflet de la trace suivie : des pointilles blancs translucides et flous, de la largeur du trait,
+     * poses SUR lui - il eclaircit le trait en passant. Plusieurs paliers centres, du plus long au plus
+     * court, font un fondu dans la longueur (cf. FollowShine.LENGTHS).
+     */
+    private fun emphasisShineLayers(role: String, source: String): List<LineLayer> =
+        emphasisShineIds(role).zip(FollowShine.LENGTHS).map { (id, length) ->
+            // Bouts plats : un bout rond ferait un point de chaque palier de longueur nulle du motif.
+            LineLayer(id, source).withProperties(
+                PropertyFactory.lineColor("#FFFFFF"),
+                PropertyFactory.lineOpacity(TrackEmphasis.SHINE_OPACITY),
+                highlightWidth(HighlightWidth.lineStops(trackWidthDp)),
+                PropertyFactory.lineBlur(TrackEmphasis.shineBlurDp(trackWidthDp)),
+                PropertyFactory.lineDasharray(FollowShine.dashArray(shinePhase, shineForward, length)),
+                PropertyFactory.lineCap("butt"), PropertyFactory.lineJoin("round"))
+                .withFilter(lineGeometryFilter)
+                // Sans fondu enchaine entre deux motifs : il brouillerait le reflet a chaque pas.
+                .apply { lineDasharrayTransition = org.maplibre.android.style.layers.TransitionOptions(0, 0) }
+        }
+
+    /** Ou se glisse une trace mise en avant sans couche : au-dessus des traces, sous le parcours d'itineraire
+     *  et les mises en evidence de categories, qui la recouvrent. */
+    private fun emphasisFallbackBelow(s: Style): String? {
+        val above = setOf(ROUTE_CASING, ROUTE_LINE) +
+            (HIGHLIGHT_KEYS + "recording").flatMap { listOf(hlId(it), hlCasingId(it)) }
+        return s.layers.firstOrNull { it.id in above }?.id ?: routeBelow(s)
     }
 
     /**
@@ -1792,7 +2060,10 @@ class MapController {
         // Le trace du planificateur ne designe ni profil ni infobulle : s'il ne rouvre rien, le tap suit son
         // chemin habituel, comme dans le vide.
         if (plannerRouteAt(screen) && onPlannerRouteTap?.invoke() == true) return
-        lineKeyAt(screen)?.let { onPickLine?.invoke(it, latLng.longitude, latLng.latitude); return }
+        // La mise en avant posee au lever du doigt est confirmee : la selection qui suit la reprend.
+        previewPending = false
+        touchHandler.removeCallbacks(revertPreviewRunnable)
+        (previewedLineKey ?: lineKeyAt(screen))?.let { onPickLine?.invoke(it, latLng.longitude, latLng.latitude); return }
         onTapEmpty?.invoke()
     }
 

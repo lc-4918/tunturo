@@ -187,7 +187,7 @@ fun rememberRecordingControls(location: LocationControls): RecordingControls {
 
 /**
  * Le parcours enregistre, dessine en direct sur la carte : rouge comme le bouton qui l'enregistre, borde
- * de blanc comme les traits mis en evidence. Rejoue a chaque style (cf. MapOverlayEffects) et a chaque
+ * de blanc comme tout trait actif (cf. TrackEmphasis), sans l'ombrage du premier plan. Rejoue a chaque style (cf. MapOverlayEffects) et a chaque
  * point garde. Visible en pause aussi ; a la fin, la couche rangee dans la bibliotheque prend le relais.
  */
 @Composable

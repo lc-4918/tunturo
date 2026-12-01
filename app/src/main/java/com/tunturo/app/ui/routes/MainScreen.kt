@@ -961,6 +961,16 @@ fun MainScreen(
         val color = renderLayers.firstOrNull { it.key == key }?.color
         controller.setSelectedMarker(pos?.first, pos?.second, key, color, markerPx)
     }
+    // La trace selectionnee et la trace suivie, au premier plan : lisere, ombrage, et brillance pour la suivie.
+    TrackEmphasisEffect(
+        controller = controller,
+        selectedLayerId = activeLayerId ?: layerViewer.layer?.id ?: markerLayerId?.takeIf { selectedMarkerPos != null },
+        followed = followed,
+        direction = direction,
+        layers = layers,
+        renderLayers = renderLayers,
+        styleTick = styleTick,
+    )
     // titre + couleur de la trace active : mis à jour dès le tap (avant le calcul du profil), et conservés
     // pendant l'animation de fermeture (activeLayerId repassé à null).
     var profileTitle by remember { mutableStateOf("") }

@@ -65,6 +65,8 @@ internal fun MapTapRouting(
     // reste explicite : celui qui occupe déjà l'écran garde les taps.
     LaunchedEffect(controller, offline.drawingActive, measure.picking, measures.map { it.pickingPoint },
         planner.pickingOnMap, edit.awaitingTap) {
+        // La trace touchee se met en avant des le lever du doigt, sauf en retouche ou le tap designe un segment.
+        controller.previewLineOnTap = !edit.awaitingTap
         when {
             // L'emprise se regle a ses poignees, et la carte se deplace dessous : un tap n'a rien a faire, et
             // ne doit pas ouvrir de profil ni d'infobulle pendant qu'on cadre.

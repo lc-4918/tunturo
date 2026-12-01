@@ -302,7 +302,7 @@ fun ElevationProfile(
                         val px = sx(p.x)
                         if (px < cx - reach || px > cx + reach) null else Offset(px, sy(p.z))
                     }
-                    drawProfilePastille(lines, cx, curve, padLpx, padLpx + plotW, lineColor, colors)
+                    drawProfilePastille(lines, cx, cy, curve, padLpx, padLpx + plotW, lineColor, colors)
                 }
             }
         }

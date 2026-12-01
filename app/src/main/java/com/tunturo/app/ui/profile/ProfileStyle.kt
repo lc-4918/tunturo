@@ -76,10 +76,14 @@ object ProfileStyleMath {
      * et une pastille sous le trace serait sous le doigt. Elle se pose donc au-dessus de la courbe, sur
      * toute sa largeur - a droite du curseur, sinon a gauche, sinon centree -, avec le droit de deborder
      * du dessin de [overflowPx] vers le haut. Faute de place, elle se cale au plus haut permis.
+     *
+     * Le rond du curseur, centre en [markerY] et de rayon [markerRadiusPx], depasse du trait : il compte
+     * comme la courbe, et la pastille ne le cache pas.
      */
     fun labelSpot(
         markerX: Float, curve: List<Offset>, plotLeft: Float, plotRight: Float,
         boxWidth: Float, boxHeight: Float, overflowPx: Float, gapPx: Float,
+        markerY: Float? = null, markerRadiusPx: Float = 0f,
     ): LabelSpot {
         val xs = listOf(markerX + gapPx, markerX - gapPx - boxWidth, markerX - boxWidth / 2)
             .map { it.coerceIn(plotLeft + 2f, (plotRight - boxWidth - 2f).coerceAtLeast(plotLeft + 2f)) }
@@ -87,6 +91,9 @@ object ProfileStyleMath {
         fun highest(left: Float): Float {
             var highest = Float.POSITIVE_INFINITY
             curve.forEach { p -> if (p.x >= left - 2f && p.x <= left + boxWidth + 2f) highest = minOf(highest, p.y) }
+            if (markerY != null && markerX >= left - markerRadiusPx - 2f && markerX <= left + boxWidth + markerRadiusPx + 2f) {
+                highest = minOf(highest, markerY - markerRadiusPx)
+            }
             return highest
         }
         val ceiling = -overflowPx
@@ -127,19 +134,29 @@ fun DrawScope.drawProfileLine(line: Path, color: Color, alpha: Float = 1f) {
     drawPath(line, color, alpha = alpha, style = Stroke(width = 2.dp.toPx()))
 }
 
+/** Rayon du rond du curseur, et epaisseur de son cercle. */
+private val CursorDotRadius = 5.dp
+private val CursorDotStroke = 2.5.dp
+
 /** Le curseur : une ligne verticale et un rond cercle de la couleur du trait. */
 fun DrawScope.drawProfileCursor(x: Float, y: Float, top: Float, baseY: Float, color: Color, colors: ProfileColors) {
     drawLine(colors.marker, Offset(x, top), Offset(x, baseY), strokeWidth = 1.5.dp.toPx())
-    drawCircle(colors.surface, radius = 5.dp.toPx(), center = Offset(x, y))
-    drawCircle(color, radius = 5.dp.toPx(), center = Offset(x, y), style = Stroke(width = 2.5.dp.toPx()))
+    drawProfileCursorDot(x, y, color, colors)
+}
+
+/** Le rond du curseur seul : redessine par-dessus la pastille, il n'est jamais cache. */
+private fun DrawScope.drawProfileCursorDot(x: Float, y: Float, color: Color, colors: ProfileColors) {
+    drawCircle(colors.surface, radius = CursorDotRadius.toPx(), center = Offset(x, y))
+    drawCircle(color, radius = CursorDotRadius.toPx(), center = Offset(x, y), style = Stroke(width = CursorDotStroke.toPx()))
 }
 
 /**
  * La pastille du point courant, une ligne par info, posee par [ProfileStyleMath.labelSpot] : jamais sous
- * la courbe, quitte a deborder du dessin vers le haut.
+ * la courbe ni sur le rond du curseur en ([markerX], [markerY]), quitte a deborder du dessin vers le haut.
+ * Faute de place, le rond est redessine par-dessus : la position reste visible.
  */
 fun DrawScope.drawProfilePastille(
-    lines: List<TextLayoutResult>, markerX: Float, curve: List<Offset>, plotLeft: Float, plotRight: Float,
+    lines: List<TextLayoutResult>, markerX: Float, markerY: Float, curve: List<Offset>, plotLeft: Float, plotRight: Float,
     color: Color, colors: ProfileColors,
 ) {
     if (lines.isEmpty()) return
@@ -148,6 +165,7 @@ fun DrawScope.drawProfilePastille(
     val boxHeight = lines.sumOf { it.size.height }.toFloat() + 4.dp.toPx()
     val spot = ProfileStyleMath.labelSpot(
         markerX, curve, plotLeft, plotRight, boxWidth, boxHeight, ProfileLabelOverflow.toPx(), 8.dp.toPx(),
+        markerY = markerY, markerRadiusPx = (CursorDotRadius + CursorDotStroke / 2).toPx(),
     )
     val corner = CornerRadius(7.dp.toPx())
     drawRoundRect(colors.surface.copy(alpha = 0.95f), Offset(spot.left, spot.top), Size(boxWidth, boxHeight), corner)
@@ -157,4 +175,8 @@ fun DrawScope.drawProfilePastille(
         drawText(line, topLeft = Offset(spot.left + (boxWidth - line.size.width) / 2, y))
         y += line.size.height
     }
+    val dotReach = (CursorDotRadius + CursorDotStroke / 2).toPx()
+    val covered = markerX + dotReach > spot.left && markerX - dotReach < spot.left + boxWidth &&
+        markerY + dotReach > spot.top && markerY - dotReach < spot.top + boxHeight
+    if (covered) drawProfileCursorDot(markerX, markerY, color, colors)
 }

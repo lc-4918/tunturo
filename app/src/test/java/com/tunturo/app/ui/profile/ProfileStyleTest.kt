@@ -57,6 +57,21 @@ class ProfileStyleTest {
         assertEquals(-overflow, spot(100f, curve).top, 0f)
     }
 
+    /**
+     * Au bord droit, la pastille revient sur le curseur : elle se posait sur le trait et cachait le rond
+     * de la position, qui depasse au-dessus. Elle passe desormais au-dessus du rond.
+     */
+    @Test fun `la pastille ne cache pas le rond du curseur`() {
+        val curve = (0..100).map { Offset(it * 4f, 85f) }
+        val markerRadius = 9f
+        val spot = ProfileStyleMath.labelSpot(
+            395f, curve, plotLeft = 30f, plotRight = 400f, boxWidth = boxWidth, boxHeight = boxHeight,
+            overflowPx = overflow, gapPx = 8f, markerY = 85f, markerRadiusPx = markerRadius,
+        )
+        assertTrue("sur le curseur", spot.left <= 395f && spot.left + boxWidth >= 395f)
+        assertTrue("au-dessus du rond", spot.top + boxHeight < 85f - markerRadius)
+    }
+
     /** Pres du bord droit, la pastille reste dans la zone de trace. */
     @Test fun `la pastille reste dans la zone de trace`() {
         val spot = spot(395f, emptyList())

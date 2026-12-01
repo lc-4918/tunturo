@@ -398,7 +398,7 @@ private fun DrawScope.drawProfile(
         val lines = pastille.orEmpty().mapIndexed { i, text ->
             measurer.measure(text, if (i == 0) labelStyle.copy(fontWeight = FontWeight.Bold) else labelStyle)
         }
-        drawProfilePastille(lines, markerX, points, left, right, color, colors)
+        drawProfilePastille(lines, markerX, markerY, points, left, right, color, colors)
     } else {
         // Le curseur hors de la vue : une fleche au bord, et la distance qui l'en separe.
         val before = markerPosition < view.start

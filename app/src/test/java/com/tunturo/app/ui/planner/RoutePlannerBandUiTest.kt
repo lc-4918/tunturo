@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -290,19 +289,18 @@ class RoutePlannerBandUiTest {
         compose.onNodeWithText(ctx.getString(R.string.profile_hybrid_bike)).assertDoesNotExist()
     }
 
-    /**
-     * Enregistrer et exporter sont GRISES tant que rien n'est calcule, et non retires. Reinitialiser, lui,
-     * n'apparait qu'une fois un parcours calcule : avant, il n'aurait rien a effacer.
-     */
-    @Test fun `enregistrer et exporter attendent un trajet calcule`() {
+    /** Enregistrer, exporter et reinitialiser n'apparaissent qu'une fois un parcours calcule. */
+    @Test fun `actions hidden until route is computed`() {
         affiche(planificateurOuvert())
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertIsNotEnabled()
-        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsNotEnabled()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertDoesNotExist()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertDoesNotExist()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertDoesNotExist()
     }
 
-    @Test fun `reinitialiser apparait une fois le parcours calcule`() {
+    @Test fun `actions shown once route is computed`() {
         affiche(calcule())
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_save)).assertIsEnabled()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsEnabled()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsEnabled()
     }
 

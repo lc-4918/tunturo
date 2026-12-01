@@ -407,9 +407,9 @@ private fun BandHeader(
  * selecteur ne montre que la discipline en cours ; il libere a cote la place des trois gestes, qui se
  * perdaient auparavant sous les etapes, en icones seules.
  *
- * Enregistrer et exporter sont GRISES tant que rien n'est calcule, et non retires : la ligne ne bouge pas
- * a l'arrivee du trajet. Reinitialiser, seul geste qui efface, est en rouge - et demande confirmation ; il
- * n'apparait qu'une fois un parcours calcule, avec l'icone de la remise a zero du compteur (cf. Dashboard).
+ * Les trois gestes n'apparaissent qu'une fois un parcours calcule (demande de Luc, 2026-12-01 : ils etaient
+ * auparavant grises en attendant). Reinitialiser, seul geste qui efface, est en rouge - et demande
+ * confirmation ; il porte l'icone de la remise a zero du compteur (cf. Dashboard).
  */
 @Composable
 private fun ProfileAndActions(
@@ -426,10 +426,11 @@ private fun ProfileAndActions(
         // Sans aplat : l'essai en aplat primary (2026-11-15) a ete refuse par Luc, les trois gestes gardent
         // leur dessin d'origine - neutres, et Reinitialiser en rouge.
         val neutre = MaterialTheme.colorScheme.onSurfaceVariant
-        BandAction(Icons.Outlined.Folder, stringResource(R.string.planner_action_save), neutre, calcule, onImport)
-        BandAction(Icons.Outlined.FileUpload, stringResource(R.string.planner_action_export), neutre, calcule, onDownload)
-        // Reinitialiser n'a rien a effacer tant qu'aucun parcours n'est calcule : il n'apparait qu'ensuite.
+        // Les trois gestes portent sur un parcours calcule : aucun n'apparait avant.
         if (calcule) {
+            BandAction(Icons.Outlined.Folder, stringResource(R.string.planner_action_save), neutre, true, onImport)
+            BandAction(Icons.Outlined.FileUpload, stringResource(R.string.planner_action_export), neutre, true,
+                onDownload)
             BandAction(Icons.Filled.RestartAlt, stringResource(R.string.planner_reset),
                 MaterialTheme.colorScheme.error, true, onReset)
         }

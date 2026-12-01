@@ -1,10 +1,12 @@
 package com.tunturo.app.ui.offline
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,6 +61,13 @@ class OfflineDownloadProgressUiTest {
         reduire.performClick()
         assertEquals(1, annule)
         assertEquals(1, reduit)
+    }
+
+    @Test fun `only the bottom button minimizes, no header chevron`() {
+        compose.setContent { OfflineDownloadCard(encours, onMinimize = {}, onCancel = {}, onClose = {}) }
+        compose.onAllNodesWithContentDescription(ctx.getString(R.string.offline_action_minimize)).assertCountEquals(0)
+        compose.onAllNodes(hasText(ctx.getString(R.string.offline_action_minimize)) and hasClickAction())
+            .assertCountEquals(1)
     }
 
     @Test fun `reduite, la progression est un bouton de carte qui la rouvre`() {

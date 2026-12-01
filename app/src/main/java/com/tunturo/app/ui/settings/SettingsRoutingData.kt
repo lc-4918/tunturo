@@ -66,6 +66,7 @@ import com.tunturo.app.routing.offline.BrouterZone
 import com.tunturo.app.routing.offline.BrouterZones
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.MapLibreView
+import com.tunturo.app.ui.components.SheetCloseButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -142,7 +143,8 @@ internal fun ColumnScopeMarker.OfflineRoutingRows(vm: SettingsViewModel) {
                         Text(stringResource(R.string.routing_zones_available), style = MaterialTheme.typography.titleLarge,
                             color = settingsPalette.label,
                             modifier = Modifier.weight(1f))
-                        RowIcon(Icons.Filled.Close, stringResource(R.string.action_close)) { catalogueOuvert = false }
+                        // La croix des panneaux et des infobulles, plus grande que les icones de ligne des reglages.
+                        SheetCloseButton(onClick = { catalogueOuvert = false })
                     }
                     Spacer(Modifier.height(8.dp))
                     val disponibles = BrouterZones.all.filter { it.id !in s.zones }

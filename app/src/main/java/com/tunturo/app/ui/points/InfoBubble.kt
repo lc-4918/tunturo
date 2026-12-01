@@ -262,22 +262,23 @@ private fun rememberPinnedImageFillsWidth(path: String, painter: AsyncImagePaint
     return aspect == null || aspect >= InfoBubbleWidth.value / BubbleImageMaxHeight
 }
 
-/** En-tete sans image de garde : crayon a gauche, croix a droite, en cibles rondes de 32 dp. */
+/**
+ * En-tete sans image de garde : crayon a gauche, croix a droite, en cibles rondes de 32 dp, icones seules sans
+ * fond comme la croix des autres infobulles ([CloseCorner]).
+ */
 @Composable
 private fun PlainHeaderButtons(onEdit: () -> Unit, onClose: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Row(Modifier.fillMaxWidth().padding(start = OverlayInset, end = OverlayInset, top = OverlayInset),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onEdit, modifier = Modifier.size(OverlaySize).clip(CircleShape)
-                .background(smallButtonBackground(translucent = true))) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(OverlaySize)) {
                 Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit), Modifier.size(OverlayIconSize),
-                    tint = smallButtonContent())
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose, modifier = Modifier.size(OverlaySize).clip(CircleShape)
-                .background(smallButtonBackground(translucent = true))) {
+            IconButton(onClick = onClose, modifier = Modifier.size(OverlaySize)) {
                 Icon(Icons.Filled.Close, stringResource(R.string.action_close), Modifier.size(OverlayIconSize),
-                    tint = smallButtonContent())
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

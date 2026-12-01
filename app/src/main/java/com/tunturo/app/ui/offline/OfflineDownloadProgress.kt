@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
@@ -41,7 +40,6 @@ import com.tunturo.app.R
 import com.tunturo.app.map.offline.OfflineDownloadState
 import com.tunturo.app.map.offline.OfflinePhase
 import com.tunturo.app.map.offline.OfflineStage
-import com.tunturo.app.ui.components.SheetRoundButton
 import com.tunturo.app.ui.routes.ControlButtonRadius
 import com.tunturo.app.ui.theme.Spacing
 import java.text.NumberFormat
@@ -96,8 +94,8 @@ fun OfflineDownloadCard(
 }
 
 /**
- * En cours : l'en-tete des autres panneaux (titre de panneau, sur deux lignes s'il le faut, et le chevron qui
- * reduit sur un rond gris), les trois comptes en tuiles - comme les compteurs du tableau de bord -, la barre,
+ * En cours : le titre de panneau, sur deux lignes s'il le faut (sans bouton de coin : "Reduire", en bas, fait
+ * deja ce que faisait le chevron), les trois comptes en tuiles - comme les compteurs du tableau de bord -, la barre,
  * puis les deux issues, de 44 dp comme celles des autres etapes du telechargement : "Annuler" en contour, en
  * rouge parce qu'il arrete tout, et "Reduire" en aplat, a la place de l'action qu'on attend d'une popup qui dure.
  *
@@ -112,7 +110,6 @@ private fun RunningContent(state: OfflineDownloadState, onMinimize: () -> Unit, 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Text(stringResource(R.string.offline_progress_title), style = MaterialTheme.typography.titleLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            SheetRoundButton(Icons.Filled.ExpandMore, stringResource(R.string.offline_action_minimize), onMinimize)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatTile(stringResource(R.string.offline_stat_total), nombre.format(state.total), Modifier.weight(1f))

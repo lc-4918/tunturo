@@ -1,7 +1,5 @@
 package com.tunturo.app.ui.components
 
-import com.tunturo.app.ui.theme.smallButtonBackground
-import com.tunturo.app.ui.theme.smallButtonContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.tunturo.app.ui.theme.Spacing
 import com.tunturo.app.R
 
-/** Diametre du rond de la croix. */
+/** Cible ronde de la croix et des actions du coin d'un panneau. */
 private val SheetCloseSize = 32.dp
 
 /** Glissement vers le bas au-dela duquel la poignee range le panneau. */
@@ -98,23 +96,30 @@ fun Modifier.swipeDownToCollapse(onCollapse: () -> Unit): Modifier = composed {
     )
 }
 
-/** La croix d'un panneau, sur un rond gris : elle se voit sans crier, et se touche sans viser. */
+/**
+ * La croix d'un panneau : icone seule, sans fond, en gris discret - celle du menu lateral, du gestionnaire de
+ * couches et des infobulles.
+ */
 @Composable
 fun SheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) =
     SheetRoundButton(Icons.Filled.Close, stringResource(R.string.action_close), onClick, modifier)
 
-/** Un bouton d'icone sur rond gris, celui de la croix : les actions du coin d'un panneau lui ressemblent. */
+/**
+ * Un bouton d'icone du coin d'un panneau, comme sa croix : icone seule sans fond, l'onde du toucher en cercle.
+ */
 @Composable
 fun SheetRoundButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier.size(SheetCloseSize).clip(CircleShape)
-            .background(smallButtonBackground())
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(22.dp), tint = smallButtonContent())
+        Icon(icon, description, Modifier.size(SheetIconSize), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Taille de l'icone des boutons du coin d'un panneau, celle des icones du menu lateral. */
+private val SheetIconSize = 22.dp
 
 /**
  * Le haut d'un panneau : la poignee, puis la ligne du titre, et la croix dans le coin.

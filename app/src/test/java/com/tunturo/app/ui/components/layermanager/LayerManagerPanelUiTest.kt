@@ -622,11 +622,12 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag(ThumbnailLoadingTag).assertWidthIsEqualTo(14.dp)
     }
 
-    @Test fun `une page cachee n'est pas remesuree quand le panneau change de largeur`() {
+    @Test fun `pendant le mouvement une page cachee n'est pas remesuree, au repos elle suit le panneau`() {
         var panelWidth by mutableStateOf(200.dp)
         var shown by mutableStateOf(false)
-        var measureCount = 0
-        val frozen = HiddenPageConstraints()
+        var widthAnimating by mutableStateOf(true)
+        val measuredWidths = mutableListOf<Int>()
+        val frozen = HiddenPageConstraints { widthAnimating }
         compose.setContent {
             // Comme le panneau, la largeur n'est lue qu'a la mise en page : son animation ne recompose rien.
             val panel = Modifier.layout { measurable, _ ->
@@ -635,23 +636,29 @@ class LayerManagerPanelUiTest {
             }
             Box(panel.shownPage(shown, frozen)) {
                 Layout(Modifier.fillMaxSize()) { _, constraints ->
-                    measureCount++
+                    measuredWidths += constraints.maxWidth
                     layout(constraints.maxWidth, constraints.maxHeight) {}
                 }
             }
         }
-        assertEquals(1, measureCount)
+        val startWidth = measuredWidths.single()
         panelWidth = 260.dp
         compose.waitForIdle()
         panelWidth = 320.dp
         compose.waitForIdle()
-        assertEquals("cachee, la page garde ses contraintes", 1, measureCount)
-        // Montree, elle suit de nouveau la largeur du panneau.
-        shown = true
+        assertEquals("cachee, pendant le mouvement, la page garde ses contraintes", listOf(startWidth), measuredWidths)
+        // Le mouvement fini, elle prend la largeur du panneau, celle d'ou elle partira quand on la montrera.
+        widthAnimating = false
         compose.waitForIdle()
-        val countWhenShown = measureCount
+        assertEquals(2, measuredWidths.size)
+        assertTrue(measuredWidths.last() > startWidth)
+        // Montree, elle suit la largeur du panneau a chaque image.
+        shown = true
+        widthAnimating = true
+        compose.waitForIdle()
+        val countWhenShown = measuredWidths.size
         panelWidth = 280.dp
         compose.waitForIdle()
-        assertEquals(countWhenShown + 1, measureCount)
+        assertEquals(countWhenShown + 1, measuredWidths.size)
     }
 }

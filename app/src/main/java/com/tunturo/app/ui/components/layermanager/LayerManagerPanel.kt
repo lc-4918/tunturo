@@ -5,6 +5,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.roundToInt
@@ -228,11 +235,25 @@ internal fun LayerManagerPanel(
     }
 
     // Les contraintes de chaque page figees pendant qu'elle est cachee (cf. shownPage).
-    val catalogPageConstraints = remember { HiddenPageConstraints() }
-    val mainPageConstraints = remember { HiddenPageConstraints() }
+    val catalogPageConstraints = remember { HiddenPageConstraints { shownFraction.isRunning } }
+    val mainPageConstraints = remember { HiddenPageConstraints { shownFraction.isRunning } }
 
-    val drawing = LayerDrawingContext(providers, mbtilesDir, settings.currentBasemapId)
-    val grid = if (catalogOpen) settings.catalogGrid else settings.mainGrid
+    // Memorises : a l'appui sur « + », seul catalogOpen change, et les deux pages, deja composees, n'ont
+    // alors rien a recomposer (une nouvelle liste ou un nouveau contexte les recomposerait en entier).
+    val drawing = remember(providers, mbtilesDir, settings.currentBasemapId) {
+        LayerDrawingContext(providers, mbtilesDir, settings.currentBasemapId)
+    }
+    val mainItems = remember(providers, composites) { mainPageItems(providers, composites) }
+    val catalogPageItems = remember(tab, scope, providers, composites) { catalogItems(tab, scope, providers, composites) }
+    // La largeur de l'ecran, relevee a la mise en page du panneau : la mosaique des pages de cartes en tire
+    // son nombre de colonnes a la largeur finale (cf. ColumnsAtFinalWidth).
+    val screenWidthPx = remember { IntArray(1) }
+    val catalogWidthPct = settings.catalogWidthPct
+    val catalogColumns = remember(catalogWidthPct) {
+        ColumnsAtFinalWidth(GridTileMinSize) {
+            screenWidthPx[0] * catalogWidthPct / 100 - (CatalogGridPaddingH * 2).roundToPx()
+        }
+    }
 
     val palette = layerPanelPalette()
     // Surface (et non Box+background) : elle fournit la couleur de contenu aux textes et icones. L'opacite
@@ -242,6 +263,7 @@ internal fun LayerManagerPanel(
         contentColor = palette.content,
         modifier = Modifier
             .layout { measurable, constraints ->
+                screenWidthPx[0] = constraints.maxWidth
                 val width = (constraints.maxWidth * shownFraction.value).roundToInt()
                 val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                 layout(width, placeable.height) { placeable.place(0, 0) }
@@ -254,65 +276,67 @@ internal fun LayerManagerPanel(
             LocalLayerPanelLook provides layerPanelLook(opacity),
             LocalLayerPanelPalette provides palette,
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                if (catalogOpen) {
-                    CatalogHeader(
-                        grid = grid,
-                        onBack = { catalogOpen = false },
-                        onToggleGrid = { actions.onGridChange(false, !grid) },
-                    )
-                    CatalogActionRow(
-                        tab = tab, scope = scope, onScope = { scope = it },
-                        onImport = actions.onImportMbtiles,
-                        onDownload = {
-                            if (offlineDownloadAvailable(settings.currentBasemapId, providers)) actions.onDownloadArea()
-                            else downloadRefused = true
-                        },
-                        onCreate = { creatingComposite = true },
-                        onAddOnlineMap = { creatingOnlineMap = true },
-                    )
-                } else {
-                    MainHeader(
-                        grid = grid, reliefAvailable = reliefAvailable(providers), reliefOn = settings.reliefOn,
-                        onToggleRelief = actions.onToggleRelief,
-                        onOpenCatalog = { catalogOpen = true },
-                        onToggleGrid = { actions.onGridChange(true, !grid) },
-                        onClose = actions.onClose,
-                    )
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // Les deux pages sont composees ensemble (cf. catalogComposed) : celle qu'on ne montre pas
-                    // n'est pas posee (cf. [shownPage]).
-                    if (catalogComposed || catalogOpen) {
-                        Box(Modifier.fillMaxSize().shownPage(catalogOpen, catalogPageConstraints)) {
-                            val items = catalogItems(tab, scope, providers, composites)
+            /*
+             * Chaque page porte son en-tete et sa barre du bas, et les deux sont composees ensemble (cf.
+             * catalogComposed) : celle qu'on ne montre pas n'est pas posee (cf. [shownPage]). Au « + », rien
+             * ne se compose : l'appui ne fait que changer la page posee, et le mouvement part aussitot.
+             */
+            Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                if (catalogComposed || catalogOpen) {
+                    Column(Modifier.fillMaxSize().shownPage(catalogOpen, catalogPageConstraints)) {
+                        CatalogHeader(
+                            grid = settings.catalogGrid,
+                            onBack = { catalogOpen = false },
+                            onToggleGrid = { actions.onGridChange(false, !settings.catalogGrid) },
+                        )
+                        CatalogActionRow(
+                            tab = tab, scope = scope, onScope = { scope = it },
+                            onImport = actions.onImportMbtiles,
+                            onDownload = {
+                                if (offlineDownloadAvailable(settings.currentBasemapId, providers)) actions.onDownloadArea()
+                                else downloadRefused = true
+                            },
+                            onCreate = { creatingComposite = true },
+                            onAddOnlineMap = { creatingOnlineMap = true },
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                             val empty = when (tab) {
                                 CatalogTab.OFFLINE -> R.string.layer_offline_empty
                                 CatalogTab.COMPOSITES -> R.string.layer_composites_empty
                                 CatalogTab.ONLINE -> null
                             }
-                            if (items.isEmpty() && empty != null) {
+                            if (catalogPageItems.isEmpty() && empty != null) {
                                 HaloText(stringResource(empty), style = MaterialTheme.typography.bodyLarge,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
                                         .testTag(LayerManagerTags.EmptyMessage))
                             } else {
                                 CatalogCollection(
-                                    items, settings.catalogGrid, drawing,
+                                    catalogPageItems, settings.catalogGrid, drawing,
                                     onToggle = { toggle(it, actions) },
                                     onDetails = { detailsKey = it.key },
+                                    columns = catalogColumns,
                                 )
                             }
                         }
+                        CatalogBottomBar(tab) { tab = it }
                     }
-                    Box(Modifier.fillMaxSize().shownPage(!catalogOpen, mainPageConstraints)) {
+                }
+                Column(Modifier.fillMaxSize().shownPage(!catalogOpen, mainPageConstraints)) {
+                    MainHeader(
+                        grid = settings.mainGrid, reliefAvailable = reliefAvailable(providers), reliefOn = settings.reliefOn,
+                        onToggleRelief = actions.onToggleRelief,
+                        onOpenCatalog = { catalogOpen = true },
+                        onToggleGrid = { actions.onGridChange(true, !settings.mainGrid) },
+                        onClose = actions.onClose,
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                         MainLayerCollection(
-                            mainPageItems(providers, composites), settings.mainGrid, drawing,
+                            mainItems, settings.mainGrid, drawing,
                             onSelect = { actions.onSelect(it.basemapId) },
                             onReorder = actions.onReorder,
                         )
                     }
                 }
-                if (catalogOpen) CatalogBottomBar(tab) { tab = it }
             }
         }
     }
@@ -361,23 +385,29 @@ internal fun LayerManagerPanel(
 }
 
 /**
- * Une des deux pages du panneau, montree ou cachee sans etre retiree de la composition. Cachee, elle est
- * mesuree - ses cartes se composent et leurs miniatures se chargent - mais pas posee : ni dessinee, ni
- * touchable, ni lue par le lecteur d'ecran.
+ * Une des deux pages du panneau, montree ou cachee sans etre retiree de la composition.
  *
- * Cachee, elle garde les contraintes recues au moment ou elle l'est devenue ([frozen]) : pendant que le
- * panneau s'elargit, Compose saute sa mesure au lieu de remettre en page, a chaque image, une page que
- * personne ne voit. Cela coutait le tiers de chaque image a l'ouverture d'une page de cartes.
+ * Cachee, elle est mesuree et posee - ses cartes se composent, leurs miniatures se chargent, elle se dessine
+ * - mais rognee a rien : invisible, ni touchable (le toucher ne traverse pas un calque rogne), ni lue par le
+ * lecteur d'ecran. Posee, elle reste a jour : Compose remet a plus tard ce qui change dans un noeud qu'il ne
+ * pose pas, et ce retard tombait dans l'image de l'appui sur « + » (la page des cartes entiere a remettre
+ * en page et a dessiner).
+ *
+ * Pendant le mouvement du panneau, elle garde ses contraintes ([frozen]) : Compose saute sa mesure au lieu
+ * de remettre en page, a chaque image, une page que personne ne voit.
  */
 internal fun Modifier.shownPage(shown: Boolean, frozen: HiddenPageConstraints): Modifier =
     then(if (shown) frozen.shownModifier else frozen.hiddenModifier)
 
 /**
- * Les contraintes figees d'une page cachee (cf. [shownPage]) ; null tant qu'elle est montree. Les deux
+ * Les contraintes figees d'une page cachee (cf. [shownPage]) ; null tant qu'elle est montree. Elles ne
+ * tiennent que pendant le mouvement du panneau ([widthAnimating]) : au repos, la page cachee suit la largeur
+ * du panneau, celle d'ou elle partira quand on la montrera. Figee a la largeur des pages de cartes au retour
+ * a la page principale, la page des cartes etait toute a remettre en page a l'appui suivant sur « + ». Les deux
  * modificateurs sont crees une fois pour toutes : recrees a chaque composition, ils remettraient la page en
  * page alors meme que ses contraintes n'ont pas change.
  */
-internal class HiddenPageConstraints {
+internal class HiddenPageConstraints(private val widthAnimating: () -> Boolean) {
     var value: Constraints? = null
 
     val shownModifier: Modifier = Modifier.layout { measurable, constraints ->
@@ -387,12 +417,23 @@ internal class HiddenPageConstraints {
     }
 
     val hiddenModifier: Modifier = Modifier.clearAndSetSemantics { testTag = LayerManagerTags.HiddenPage }
+        .graphicsLayer { clip = true; shape = NothingShape }
         .layout { measurable, constraints ->
-            val pageConstraints = value?.takeIf { it.maxHeight == constraints.maxHeight } ?: constraints
+            // Lu a la mise en page : la fin du mouvement remet la page cachee a la largeur du panneau.
+            val frozenConstraints = if (widthAnimating()) value?.takeIf { it.maxHeight == constraints.maxHeight } else null
+            val pageConstraints = frozenConstraints ?: constraints
             value = pageConstraints
             val placeable = measurable.measure(pageConstraints)
-            layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) { }
+            layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) {
+                placeable.place(0, 0)
+            }
         }
+}
+
+/** Une forme vide : un calque rogne a cette forme ne montre rien et ne recoit aucun toucher. */
+private object NothingShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect.Zero)
 }
 
 /** Le bouton du relief s'affiche si un fond de relief est active : sans lui, il n'y a rien a ombrer. */

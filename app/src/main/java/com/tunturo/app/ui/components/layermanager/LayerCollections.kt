@@ -66,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tunturo.app.R
@@ -74,6 +76,40 @@ import java.io.File
 
 /** Taille minimale d'une tuile de mosaique : le nombre de colonnes suit la largeur du panneau. */
 internal val GridTileMinSize = 78.dp
+
+/** La marge de part et d'autre de la mosaique des pages de cartes. */
+internal val CatalogGridPaddingH = 10.dp
+
+/**
+ * Les colonnes de la mosaique des pages de cartes : autant que GridCells.Adaptive([minSize]) en donnerait a
+ * la largeur finale du panneau ([finalAvailableWidth], en px, marges deduites), et non a sa largeur du
+ * moment. Pendant que le panneau s'elargit, les tuiles grandissent sans que la mosaique change de nombre
+ * de colonnes : passer d'une a deux colonnes juste apres le depart composait une douzaine de tuiles dans
+ * la meme image, la plus lente du mouvement. Et les tuiles du debut sont celles composees d'avance, page
+ * cachee (cf. shownPage). Sans largeur finale connue (0), elle se comporte comme Adaptive.
+ */
+internal class ColumnsAtFinalWidth(
+    private val minSize: Dp,
+    private val finalAvailableWidth: Density.() -> Int,
+) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val finalWidth = finalAvailableWidth().takeIf { it > 0 } ?: availableSize
+        val count = adaptiveColumnCount(finalWidth, minSize.roundToPx(), spacing)
+        return equalCellSizes(availableSize, count, spacing)
+    }
+}
+
+/** Le nombre de colonnes de GridCells.Adaptive : autant de cellules d'au moins [minSize] que [width] en tient. */
+internal fun adaptiveColumnCount(width: Int, minSize: Int, spacing: Int): Int =
+    maxOf((width + spacing) / (minSize + spacing), 1)
+
+/** [count] cellules egales dans [availableSize], le reste de la division reparti sur les premieres. */
+internal fun equalCellSizes(availableSize: Int, count: Int, spacing: Int): List<Int> {
+    val gridSize = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
+    val slotSize = gridSize / count
+    val remaining = gridSize % count
+    return List(count) { slotSize + if (it < remaining) 1 else 0 }
+}
 
 /** Cote fixe de la miniature d'une ligne de liste, le meme sur toutes les lignes. */
 internal val ListThumbnailSize = 44.dp
@@ -309,11 +345,12 @@ internal fun CatalogCollection(
     items: List<LayerItem>, grid: Boolean, drawing: LayerDrawingContext,
     onToggle: (LayerItem) -> Unit, onDetails: (LayerItem) -> Unit,
     header: (@Composable () -> Unit)? = null,
+    columns: GridCells = GridCells.Adaptive(GridTileMinSize),
 ) {
     if (grid) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(GridTileMinSize),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+            columns = columns,
+            contentPadding = PaddingValues(start = CatalogGridPaddingH, end = CatalogGridPaddingH, top = 4.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize().testTag("layer_catalog_grid"),
         ) {

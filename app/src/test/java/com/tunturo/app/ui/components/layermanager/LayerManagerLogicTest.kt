@@ -141,4 +141,31 @@ class LayerManagerLogicTest {
         assertEquals(74, LayerPanelBounds.DefaultCatalogWidthPct)
         assertEquals(100, LayerPanelBounds.DefaultOpacityPct)
     }
+
+    @Test fun `le nombre de colonnes est celui de GridCells Adaptive`() {
+        // 78 dp a 3 px/dp = 234 px, ecart de 24 px : une tuile tant que deux n'entrent pas.
+        assertEquals(1, adaptiveColumnCount(width = 480, minSize = 234, spacing = 24))
+        assertEquals(2, adaptiveColumnCount(width = 492, minSize = 234, spacing = 24))
+        assertEquals(2, adaptiveColumnCount(width = 737, minSize = 234, spacing = 24))
+        assertEquals(3, adaptiveColumnCount(width = 750, minSize = 234, spacing = 24))
+        assertEquals("jamais moins d'une colonne", 1, adaptiveColumnCount(width = 10, minSize = 234, spacing = 24))
+    }
+
+    @Test fun `les cellules se partagent la largeur, le reste sur les premieres`() {
+        assertEquals(listOf(239, 239), equalCellSizes(availableSize = 502, count = 2, spacing = 24))
+        assertEquals(listOf(240, 239), equalCellSizes(availableSize = 503, count = 2, spacing = 24))
+        assertEquals(listOf(500), equalCellSizes(availableSize = 500, count = 1, spacing = 24))
+    }
+
+    @Test fun `la mosaique des cartes prend d'emblee les colonnes de sa largeur finale`() {
+        val density = androidx.compose.ui.unit.Density(3f)
+        // Panneau a 50 % d'un ecran de 1080 px (480 px utiles) : une colonne en Adaptive, deux a la largeur
+        // finale de 74 % (739 px utiles).
+        val columns = ColumnsAtFinalWidth(GridTileMinSize) { 739 }
+        val sizes = with(columns) { density.calculateCrossAxisCellSizes(480, 24) }
+        assertEquals(listOf(228, 228), sizes)
+        // Sans largeur finale connue, comme Adaptive.
+        val unknown = ColumnsAtFinalWidth(GridTileMinSize) { 0 }
+        assertEquals(listOf(480), with(unknown) { density.calculateCrossAxisCellSizes(480, 24) })
+    }
 }

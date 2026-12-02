@@ -68,6 +68,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tunturo.app.R
@@ -233,6 +237,7 @@ internal fun MainLayerCollection(
         if (moved) currentOnReorder(reorder.order)
     }
     val dragging = reorder.draggedKey != null
+    val placement = reorderPlacementSpec(dragging)
 
     if (grid) {
         val state = rememberLazyGridState()
@@ -246,7 +251,7 @@ internal fun MainLayerCollection(
                 .longPressReorder({ state.keyAt(it) }, start, reorder::hover, end),
         ) {
             items(ordered, key = { it.key }) { item ->
-                MainTile(item, drawing, Modifier.animateItem().lifted(item.key == reorder.draggedKey)) { onSelect(item) }
+                MainTile(item, drawing, Modifier.animateItem(placementSpec = placement).lifted(item.key == reorder.draggedKey)) { onSelect(item) }
             }
         }
     } else {
@@ -261,11 +266,21 @@ internal fun MainLayerCollection(
                 .longPressReorder({ state.keyAt(it, width) }, start, reorder::hover, end),
         ) {
             items(ordered, key = { it.key }) { item ->
-                MainRow(item, drawing, Modifier.animateItem().lifted(item.key == reorder.draggedKey)) { onSelect(item) }
+                MainRow(item, drawing, Modifier.animateItem(placementSpec = placement).lifted(item.key == reorder.draggedKey)) { onSelect(item) }
             }
         }
     }
 }
+
+/**
+ * Le glissement des cartes vers leur nouvelle place : seulement pendant qu'on en range une au doigt (le
+ * ressort par defaut de animateItem). Le reste du temps, aucun : quand le panneau se resserre, les tuiles
+ * changent de taille et de place a chaque image, et chacune, suivant sa place avec un ressort, restait en
+ * retard - on voyait les tuiles du dessous rattraper l'espace laisse par celle du dessus.
+ */
+internal fun reorderPlacementSpec(dragging: Boolean): FiniteAnimationSpec<IntOffset>? =
+    if (dragging) spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+    else null
 
 /**
  * Le titre pose sur l'image : blanc, gras, en bas a gauche, sans fond. Deux ombres portees le detachent de

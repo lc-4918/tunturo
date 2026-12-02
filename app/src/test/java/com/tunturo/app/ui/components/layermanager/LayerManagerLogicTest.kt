@@ -168,4 +168,10 @@ class LayerManagerLogicTest {
         val unknown = ColumnsAtFinalWidth(GridTileMinSize) { 0 }
         assertEquals(listOf(480), with(unknown) { density.calculateCrossAxisCellSizes(480, 24) })
     }
+
+    @Test fun `les cartes ne glissent vers leur place que pendant un rangement au doigt`() {
+        assertTrue(reorderPlacementSpec(dragging = true) != null)
+        assertEquals("panneau qui se resserre : les tuiles suivent leur place sans retard", null,
+            reorderPlacementSpec(dragging = false))
+    }
 }

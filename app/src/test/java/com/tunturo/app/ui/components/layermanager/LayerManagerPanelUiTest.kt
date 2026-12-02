@@ -2,6 +2,11 @@ package com.tunturo.app.ui.components.layermanager
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -597,5 +602,56 @@ class LayerManagerPanelUiTest {
         }
         assertTrue(exists(ThumbnailLoadingTag))
         assertFalse(exists(ThumbnailMissingTag))
+    }
+
+    @Test fun `le rond d'attente suit le cote du cadre, borne entre 14 et 40 dp`() {
+        var frameSide by mutableStateOf(50.dp)
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.size(frameSide), contentAlignment = Alignment.Center) {
+                    ThumbnailStateIndicator(ThumbnailState.LOADING, side = null)
+                }
+            }
+        }
+        compose.onNodeWithTag(ThumbnailLoadingTag).assertWidthIsEqualTo(18.dp)
+        frameSide = 200.dp
+        compose.waitForIdle()
+        compose.onNodeWithTag(ThumbnailLoadingTag).assertWidthIsEqualTo(40.dp)
+        frameSide = 20.dp
+        compose.waitForIdle()
+        compose.onNodeWithTag(ThumbnailLoadingTag).assertWidthIsEqualTo(14.dp)
+    }
+
+    @Test fun `une page cachee n'est pas remesuree quand le panneau change de largeur`() {
+        var panelWidth by mutableStateOf(200.dp)
+        var shown by mutableStateOf(false)
+        var measureCount = 0
+        val frozen = HiddenPageConstraints()
+        compose.setContent {
+            // Comme le panneau, la largeur n'est lue qu'a la mise en page : son animation ne recompose rien.
+            val panel = Modifier.layout { measurable, _ ->
+                val placeable = measurable.measure(Constraints.fixed(panelWidth.roundToPx(), 300))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            Box(panel.shownPage(shown, frozen)) {
+                Layout(Modifier.fillMaxSize()) { _, constraints ->
+                    measureCount++
+                    layout(constraints.maxWidth, constraints.maxHeight) {}
+                }
+            }
+        }
+        assertEquals(1, measureCount)
+        panelWidth = 260.dp
+        compose.waitForIdle()
+        panelWidth = 320.dp
+        compose.waitForIdle()
+        assertEquals("cachee, la page garde ses contraintes", 1, measureCount)
+        // Montree, elle suit de nouveau la largeur du panneau.
+        shown = true
+        compose.waitForIdle()
+        val countWhenShown = measureCount
+        panelWidth = 280.dp
+        compose.waitForIdle()
+        assertEquals(countWhenShown + 1, measureCount)
     }
 }

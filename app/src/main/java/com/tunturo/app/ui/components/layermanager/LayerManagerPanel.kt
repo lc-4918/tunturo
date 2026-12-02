@@ -4,6 +4,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -224,6 +227,10 @@ internal fun LayerManagerPanel(
         }
     }
 
+    // Les contraintes de chaque page figees pendant qu'elle est cachee (cf. shownPage).
+    val catalogPageConstraints = remember { HiddenPageConstraints() }
+    val mainPageConstraints = remember { HiddenPageConstraints() }
+
     val drawing = LayerDrawingContext(providers, mbtilesDir, settings.currentBasemapId)
     val grid = if (catalogOpen) settings.catalogGrid else settings.mainGrid
 
@@ -277,7 +284,7 @@ internal fun LayerManagerPanel(
                     // Les deux pages sont composees ensemble (cf. catalogComposed) : celle qu'on ne montre pas
                     // n'est pas posee (cf. [shownPage]).
                     if (catalogComposed || catalogOpen) {
-                        Box(Modifier.fillMaxSize().shownPage(catalogOpen)) {
+                        Box(Modifier.fillMaxSize().shownPage(catalogOpen, catalogPageConstraints)) {
                             val items = catalogItems(tab, scope, providers, composites)
                             val empty = when (tab) {
                                 CatalogTab.OFFLINE -> R.string.layer_offline_empty
@@ -297,7 +304,7 @@ internal fun LayerManagerPanel(
                             }
                         }
                     }
-                    Box(Modifier.fillMaxSize().shownPage(!catalogOpen)) {
+                    Box(Modifier.fillMaxSize().shownPage(!catalogOpen, mainPageConstraints)) {
                         MainLayerCollection(
                             mainPageItems(providers, composites), settings.mainGrid, drawing,
                             onSelect = { actions.onSelect(it.basemapId) },
@@ -357,13 +364,36 @@ internal fun LayerManagerPanel(
  * Une des deux pages du panneau, montree ou cachee sans etre retiree de la composition. Cachee, elle est
  * mesuree - ses cartes se composent et leurs miniatures se chargent - mais pas posee : ni dessinee, ni
  * touchable, ni lue par le lecteur d'ecran.
+ *
+ * Cachee, elle garde les contraintes recues au moment ou elle l'est devenue ([frozen]) : pendant que le
+ * panneau s'elargit, Compose saute sa mesure au lieu de remettre en page, a chaque image, une page que
+ * personne ne voit. Cela coutait le tiers de chaque image a l'ouverture d'une page de cartes.
  */
-private fun Modifier.shownPage(shown: Boolean): Modifier =
-    if (shown) this
-    else clearAndSetSemantics { testTag = LayerManagerTags.HiddenPage }.layout { measurable, constraints ->
+internal fun Modifier.shownPage(shown: Boolean, frozen: HiddenPageConstraints): Modifier =
+    then(if (shown) frozen.shownModifier else frozen.hiddenModifier)
+
+/**
+ * Les contraintes figees d'une page cachee (cf. [shownPage]) ; null tant qu'elle est montree. Les deux
+ * modificateurs sont crees une fois pour toutes : recrees a chaque composition, ils remettraient la page en
+ * page alors meme que ses contraintes n'ont pas change.
+ */
+internal class HiddenPageConstraints {
+    var value: Constraints? = null
+
+    val shownModifier: Modifier = Modifier.layout { measurable, constraints ->
+        value = null
         val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { }
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
+
+    val hiddenModifier: Modifier = Modifier.clearAndSetSemantics { testTag = LayerManagerTags.HiddenPage }
+        .layout { measurable, constraints ->
+            val pageConstraints = value?.takeIf { it.maxHeight == constraints.maxHeight } ?: constraints
+            value = pageConstraints
+            val placeable = measurable.measure(pageConstraints)
+            layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) { }
+        }
+}
 
 /** Le bouton du relief s'affiche si un fond de relief est active : sans lui, il n'y a rien a ombrer. */
 internal fun reliefAvailable(providers: List<ProviderEntity>): Boolean = providers.any { it.enabled && it.type == "DEM" }

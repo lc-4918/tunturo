@@ -11,9 +11,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -154,8 +154,10 @@ internal fun LayerThumbnail(
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .testTag(ThumbnailTag)
-    BoxWithConstraints(frame, contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight)
+    // Box et non BoxWithConstraints : celui-ci recomposait toute la miniature a chaque changement de taille,
+    // donc a chaque image de l'elargissement du panneau. Les tailles qui suivent le cote du cadre sont
+    // calculees a la mise en page (cf. sizedFromFrame).
+    Box(frame, contentAlignment = Alignment.Center) {
         val state = when (item) {
             is LayerItem.Provider -> ProviderImage(item.provider, mbtilesDir)
             is LayerItem.Composite -> {
@@ -170,19 +172,19 @@ internal fun LayerThumbnail(
         }
         // Le relief n'a pas d'image : il porte l'icone de son bouton, dans l'en-tete de la page principale.
         val relief = (item as? LayerItem.Provider)?.provider?.type == "DEM"
-        if (relief) ThumbnailStateIndicator(state, side, Icons.Filled.Terrain, ThumbnailReliefTag)
-        else ThumbnailStateIndicator(state, side)
+        if (relief) ThumbnailStateIndicator(state, size, Icons.Filled.Terrain, ThumbnailReliefTag)
+        else ThumbnailStateIndicator(state, size)
         val flag = (item as? LayerItem.Provider)?.provider?.let { flagCodeFor(it) }
         val badgeModifier = Modifier.align(Alignment.TopStart)
         when {
-            flag != null -> FlagBadge(flag, side, badgeModifier)
+            flag != null -> FlagBadge(flag, badgeModifier)
             !showKindBadge -> Unit
             // Plus petit que l'autre : plus large que haut, le dessin des couches touchait presque les
             // bords lateraux de la pastille.
-            item is LayerItem.Composite -> KindBadge(painterResource(R.drawable.ic_settings_layers), side,
+            item is LayerItem.Composite -> KindBadge(painterResource(R.drawable.ic_settings_layers),
                 badgeModifier.testTag(CompositeBadgeTag), iconScale = 0.68f)
             (item as LayerItem.Provider).provider.type == "MBTILES" ->
-                KindBadge(rememberVectorPainter(Icons.Outlined.DownloadForOffline), side, badgeModifier.testTag(OfflineBadgeTag))
+                KindBadge(rememberVectorPainter(Icons.Outlined.DownloadForOffline), badgeModifier.testTag(OfflineBadgeTag))
         }
     }
 }
@@ -190,19 +192,23 @@ internal fun LayerThumbnail(
 /**
  * Ce que le cadre montre par-dessus l'image selon son etat : le rond d'attente pendant le chargement,
  * l'icone « Carte » quand il n'y a pas d'image, rien quand l'image est la.
+ *
+ * @param side le cote du cadre s'il est connu d'avance (ligne de liste, info-bulle), null pour une tuile de
+ *   mosaique. Il ne regle que l'epaisseur du rond : les tailles suivent le cadre a la mise en page.
  */
 @Composable
 internal fun ThumbnailStateIndicator(
-    state: ThumbnailState, side: Dp, missingIcon: ImageVector = Icons.Filled.Map, missingTag: String = ThumbnailMissingTag,
+    state: ThumbnailState, side: Dp?, missingIcon: ImageVector = Icons.Filled.Map, missingTag: String = ThumbnailMissingTag,
 ) {
     when (state) {
         ThumbnailState.LOADING -> CircularProgressIndicator(
-            Modifier.size((side * 0.36f).coerceIn(14.dp, 40.dp)).testTag(ThumbnailLoadingTag),
-            strokeWidth = if (side < 60.dp) 2.dp else 3.dp,
+            Modifier.sizedFromFrame(LoadingIndicatorScale).testTag(ThumbnailLoadingTag),
+            // Sans cote connu, c'est une tuile de mosaique : toujours plus grande que 60 dp.
+            strokeWidth = if (side != null && side < 60.dp) 2.dp else 3.dp,
         )
         ThumbnailState.MISSING -> Icon(
             missingIcon, null,
-            Modifier.size((side * 0.42f).coerceIn(16.dp, 56.dp)).testTag(missingTag),
+            Modifier.sizedFromFrame(MissingIconScale).testTag(missingTag),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThumbnailState.IMAGE -> Unit
@@ -241,27 +247,23 @@ private const val KindBadgeOpacity = 0.75f
  * nationale : hors ligne (l'icone de l'onglet Hors ligne), composite (les couches empilees).
  */
 @Composable
-private fun KindBadge(icon: Painter, thumbnailSide: Dp, modifier: Modifier = Modifier, iconScale: Float = 0.8f) {
-    val side = (thumbnailSide * 0.24f).coerceIn(14.dp, 24.dp)
+private fun KindBadge(icon: Painter, modifier: Modifier = Modifier, iconScale: Float = 0.8f) {
     Box(
-        modifier.padding((thumbnailSide * 0.05f).coerceIn(2.dp, 6.dp))
-            .size(side)
+        modifier.sizedFromFrame(KindBadgeScale, padding = BadgePaddingScale)
             .shadow(1.dp, RoundedCornerShape(4.dp))
             .clip(RoundedCornerShape(4.dp))
             .background(Color.White.copy(alpha = KindBadgeOpacity)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(side * iconScale), tint = Color(0xFF2B2B2B))
+        Icon(icon, null, Modifier.fillMaxSize(iconScale), tint = Color(0xFF2B2B2B))
     }
 }
 
 /** Le drapeau d'une carte nationale, en pastille dans le coin haut gauche de sa miniature. */
 @Composable
-private fun FlagBadge(code: String, thumbnailSide: Dp, modifier: Modifier = Modifier) {
-    val width = (thumbnailSide * 0.3f).coerceIn(12.dp, 28.dp)
+private fun FlagBadge(code: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.padding((thumbnailSide * 0.05f).coerceIn(2.dp, 6.dp))
-            .size(width, width * 0.7f)
+        modifier.sizedFromFrame(FlagBadgeScale, padding = BadgePaddingScale, heightRatio = 0.7f)
             .shadow(1.dp, RoundedCornerShape(3.dp))
             .clip(RoundedCornerShape(3.dp))
             .background(Color.White)
@@ -271,3 +273,33 @@ private fun FlagBadge(code: String, thumbnailSide: Dp, modifier: Modifier = Modi
             modifier = Modifier.matchParentSize())
     }
 }
+
+/**
+ * Une longueur proportionnelle au cote de la miniature, bornee : [fraction] du cote, ramenee entre [min] et
+ * [max].
+ */
+internal class FrameScale(val fraction: Float, val min: Dp, val max: Dp) {
+    fun of(frameSide: Dp): Dp = (frameSide * fraction).coerceIn(min, max)
+}
+
+internal val LoadingIndicatorScale = FrameScale(0.36f, 14.dp, 40.dp)
+internal val MissingIconScale = FrameScale(0.42f, 16.dp, 56.dp)
+internal val KindBadgeScale = FrameScale(0.24f, 14.dp, 24.dp)
+internal val FlagBadgeScale = FrameScale(0.3f, 12.dp, 28.dp)
+internal val BadgePaddingScale = FrameScale(0.05f, 2.dp, 6.dp)
+
+/**
+ * Donne a un element pose dans le cadre de la miniature une taille tiree du cote de ce cadre (le plus petit
+ * des maxima que le cadre lui passe), avec une marge autour. Calcule a la mise en page : quand le cadre
+ * change de taille, rien ne se recompose.
+ */
+internal fun Modifier.sizedFromFrame(size: FrameScale, padding: FrameScale? = null, heightRatio: Float = 1f): Modifier =
+    layout { measurable, constraints ->
+        val frameSide = minOf(constraints.maxWidth, constraints.maxHeight)
+            .takeIf { it != Constraints.Infinity }?.toDp() ?: size.max.div(size.fraction)
+        val width = size.of(frameSide).roundToPx()
+        val height = (size.of(frameSide) * heightRatio).roundToPx()
+        val margin = padding?.of(frameSide)?.roundToPx() ?: 0
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(width + 2 * margin, height + 2 * margin) { placeable.place(margin, margin) }
+    }

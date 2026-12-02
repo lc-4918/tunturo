@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.tunturo.app.R
 import com.tunturo.app.domain.geo.Format
 import com.tunturo.app.domain.geo.Trip
+import com.tunturo.app.ui.components.SheetAnimationMs
 import com.tunturo.app.domain.model.Sample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,9 +62,10 @@ class DashboardUiTest {
         onReverse: () -> Unit = {},
         tripProfile: List<Sample> = emptyList(),
         trackSamples: List<Sample> = emptyList(),
+        tripShown: Trip = trip,
     ) = compose.setContent {
         Dashboard(
-            trip = trip, speedMps = 2.5f, progress = progress, trackName = trackName, armed = armed,
+            trip = tripShown, speedMps = 2.5f, progress = progress, trackName = trackName, armed = armed,
             alerting = false, hidden = hidden, imperial = false,
             onBell = onBell, onReset = onReset, onCollapse = onCollapse, onClose = onClose,
             tripProfile = tripProfile, trackSamples = trackSamples, trackPositionM = 1_000.0,
@@ -130,16 +132,32 @@ class DashboardUiTest {
         assertEquals(1, remis)
     }
 
-    /** La poignee range le panneau, au toucher comme tiree vers le bas ; elle ne le ferme pas. */
-    @Test fun `la poignee range le panneau sans le fermer`() {
-        var ranges = 0
-        var fermes = 0
-        tableau(onCollapse = { ranges++ }, onClose = { fermes++ })
+    /**
+     * La poignee touchee range le panneau sans le fermer, une fois qu'il est descendu : il rend alors les
+     * boutons du coin un a un, au lieu de disparaitre d'un coup.
+     */
+    @Test fun `la poignee touchee range le panneau sans le fermer, apres l'avoir fait descendre`() {
+        var collapseCount = 0
+        var closeCount = 0
+        tableau(onCollapse = { collapseCount++ }, onClose = { closeCount++ })
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("dashboard_handle").performClick()
-        assertEquals(1, ranges)
+        compose.mainClock.advanceTimeBy(SheetAnimationMs / 2L)
+        assertEquals("rien n'est range tant que le panneau descend", 0, collapseCount)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(1, collapseCount)
+        assertEquals(0, closeCount)
+    }
+
+    /** Tiree vers le bas, la poignee range le panneau aussitot : il a deja fait le chemin sous le doigt. */
+    @Test fun `la poignee tiree vers le bas range le panneau`() {
+        var collapseCount = 0
+        var closeCount = 0
+        tableau(onCollapse = { collapseCount++ }, onClose = { closeCount++ })
         compose.onNodeWithTag("dashboard_handle").performTouchInput { swipeDown(startY = top, endY = top + 300f) }
-        assertEquals(2, ranges)
-        assertEquals(0, fermes)
+        assertEquals(1, collapseCount)
+        assertEquals(0, closeCount)
     }
 
     /** Le panneau entier se tire : un glissement parti du titre, hors de la poignee, le range aussi. */
@@ -162,6 +180,7 @@ class DashboardUiTest {
         var fermes = 0
         tableau(onClose = { fermes++ })
         compose.onNodeWithContentDescription(texte(R.string.action_close)).performClick()
+        compose.waitForIdle()
         assertEquals(1, fermes)
     }
 
@@ -342,6 +361,17 @@ class DashboardUiTest {
         tableau(progress = progress, trackName = "GR 9")
         compose.onNodeWithTag("dashboard_trip_profile_toggle").assertDoesNotExist()
         compose.onNodeWithTag("dashboard_track_profile_toggle").assertDoesNotExist()
+    }
+
+    /** Avant 100 m parcourus, le compteur ne propose pas son profil, meme avec des points. */
+    @Test fun `sous 100 m, pas de bouton de profil du compteur`() {
+        tableau(tripProfile = profil, tripShown = Trip(distanceM = 75.0))
+        compose.onNodeWithTag("dashboard_trip_profile_toggle").assertDoesNotExist()
+    }
+
+    @Test fun `a 100 m, le bouton de profil du compteur parait`() {
+        tableau(tripProfile = profil, tripShown = Trip(distanceM = 100.0))
+        compose.onNodeWithTag("dashboard_trip_profile_toggle").assertExists()
     }
 
     /** Le profil du compteur ouvert masque le suivi ; refermer le rend. */

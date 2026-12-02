@@ -57,9 +57,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -303,6 +305,17 @@ private const val AnchorTrackButton = "trackButton"
  */
 private const val ReverseButtonShown = false
 
+/** Distance parcourue sous laquelle le compteur ne propose pas son profil : quelques points ne dessinent rien. */
+const val TripProfileMinDistanceM = 100.0
+
+/**
+ * Le compteur propose-t-il son profil ("Afficher le profil") ? Pas s'il est masque dans les reglages, ni
+ * avant [TripProfileMinDistanceM] parcourus : le profil d'une sortie de vingt-cinq metres n'a rien a dire,
+ * et le bouton s'offrait des le deuxieme point.
+ */
+fun tripProfileAvailable(enabled: Boolean, pointCount: Int, distanceM: Double): Boolean =
+    enabled && pointCount >= 2 && distanceM >= TripProfileMinDistanceM
+
 /** Le profil ouvert : un seul a la fois, et l'autre bloc s'efface (mode exclusif). */
 enum class DashboardOpenProfile { NONE, TRIP, TRACK }
 
@@ -382,6 +395,8 @@ private fun dashboardMarks(bottoms: Map<String, Float>): List<Float> {
  * @param trackColor la couleur de la trace suivie : celle de son profil.
  * @param onReverse "Inverser" : retourne le sens de suivi.
  * @param onVisibleHeight la hauteur montree du panneau, en pixels, a chaque changement.
+ * @param onCoverTop le haut du panneau en pixels de la racine, a chaque image de ses mouvements : les boutons
+ *   du coin bas-droit qu'il recouvre s'effacent, et reparaissent un a un quand il se retire.
  * @param onCollapse la poignee, ou le panneau tire vers le bas : range le panneau sans fermer le tableau de bord.
  * @param onClose la croix : ferme le tableau de bord.
  */
@@ -411,6 +426,7 @@ fun Dashboard(
     profilesHidden: Set<DashboardProfileKind> = emptySet(),
     onReverse: () -> Unit = {},
     onVisibleHeight: (Int) -> Unit = {},
+    onCoverTop: (Int) -> Unit = {},
     /** Le reglage "Grille" des profils. */
     profileGrid: Boolean = true,
     /** Le reglage "Statistiques du point courant" : la pastille du profil du suivi. */
@@ -422,7 +438,7 @@ fun Dashboard(
     val density = LocalDensity.current
 
     var requested by rememberSaveable { mutableStateOf(DashboardOpenProfile.NONE) }
-    val tripProfileShown = DashboardProfileKind.TRIP !in profilesHidden && tripProfile.size >= 2
+    val tripProfileShown = tripProfileAvailable(DashboardProfileKind.TRIP !in profilesHidden, tripProfile.size, trip.distanceM)
     val trackProfileShown = DashboardProfileKind.TRACK !in profilesHidden && trackSamples.size >= 2
     val layout = DashboardLayout.of(requested, following, tripProfileShown, trackProfileShown)
 
@@ -437,6 +453,23 @@ fun Dashboard(
     val trackProfileState = rememberDashboardProfileState(shownTrack)
 
     val sheet = remember { DetentSheetState() }
+    /*
+     * La poignee et la croix font DESCENDRE le panneau avant de le ranger ou de fermer le tableau de bord :
+     * disparu d'un coup, il laissait reparaitre d'un coup tous les boutons du coin qu'il recouvrait, au
+     * lieu de les rendre un a un a mesure qu'il les degage. Tire vers le bas, il a deja fait ce chemin
+     * sous le doigt, et se range aussitot (cf. DetentSheet).
+     */
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    val slideDownThen: (() -> Unit) -> Unit = { done ->
+        if (!closing) {
+            closing = true
+            scope.launch {
+                sheet.animateTo(0f, followContentGrowth = false)
+                done()
+            }
+        }
+    }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * MaxHeightFraction).dp
     val navigationBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
     val blockEnter = expandVertically(tween(AnimationMs, easing = FastOutSlowInEasing)) + fadeIn(tween(AnimationMs))
@@ -456,6 +489,7 @@ fun Dashboard(
             // Il monte du bas de l'ecran a son ouverture, deplie.
             openTarget = { detents -> detents.last() },
             onVisibleHeight = onVisibleHeight,
+            onTopInRoot = onCoverTop,
             extraDetentPx = navigationBottomPx,
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             innerModifier = Modifier
@@ -463,7 +497,7 @@ fun Dashboard(
                 .padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.l)
                 .testTag("dashboard"),
         ) {
-            SheetTop(onCollapse = onCollapse, onClose = onClose, edgeGap = Spacing.m,
+            SheetTop(onCollapse = { slideDownThen(onCollapse) }, onClose = { slideDownThen(onClose) }, edgeGap = Spacing.m,
                 handleModifier = Modifier.testTag("dashboard_handle"),
                 closeModifier = Modifier.testTag("dashboard_close"),
                 // Le panneau entier se tire, poignee comprise : elle ne range plus d'un glisser a elle seule.

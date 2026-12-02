@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -143,6 +144,8 @@ fun Modifier.detentAnchor(sheet: DetentSheetState, key: String): Modifier =
  * @param reportWhileMoving la hauteur montree est rapportee a chaque image ; faux, seulement posee (pour
  *   qui recadre la carte a chaque changement).
  * @param onVisibleHeight la hauteur montree, en pixels.
+ * @param onTopInRoot le haut de la feuille, en pixels de la racine, a chaque image de ses mouvements : ce
+ *   qu'elle recouvre en dessous (les boutons du coin bas-droit s'effacent un a un, cf. MapBottomRightControls).
  */
 @Composable
 fun DetentSheet(
@@ -157,6 +160,7 @@ fun DetentSheet(
     openTarget: ((List<Float>) -> Float)? = null,
     reportWhileMoving: Boolean = true,
     onVisibleHeight: (Int) -> Unit = {},
+    onTopInRoot: (Int) -> Unit = {},
     extraDetentPx: Float = 0f,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     /** Pose apres le geste : marges du contenu, barre de navigation, etiquette de test. */
@@ -169,6 +173,7 @@ fun DetentSheet(
     val collapsePx = with(density) { SheetCollapseDistance.toPx() }
     val currentOnCollapse by rememberUpdatedState(onCollapse)
     val currentOnVisibleHeight by rememberUpdatedState(onVisibleHeight)
+    val currentOnTopInRoot by rememberUpdatedState(onTopInRoot)
     val currentMarks by rememberUpdatedState(marks)
     val currentOpenTarget by rememberUpdatedState(openTarget)
     val sheetSpec = tween<Float>(SheetAnimationMs, easing = SheetEasing)
@@ -209,7 +214,11 @@ fun DetentSheet(
         modifier
             .offset { IntOffset(0, (state.fullPx - state.visible()).roundToInt().coerceAtLeast(0)) }
             .onSizeChanged { state.fullPx = it.height }
-            .onGloballyPositioned { state.panel = it }
+            // Pose apres le decalage : la position relevee est celle du haut REELLEMENT montre.
+            .onGloballyPositioned {
+                state.panel = it
+                currentOnTopInRoot(it.positionInRoot().y.roundToInt())
+            }
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .shadow(8.dp, shape, clip = false)

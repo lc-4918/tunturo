@@ -159,6 +159,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -262,8 +263,14 @@ fun RoutePlannerBand(
     /** La hauteur montree de la bande, en pixels, une fois posee (fin de geste ou de mouvement) : la carte
      *  se cadre au-dessus d'elle, et la recadrer a chaque image relancerait ses effets. */
     onVisibleHeight: (Int) -> Unit = {},
+    /** Le haut de la bande en pixels de la racine, a chaque image de ses mouvements ; null quand elle part.
+     *  Les boutons du coin bas-droit s'effacent et reparaissent un a un dessous (cf. MapBottomRightControls). */
+    onCoverTop: (Int?) -> Unit = {},
 ) {
     if (state.collapsed) return
+    // Rangee ou fermee, elle ne recouvre plus rien.
+    val currentOnCoverTop by rememberUpdatedState(onCoverTop)
+    DisposableEffect(Unit) { onDispose { currentOnCoverTop(null) } }
     var confirmerReset by remember { mutableStateOf(false) }
     // Un tap sur la bande, hors de ce qui se touche (champ, bouton, proposition), quitte la saisie : le
     // clavier et les propositions se retirent, comme quand on choisit un lieu.
@@ -412,6 +419,7 @@ fun RoutePlannerBand(
         },
         reportWhileMoving = false,
         onVisibleHeight = onVisibleHeight,
+        onTopInRoot = { onCoverTop(it) },
         innerModifier = Modifier
             // Un tap hors du champ qui a le focus (et de sa croix) quitte la saisie ; un glissement non.
             // Observe sans rien prendre : le bouton ou la proposition touches font aussi leur office.

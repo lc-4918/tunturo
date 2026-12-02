@@ -1260,7 +1260,8 @@ fun MainScreen(
                     },
                     onNoRouteData = { dialogs.noRouteData = true },
                     bottomPanelOpen = layerViewer.isOpen,
-                    coverTopPx = insets.bottomRightCoverTopPx,
+                    coverTopPx = insets.bottomRightCoverPx,
+                    followCoverTopPx = insets.followCoverPx,
                 )
 
                 /*
@@ -1352,6 +1353,7 @@ fun MainScreen(
                         // La hauteur MONTREE de la feuille a crans, une fois posee : la carte se cadre au-dessus
                         // d'elle, sans relancer ses effets de cadrage a chaque image d'un geste.
                         onVisibleHeight = { insets.plannerBandPx = it },
+                        onCoverTop = { insets.plannerCoverTopPx = it },
                     )
                 }
                 // Consigne de la mesure sur trace : le point à poser, et la croix qui referme la fonction.
@@ -1505,10 +1507,11 @@ fun MainScreen(
                         onReverse = { TrackWatch.reverse() },
                         // La hauteur MONTREE : pose sur un cran, le panneau en cache une partie sous l'ecran.
                         onVisibleHeight = { insets.dashboardPx = it },
+                        onCoverTop = { insets.dashboardCoverTopPx = it },
                         profileGrid = settings.profileGrid,
                         cursorInfosCsv = settings.cursorInfos,
                     )
-                    DisposableEffect(Unit) { onDispose { insets.dashboardPx = 0 } }
+                    DisposableEffect(Unit) { onDispose { insets.dashboardPx = 0; insets.dashboardCoverTopPx = null } }
                 }
                 TrackProfileLayer(
                     activeLayerId = activeLayerId,

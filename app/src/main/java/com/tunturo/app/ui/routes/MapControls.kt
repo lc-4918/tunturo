@@ -37,6 +37,7 @@ import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import com.tunturo.app.ui.components.MapPromptBar
 import com.tunturo.app.location.LocationHub
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,6 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -430,7 +433,8 @@ internal const val GeocodeMinZoom = 12.0
  * @param dashboardPanelShown le panneau du tableau de bord est a l'ecran : son bouton s'efface, le
  *   panneau porte de quoi se ranger et se fermer. Il revient des que le panneau part.
  * @param alerting la trace suivie est perdue de vue : le bouton passe au rouge.
- * @param dashboardPx la hauteur du tableau de bord affiche : la colonne se pose au-dessus.
+ * @param dashboardPx la hauteur du tableau de bord affiche. La colonne ne remonte que de quoi garder le
+ *   bouton de suivi au-dessus de lui (cf. [followLiftPx]) ; les autres s'effacent dessous.
  */
 @Composable
 internal fun BoxScope.MapBottomRightControls(
@@ -457,9 +461,13 @@ internal fun BoxScope.MapBottomRightControls(
     /** Un panneau occupe le bas de l'ecran (cf. LayerWaysViewerLayer) : la colonne s'efface, comme
      *  devant la bande deployee du planificateur. */
     bottomPanelOpen: Boolean = false,
-    /** Le haut du panneau du profil ou des infos du point, dans le coin (cf. MapInsetsState) : les boutons
-     *  qui passent dessous s'effacent un a un. Null sans profil. */
+    /** Le haut de ce qui recouvre le coin - profil ou infos du point, bande du planificateur, tableau de
+     *  bord (cf. MapInsetsState.bottomRightCoverPx) : les boutons qui passent dessous s'effacent un a un,
+     *  et reparaissent un a un quand il se retire. Null si rien ne le recouvre. */
     coverTopPx: Int? = null,
+    /** Ce qui recouvre le bouton de suivi : [coverTopPx] sans le tableau de bord, au-dessus duquel il
+     *  reste toujours (cf. MapInsetsState.followCoverPx). */
+    followCoverTopPx: Int? = coverTopPx,
     /** La bande rangee va se redeployer : fermer ce qu'elle recouvrirait (cf. closeUnderPlanner). */
     onReopenPlanner: () -> Unit = { vm.closeProfile() },
 ) {
@@ -518,19 +526,37 @@ internal fun BoxScope.MapBottomRightControls(
     // navigation l'emporte si elle est plus haute - un bouton ne se glisse pas dessous.
     val navBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     /*
-     * Toute la colonne s'efface tant que la bande du planificateur est DEPLOYEE : elle occupe alors le bas
-     * de l'ecran, et ces boutons-la se poseraient dessous, invisibles et pourtant touchables sous un aplat
-     * opaque. Reduite ou fermee, la colonne reparait telle quelle - c'est la meme raison qui suspend deja
-     * le suivi continu de la position et le premier saut de camera a l'activation du GPS (cf.
-     * MapFollow.follows, LocationControls.startGps).
+     * La colonne ne s'efface en bloc que devant le panneau d'un affichage VIEWER du planificateur et devant
+     * celui des voies d'une couche. Sous la bande du planificateur et sous le tableau de bord, chaque
+     * bouton s'efface quand le panneau le recouvre et reparait des que le panneau le degage (cf.
+     * CoverableButton) : effacee en bloc, la colonne reapparaissait d'un coup, une fois la bande rangee,
+     * sur une carte deja degagee depuis longtemps sous les boutons du haut.
      */
-    if (!planner.expanded && !bottomPanelOpen) Column(
+    val columnBottomPadding = maxOf(MapControlSpacing, navBottomDp)
+    // Le bas du bouton de suivi, mesure depuis le bas de la colonne : ce que la colonne doit remonter
+    // pour le poser au-dessus du tableau de bord ne depend pas du decalage deja applique.
+    var followFromColumnBottomPx by remember { mutableIntStateOf(0) }
+    var columnCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val followLift = if (!location.gpsActive) 0 else with(density) {
+        followLiftPx(
+            dashboardPx = dashboardPx,
+            gapPx = MapControlSpacing.roundToPx(),
+            columnBottomPaddingPx = columnBottomPadding.roundToPx(),
+            followFromColumnBottomPx = followFromColumnBottomPx,
+        )
+    }
+    if (!(planner.expanded && planner.viewer != null) && !bottomPanelOpen) Column(
         Modifier.align(Alignment.BottomEnd)
-            // Au-dessus du tableau de bord quand il est la : il est affiche en permanence, et des boutons
-            // poses dessous seraient invisibles et pourtant touchables. Il porte deja la barre de
-            // navigation.
-            .padding(end = 8.dp, bottom = if (dashboardPx > 0) with(density) { dashboardPx.toDp() } + MapControlSpacing
-                else maxOf(MapControlSpacing, navBottomDp)),
+            /*
+             * A sa place, que le tableau de bord soit la ou non : il ne pousse plus les boutons, qui se
+             * cherchaient a chaque ouverture. Ceux qu'il recouvre s'effacent, sauf le suivi de la position
+             * - c'est lui qui ramene la carte au-dessus du panneau -, pour lequel la colonne remonte juste
+             * ce qu'il faut. Un decalage de placement : il suit le panneau a chaque image sans remettre la
+             * colonne en page.
+             */
+            .padding(end = 8.dp, bottom = columnBottomPadding)
+            .offset { IntOffset(0, -followLift) }
+            .onGloballyPositioned { columnCoordinates = it },
         verticalArrangement = Arrangement.spacedBy(MapControlSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -569,7 +595,14 @@ internal fun BoxScope.MapBottomRightControls(
          * ne l'etait pas deja, actif mais decentre si le capteur a tourne sans que la camera n'ait pu
          * suivre, la bande deployee lui en ayant empeche l'occasion (cf. LocationControls.startGps).
          */
-        if (location.gpsActive) CoverableButton(coverTopPx) {
+        if (location.gpsActive) CoverableButton(
+            followCoverTopPx,
+            Modifier.onGloballyPositioned { follow ->
+                val column = columnCoordinates?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+                followFromColumnBottomPx =
+                    (column.size.height - column.localBoundingBoxOf(follow, clipBounds = false).bottom).roundToInt()
+            },
+        ) {
             val suit = settings.mapFollowPosition
             val geste = MapFollow.tapAction(following = suit, positionCentered = positionCentered)
             IconButton(
@@ -809,23 +842,38 @@ internal fun coveredBy(buttonBottomPx: Float, coverTopPx: Int?): Boolean =
     coverTopPx != null && buttonBottomPx > coverTopPx
 
 /**
- * Un bouton du coin bas-droit qui s'efface quand le profil le recouvre (cf. [coveredBy]) : invisible, et
+ * De combien la colonne du coin doit remonter pour que le bouton de suivi - son bouton du haut - reste au-dessus
+ * du tableau de bord, a l'ecart des autres boutons. Zero tant qu'il y est deja : la colonne ne bouge que si
+ * le panneau monte jusqu'a lui.
+ *
+ * @param dashboardPx la hauteur montree du tableau de bord, barre de navigation comprise ; 0 sans lui.
+ * @param columnBottomPaddingPx la marge sous la colonne, a sa place habituelle.
+ * @param followFromColumnBottomPx du bas du bouton de suivi au bas de la colonne.
+ */
+internal fun followLiftPx(dashboardPx: Int, gapPx: Int, columnBottomPaddingPx: Int, followFromColumnBottomPx: Int): Int =
+    if (dashboardPx <= 0) 0 else maxOf(0, dashboardPx + gapPx - columnBottomPaddingPx - followFromColumnBottomPx)
+
+/**
+ * Un bouton du coin bas-droit qui s'efface quand un panneau le recouvre - profil, bande du planificateur,
+ * tableau de bord (cf. [coveredBy]) : invisible, absent de la lecture d'ecran, et
  * intouchable - sa partie encore degagee ne doit pas repondre a un doigt qui ne la voit plus.
  *
  * Efface et non retire : la colonne garde sa hauteur, et les boutons au-dessus ne descendent pas se glisser
  * a leur tour sous le panneau.
  */
 @Composable
-private fun CoverableButton(coverTopPx: Int?, content: @Composable () -> Unit) {
+private fun CoverableButton(coverTopPx: Int?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var basPx by remember { mutableStateOf(0f) }
     val cache = coveredBy(basPx, coverTopPx)
     Box(
-        Modifier.onGloballyPositioned { basPx = it.boundsInRoot().bottom }
+        modifier.onGloballyPositioned { basPx = it.boundsInRoot().bottom }
             .graphicsLayer { alpha = if (cache) 0f else 1f }
             .then(if (cache) Modifier.pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
-            } else Modifier),
+            }
+                // Ni lu ni atteint par la lecture d'ecran : un bouton qu'on ne voit pas n'existe pas.
+                .clearAndSetSemantics { } else Modifier),
     ) { content() }
 }

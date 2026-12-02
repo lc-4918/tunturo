@@ -44,6 +44,14 @@ class MapInsetsState {
     /** La bande du planificateur, dont le cadrage du parcours doit degager ce qu'elle recouvre. */
     var plannerBandPx by mutableIntStateOf(0)
 
+    /**
+     * Le haut de la bande du planificateur en pixels de la racine, suivi a chaque image de ses mouvements ;
+     * null sans bande. [plannerBandPx], lui, ne change qu'une fois la bande posee : le cadrage de la carte
+     * ne doit pas se relancer a chaque image. Les boutons du coin, eux, doivent reparaitre au moment exact
+     * ou la bande qui descend les degage.
+     */
+    var plannerCoverTopPx by mutableStateOf<Int?>(null)
+
     // ---------- Les trois barres de consigne ----------
     // Elles ne sont jamais affichees ensemble : chacune est un mode de saisie exclusif, et celui qui
     // occupe l'ecran a ferme les autres. D'ou [promptBarPx], qui n'a pas a les departager.
@@ -72,6 +80,24 @@ class MapInsetsState {
      * une barre de consigne (cf. MainScreen) : les deux ne se superposent jamais.
      */
     var dashboardPx by mutableIntStateOf(0)
+
+    /** Le haut du tableau de bord en pixels de la racine, a chaque image ; null sans tableau de bord. */
+    var dashboardCoverTopPx by mutableStateOf<Int?>(null)
+
+    /**
+     * Le plus haut de ce qui recouvre le coin bas-droit - profil, bande du planificateur, tableau de bord -,
+     * ou null si rien ne le recouvre : les boutons qui passent dessous s'effacent (cf. coveredBy).
+     */
+    val bottomRightCoverPx: Int?
+        get() = listOfNotNull(bottomRightCoverTopPx, plannerCoverTopPx, dashboardCoverTopPx).minOrNull()
+
+    /**
+     * Ce qui recouvre le bouton de suivi : le meme, tableau de bord excepte. La colonne remonte pour le
+     * garder au-dessus de lui (cf. followLiftPx), et les deux mesures, prises a une image d'ecart, ne
+     * doivent pas l'effacer le temps d'un clignement.
+     */
+    val followCoverPx: Int?
+        get() = listOfNotNull(bottomRightCoverTopPx, plannerCoverTopPx).minOrNull()
 
     /** Ce qui occupe le bas de la carte, consigne ou tableau de bord : l'echelle se pose au-dessus. */
     val bottomBarPx: Int get() = maxOf(promptBarPx, dashboardPx)

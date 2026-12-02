@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.routes
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,5 +30,25 @@ class CoveredButtonTest {
     /** Sans profil ouvert, rien ne recouvre le coin. */
     @Test fun `sans profil, aucun bouton ne s'efface`() {
         assertFalse(coveredBy(buttonBottomPx = 2200f, coverTopPx = null))
+    }
+
+    // ---------- Le bouton de suivi au-dessus du tableau de bord (cf. followLiftPx) ----------
+    // Colonne posee a 24 px du bas, bouton de suivi a 400 px au-dessus du bas de la colonne : son bas est
+    // donc a 424 px du bas de l'ecran. Ecart de 16 px entre les boutons.
+
+    @Test fun `sans tableau de bord, la colonne reste a sa place`() {
+        assertEquals(0, followLiftPx(dashboardPx = 0, gapPx = 16, columnBottomPaddingPx = 24, followFromColumnBottomPx = 400))
+    }
+
+    /** Le panneau ne monte pas jusqu'au bouton de suivi : il recouvre les autres, la colonne ne bouge pas. */
+    @Test fun `un tableau de bord bas ne fait pas bouger la colonne`() {
+        assertEquals(0, followLiftPx(dashboardPx = 300, gapPx = 16, columnBottomPaddingPx = 24, followFromColumnBottomPx = 400))
+        assertEquals(0, followLiftPx(dashboardPx = 408, gapPx = 16, columnBottomPaddingPx = 24, followFromColumnBottomPx = 400))
+    }
+
+    /** Il monte au-dela : la colonne remonte juste de quoi garder le bouton de suivi a l'ecart au-dessus. */
+    @Test fun `un tableau de bord haut remonte la colonne juste assez`() {
+        assertEquals(1, followLiftPx(dashboardPx = 409, gapPx = 16, columnBottomPaddingPx = 24, followFromColumnBottomPx = 400))
+        assertEquals(492, followLiftPx(dashboardPx = 900, gapPx = 16, columnBottomPaddingPx = 24, followFromColumnBottomPx = 400))
     }
 }

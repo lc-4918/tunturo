@@ -196,10 +196,19 @@ object TrackEmphasis {
 
     /**
      * Le parcours de l'itineraire est au premier plan quand la bande du calcul est deployee et qu'il
-     * existe - qu'on l'ait ouverte d'un tap sur le parcours ou par son bouton. Repliee ou fermee, il
-     * redevient un trait actif.
+     * existe - qu'on l'ait ouverte d'un tap sur le parcours ou par son bouton -, ou quand il se montre
+     * comme la trace suivie (cf. [routeShownAsFollowed]). Sinon, il redevient un trait actif.
      */
-    fun routeInForeground(plannerExpanded: Boolean, hasRoute: Boolean): Boolean = plannerExpanded && hasRoute
+    fun routeInForeground(plannerExpanded: Boolean, hasRoute: Boolean, shownAsFollowed: Boolean = false): Boolean =
+        hasRoute && (plannerExpanded || shownAsFollowed)
+
+    /**
+     * Le parcours se montre comme une TRACE SUIVIE, sans ses marqueurs d'etapes : le tableau de bord ouvert
+     * le suit. Revenir au calcul ([planning] : bande deployee, ou point d'etape a choisir sur la carte) lui
+     * rend l'aspect d'un itineraire, marqueurs compris, sans arreter le suivi.
+     */
+    fun routeShownAsFollowed(followsRoute: Boolean, dashboardOpen: Boolean, planning: Boolean, hasRoute: Boolean): Boolean =
+        followsRoute && dashboardOpen && !planning && hasRoute
 
     /**
      * La trace a mettre en evidence comme SELECTIONNEE, quand [followedKey] est deja suivie : une trace a

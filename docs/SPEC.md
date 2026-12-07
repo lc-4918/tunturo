@@ -645,6 +645,10 @@ ou « Arrêter » dans la notification, refuse l'alerte pour cet itinéraire-là
 d'éloignement* des réglages la coupe ; **le son se règle aussi dans le menu 3 points de l'itinéraire** : c'est le
 même réglage que *Émettre un son*.
 
+**Suivi par le tableau de bord ouvert, l'itinéraire se montre comme une trace suivie** : premier plan et reflet
+animé, dans sa couleur, sans les marqueurs A, B ni les pastilles d'étapes. Revenir au panneau de calcul lui rend
+son aspect d'itinéraire et ses marqueurs, sans arrêter le suivi.
+
 Ensuite, chaque position est projetée sur la trace suivie, et au-delà de l'**écart réglé** (de 20 à 500 m,
 par pas de 10) une bannière rouge s'affiche en bas de l'écran, avec la distance et le nom de la trace. Elle
 passe par-dessus tout ce qui occupe le bas - profil, bande du planificateur, consignes de saisie : c'est la

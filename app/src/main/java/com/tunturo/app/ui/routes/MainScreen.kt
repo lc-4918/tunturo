@@ -1,5 +1,7 @@
 package com.tunturo.app.ui.routes
 
+import com.tunturo.app.ui.components.TrackEmphasis
+import com.tunturo.app.ui.alert.PlannedRouteLayerId
 import com.tunturo.app.ui.recording.RecordingLineEffect
 import com.tunturo.app.ui.recording.RecordingFinishDialog
 import com.tunturo.app.data.RecordingPrefs
@@ -520,6 +522,16 @@ fun MainScreen(
     // que la barre de statut sous laquelle la carte passe en bord-a-bord (cf. MapInsetsState.topCoverPx).
     val statusBarTopPx = insets.topCoverPx(WindowInsets.statusBars.getTop(LocalDensity.current))
 
+    // Le tableau de bord suit l'itineraire calcule : il se montre comme une trace suivie, sans ses marqueurs
+    // d'etapes. Revenir au calcul lui rend son aspect d'itineraire.
+    val followsRoute = followed?.layerId == PlannedRouteLayerId
+    val routeShownAsFollowed = TrackEmphasis.routeShownAsFollowed(
+        followsRoute = followsRoute,
+        dashboardOpen = alertEnabled && dashboardOpen,
+        planning = planner.expanded || planner.pickingStep != null,
+        hasRoute = planner.done != null,
+    )
+
     /**
      * Calcul du parcours, relancé par tout ce qui le rend caduc (cf. RoutePlannerState.revision).
      *
@@ -548,6 +560,7 @@ fun MainScreen(
         routeRevision = mapPoint.measures.revision + poiMeasures.revision,
         geocodingBase = geocodingBase,
         currentPosition = { location.currentPosition() },
+        shownAsFollowed = routeShownAsFollowed,
     )
     /*
      * Le parcours du planificateur se suit comme une trace de la bibliothèque, SANS y être importé : on
@@ -718,6 +731,7 @@ fun MainScreen(
         gpsMarkerColor = gpsMarkerColor,
         gpsMarkerSizeDp = gpsMarkerSizeDp,
         currentPosition = markerPosition,
+        stepMarksShown = !routeShownAsFollowed,
     )
     // Avant ProfileCursorEffects : le point du suivi s'efface avant que le profil qui s'ouvre pose le sien.
     var followCursorM by remember { mutableStateOf<Double?>(null) }
@@ -974,11 +988,13 @@ fun MainScreen(
     TrackEmphasisEffect(
         controller = controller,
         selectedLayerId = activeLayerId ?: layerViewer.layer?.id ?: markerLayerId?.takeIf { selectedMarkerPos != null },
-        followed = followed,
+        // L'itineraire affiche porte lui-meme son aspect de trace suivie (cf. PlannerEffects).
+        followed = followed.takeUnless { followsRoute && planner.done != null },
         direction = direction,
         layers = layers,
         renderLayers = renderLayers,
         styleTick = styleTick,
+        routeShownAsFollowed = routeShownAsFollowed,
     )
     // titre + couleur de la trace active : mis à jour dès le tap (avant le calcul du profil), et conservés
     // pendant l'animation de fermeture (activeLayerId repassé à null).

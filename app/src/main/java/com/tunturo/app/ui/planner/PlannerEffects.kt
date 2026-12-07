@@ -68,6 +68,8 @@ fun PlannerEffects(
     routeRevision: Int,
     geocodingBase: String,
     currentPosition: suspend () -> Pair<Double, Double>?,
+    /** Le parcours se montre comme la trace suivie (cf. TrackEmphasis.routeShownAsFollowed). */
+    shownAsFollowed: Boolean = false,
 ) {
     val ctx = LocalContext.current
 
@@ -271,8 +273,11 @@ fun PlannerEffects(
         controller.setRouteLines(state.done?.track, routeTracks, slopeTint, SlopeRamp.DefaultClassTenths, plannerColor)
     }
     // Bande deployee sur un parcours - ouverte d'un tap sur lui ou par son bouton : il passe au premier plan.
-    val routeForeground = TrackEmphasis.routeInForeground(state.expanded, state.done != null)
+    // Suivi par le tableau de bord, il y est aussi, avec le reflet des traces suivies.
+    val routeForeground = TrackEmphasis.routeInForeground(state.expanded, state.done != null, shownAsFollowed)
     LaunchedEffect(routeForeground) { controller.setRouteForeground(routeForeground) }
+    val followedSamples = state.done?.track?.samples?.takeIf { shownAsFollowed }
+    LaunchedEffect(followedSamples) { controller.setRouteFollowed(followedSamples) }
     // Curseur du profil du planificateur : il n'entre pas en concurrence avec celui d'une trace, le
     // planificateur fermant le profil ouvert quand il s'ouvre.
     val couverture by rememberUpdatedState(topPaddingPx to bandHeightPx)

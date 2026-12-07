@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.R
 import com.tunturo.app.data.db.DefaultGpsMarkerSizeDp
 import com.tunturo.app.domain.model.ComputedTrack
@@ -1100,6 +1101,9 @@ class MapController {
     /** Son ombre, quand le parcours est au premier plan (cf. [setRouteForeground]). */
     private val ROUTE_SHADOW = "geocode-route-shadow"
     private val ROUTE_SRC = "geocode-route-src"
+    /** Le reflet du parcours SUIVI (cf. [setRouteFollowed]) : le nom de ses calques, et sa source continue. */
+    private val ROUTE_SHINE = "route"
+    private val ROUTE_SHINE_SRC = "geocode-route-shine-src"
     /** Cle des chevrons de l'itineraire (cf. [applyArrows]). */
     private val ROUTE_KEY = "geocode-route"
     /**
@@ -1406,6 +1410,7 @@ class MapController {
         val measureDrawable = measureTracks.filter { it.samples.size >= 2 }
         val drawable = plannerDrawable + measureDrawable
         if (drawable.isEmpty()) {
+            removeRouteShine(s)
             s.getLayer(arrowLayerId(ROUTE_KEY))?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_LINE)?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_CASING)?.let { s.removeLayer(it) }
@@ -1582,7 +1587,7 @@ class MapController {
         if (phase == shinePhase && forward == shineForward) return
         shinePhase = phase; shineForward = forward
         val s = style ?: return
-        EMPHASIS_ROLES.forEach { role ->
+        (EMPHASIS_ROLES + ROUTE_SHINE).forEach { role ->
             emphasisShineIds(role).zip(FollowShine.LENGTHS).forEach { (id, length) ->
                 (s.getLayer(id) as? LineLayer)
                     ?.setProperties(PropertyFactory.lineDasharray(FollowShine.dashArray(phase, forward, length)))
@@ -1715,6 +1720,40 @@ class MapController {
         style?.let { applyRouteForeground(it) }
     }
 
+    /** Le trace du parcours suivi, ou null : pas de reflet. Et celui qui est pose, avec sa largeur. */
+    private var followedRoute: List<Sample>? = null
+    private var placedFollowedRoute: List<Sample>? = null
+    private var placedShineWidth = 0f
+
+    /**
+     * Le parcours est la trace SUIVIE : le reflet des traces suivies court sur son trait. [samples] null le
+     * retire. Le premier plan, lui, se demande a part (cf. [setRouteForeground]).
+     */
+    fun setRouteFollowed(samples: List<Sample>?) {
+        if (samples == followedRoute) return
+        followedRoute = samples
+        style?.let { applyRouteForeground(it) }
+    }
+
+    /** Une source a lui : celle du trait est coupee par classe de pente, et le motif repartirait a chaque coupe. */
+    private fun applyRouteShine(s: Style) {
+        val samples = followedRoute
+        val placed = s.getLayer(emphasisShineIds(ROUTE_SHINE).first()) != null
+        if (samples == null) { if (placed) removeRouteShine(s); return }
+        if (placed && placedFollowedRoute === samples && placedShineWidth == trackWidthDp) return
+        removeRouteShine(s)
+        s.addSource(GeoJsonSource(ROUTE_SHINE_SRC, SlopeLines.continuous(listOf(samples))))
+        var top = ROUTE_LINE
+        emphasisShineLayers(ROUTE_SHINE, ROUTE_SHINE_SRC).forEach { s.addLayerAbove(it, top); top = it.id }
+        placedFollowedRoute = samples
+        placedShineWidth = trackWidthDp
+    }
+
+    private fun removeRouteShine(s: Style) {
+        emphasisShineIds(ROUTE_SHINE).forEach { id -> s.getLayer(id)?.let { s.removeLayer(it) } }
+        s.getSource(ROUTE_SHINE_SRC)?.let { s.removeSource(it) }
+    }
+
     private fun applyRouteForeground(s: Style) {
         val line = s.getLayer(ROUTE_LINE) as? LineLayer
         if (line == null) { routeForegroundPlaced = false; return }
@@ -1737,6 +1776,7 @@ class MapController {
             routeForegroundPlaced = routeForeground
             routeForegroundWidth = trackWidthDp
         }
+        applyRouteShine(s)
         if (routeForeground) bringRouteToFront(s)
     }
 
@@ -1751,7 +1791,8 @@ class MapController {
         val order = s.layers.map { it.id }
         val lastTrace = order.indexOfLast { it in traceIds }
         if (lastTrace < 0) return
-        val group = listOf(ROUTE_SHADOW, ROUTE_CASING, ROUTE_LINE, arrowLayerId(ROUTE_KEY), hlCasingId("planner"), hlId("planner"))
+        val group = (listOf(ROUTE_SHADOW, ROUTE_CASING, ROUTE_LINE) + emphasisShineIds(ROUTE_SHINE) +
+            listOf(arrowLayerId(ROUTE_KEY), hlCasingId("planner"), hlId("planner")))
             .filter { s.getLayer(it) != null }
         if (group.all { order.indexOf(it) > lastTrace }) return
         var anchor = order[lastTrace]

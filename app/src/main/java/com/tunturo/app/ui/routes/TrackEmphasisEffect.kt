@@ -42,6 +42,8 @@ fun TrackEmphasisEffect(
     layers: List<LayerEntity>,
     renderLayers: List<RenderLayer>,
     styleTick: Int,
+    /** Le parcours de l'itineraire porte le reflet de la trace suivie (cf. MapController.setRouteFollowed). */
+    routeShownAsFollowed: Boolean = false,
 ) {
     val followedKey = followed?.let { "ly${it.layerId}" }
     val selectedKey = TrackEmphasis.selectedKey(selectedLayerId?.let { "ly$it" }, followedKey)
@@ -74,8 +76,9 @@ fun TrackEmphasisEffect(
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
     val forward by rememberUpdatedState(direction >= 0)
-    LaunchedEffect(followed != null, animationsEnabled) {
-        if (followed == null) return@LaunchedEffect
+    val shining = followed != null || routeShownAsFollowed
+    LaunchedEffect(shining, animationsEnabled) {
+        if (!shining) return@LaunchedEffect
         if (!animationsEnabled) { controller.setFollowShinePhase(0, forward); return@LaunchedEffect }
         val startNanos = withFrameNanos { it }
         while (true) {

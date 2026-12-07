@@ -157,11 +157,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import com.tunturo.app.location.AlertWakeScreen
+import com.tunturo.app.ui.alert.AlertBellIcon
 import com.tunturo.app.ui.alert.AlertWakeDialog
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -647,12 +646,9 @@ private fun BandHeader(
                         )
                         if (alertSound != null) DropdownMenuItem(
                             text = { Text(stringResource(R.string.planner_alert_sound)) },
-                            leadingIcon = {
-                                Icon(if (alertSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-                                    null, Modifier.size(20.dp))
-                            },
-                            trailingIcon = if (alertSound) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
-                            // Le menu reste ouvert : la coche qui change dit ce qu'on vient de regler.
+                            // La cloche du tableau de bord, et non une coche : le menu garde sa largeur.
+                            leadingIcon = { AlertBellIcon(alertSound, null, Modifier.size(20.dp)) },
+                            // Le menu reste ouvert : l'icone qui change dit ce qu'on vient de regler.
                             onClick = {
                                 val turningOn = !alertSound
                                 onAlertSound(turningOn)

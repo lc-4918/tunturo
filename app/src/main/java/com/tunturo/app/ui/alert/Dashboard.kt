@@ -35,10 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -101,7 +99,6 @@ import com.tunturo.app.ui.components.SheetDetents
 import com.tunturo.app.ui.components.detentAnchor
 import com.tunturo.app.ui.components.SheetRoundButton
 import com.tunturo.app.ui.components.SheetTop
-import com.tunturo.app.ui.routes.MapChromeActive
 import com.tunturo.app.ui.theme.Spacing
 import kotlin.math.roundToInt
 
@@ -683,17 +680,7 @@ private fun TrackHeader(
                 .background(if (alerting) scheme.errorContainer else Color.Transparent)
                 .testTag("dashboard_bell"),
         ) {
-            Icon(
-                if (armed) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
-                stringResource(R.string.content_desc_off_track_alert),
-                tint = when {
-                    alerting -> scheme.error
-                    armed -> MapChromeActive
-                    else -> scheme.onSurfaceVariant
-                },
-                // En alerte, elle sonne (cf. ringing).
-                modifier = Modifier.ringing(alerting),
-            )
+            AlertBellIcon(armed, stringResource(R.string.content_desc_off_track_alert), alerting = alerting)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

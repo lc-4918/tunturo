@@ -27,6 +27,17 @@ class TrackEmphasisTest {
         assertTrue(TrackEmphasis.routeInForeground(plannerExpanded = true, hasRoute = true))
         assertFalse(TrackEmphasis.routeInForeground(plannerExpanded = false, hasRoute = true))
         assertFalse(TrackEmphasis.routeInForeground(plannerExpanded = true, hasRoute = false))
+        assertTrue(TrackEmphasis.routeInForeground(plannerExpanded = false, hasRoute = true, shownAsFollowed = true))
+    }
+
+    /** Le tableau de bord qui suit l'itineraire le montre comme une trace suivie, sauf pendant le calcul. */
+    @Test fun `the followed route looks followed until the planner comes back`() {
+        fun shown(followsRoute: Boolean = true, dashboardOpen: Boolean = true, planning: Boolean = false) =
+            TrackEmphasis.routeShownAsFollowed(followsRoute, dashboardOpen, planning, hasRoute = true)
+        assertTrue(shown())
+        assertFalse("bande du calcul deployee", shown(planning = true))
+        assertFalse("tableau de bord ferme", shown(dashboardOpen = false))
+        assertFalse("autre trace suivie", shown(followsRoute = false))
     }
 
     /** Une trace a la fois selectionnee et suivie ne recoit que l'emphase de la suivie. */

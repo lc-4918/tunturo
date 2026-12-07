@@ -146,6 +146,22 @@ class WatchExportSessionTest {
         }
     }
 
+    /** Le port du serveur precedent se libere un instant apres sa fermeture : l'envoi suivant l'attend. */
+    @Test fun `an export waits for a port that is being released`() {
+        writeMbtiles()
+        val port = freePortOutsideEphemeralRange()
+        val previousServer = java.net.ServerSocket()
+        previousServer.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port))
+        val release = kotlin.concurrent.thread { Thread.sleep(150); previousServer.close() }
+        val waitingSession = WatchExportSession(scope, onStarted = {}, port = port)
+        try {
+            assertTrue(waitingSession.start("Tour", tiles, provider, mbtilesFile))
+        } finally {
+            release.join()
+            waitingSession.stop()
+        }
+    }
+
     /** Un envoi du fond Trailmap : la fiche TileJSON puis la tuile OpenMapTiles du zoom 14 (ici des reponses enregistrees), agrandie au niveau 17,0. */
     @Test fun `the osm basemap is drawn from openmaptiles tiles and sent to the watch`() {
         val realTile = javaClass.getResourceAsStream("/watch/openmaptiles/14_8257_5982.pbf")!!.readBytes()

@@ -3,6 +3,7 @@ package com.tunturo.app.watch
 import java.io.BufferedReader
 import java.io.Closeable
 import java.io.InputStreamReader
+import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -26,6 +27,8 @@ class WatchTileServer(private val routes: WatchRoutes, private val port: Int = D
         /** Connu des deux cotes : l'application montre appelle `http://127.0.0.1:DEFAULT_PORT`. */
         const val DEFAULT_PORT = 22080
         private const val READ_TIMEOUT_MS = 10_000
+        private const val BIND_ATTEMPTS = 50
+        private const val BIND_RETRY_MS = 20L
     }
 
     private var serverSocket: ServerSocket? = null
@@ -36,10 +39,7 @@ class WatchTileServer(private val routes: WatchRoutes, private val port: Int = D
     fun start() {
         // SO_REUSEADDR avant de lier : un nouvel envoi rouvre le port que le precedent vient de fermer, et des
         // connexions de la montre encore en TIME_WAIT ne doivent pas l'en empecher.
-        val socket = ServerSocket().apply {
-            reuseAddress = true
-            bind(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8)
-        }
+        val socket = bindWithRetry()
         serverSocket = socket
         thread(name = "watch-tile-server", isDaemon = true) {
             while (!socket.isClosed) {
@@ -51,6 +51,33 @@ class WatchTileServer(private val routes: WatchRoutes, private val port: Int = D
                     exception.printStackTrace()
                 }
             }
+        }
+    }
+
+    /**
+     * Le port du serveur precedent ne se libere qu'une fois son fil sorti de accept(), un instant apres
+     * close() : on reessaie, une seconde au plus, au lieu de refuser l'envoi qui le remplace.
+     */
+    private fun bindWithRetry(): ServerSocket {
+        repeat(BIND_ATTEMPTS - 1) {
+            try {
+                return bindOnce()
+            } catch (exception: BindException) {
+                Thread.sleep(BIND_RETRY_MS)
+            }
+        }
+        return bindOnce()
+    }
+
+    private fun bindOnce(): ServerSocket {
+        val socket = ServerSocket()
+        try {
+            socket.reuseAddress = true
+            socket.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8)
+            return socket
+        } catch (exception: Exception) {
+            socket.close()
+            throw exception
         }
     }
 

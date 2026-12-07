@@ -63,13 +63,15 @@ class DashboardUiTest {
         tripProfile: List<Sample> = emptyList(),
         trackSamples: List<Sample> = emptyList(),
         tripShown: Trip = trip,
+        direction: Int = 1,
+        onTrackCursor: (Double?) -> Unit = {},
     ) = compose.setContent {
         Dashboard(
             trip = tripShown, speedMps = 2.5f, progress = progress, trackName = trackName, armed = armed,
             alerting = false, hidden = hidden, imperial = false,
             onBell = onBell, onReset = onReset, onCollapse = onCollapse, onClose = onClose,
             tripProfile = tripProfile, trackSamples = trackSamples, trackPositionM = 1_000.0,
-            onReverse = onReverse,
+            onReverse = onReverse, direction = direction, onTrackCursor = onTrackCursor,
         )
     }
 
@@ -451,5 +453,37 @@ class DashboardUiTest {
         assertTrue("au-dessus du graphique", bouton.bottom <= graphique.top)
         assertTrue("sur la ligne du bouton du profil", bouton.top < toggle.bottom && bouton.bottom > toggle.top)
         assertTrue("a sa droite", bouton.left >= toggle.right)
+    }
+
+    /** Ouvre le profil du suivi et touche son quart gauche. */
+    private fun pointTrackProfile(direction: Int, onTrackCursor: (Double?) -> Unit) {
+        tableau(progress = progress, trackName = "GR 9", trackSamples = profil, direction = direction,
+            onTrackCursor = onTrackCursor)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("dashboard_track_profile").performTouchInput {
+            down(center); moveTo(androidx.compose.ui.geometry.Offset(width * 0.25f, centerY)); up()
+        }
+        compose.waitForIdle()
+    }
+
+    /** Le point vise sort du tableau de bord, pour la carte ; "Ma position" le retire. */
+    @Test fun `le point vise sur le suivi est rendu, puis retire par ma position`() {
+        var pointed: Double? = null
+        pointTrackProfile(direction = 1) { pointed = it }
+        assertTrue("dans la premiere moitie", pointed!! < profil.last().x / 2)
+        compose.onNodeWithTag("dashboard_profile_my_position").performClick()
+        compose.waitForIdle()
+        assertEquals(null, pointed)
+    }
+
+    /** A l'envers, la gauche du profil est la fin de la trace ; masquer le profil retire le point. */
+    @Test fun `a l'envers, le point vise est dans le sens d'enregistrement`() {
+        var pointed: Double? = null
+        pointTrackProfile(direction = -1) { pointed = it }
+        assertTrue("dans la seconde moitie", pointed!! > profil.last().x / 2)
+        compose.onNodeWithTag("dashboard_track_profile_toggle").performClick()
+        compose.waitForIdle()
+        assertEquals(null, pointed)
     }
 }

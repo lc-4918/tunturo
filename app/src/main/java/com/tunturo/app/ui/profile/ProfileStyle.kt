@@ -12,8 +12,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Le style commun des profils altimetriques : ceux du tableau de bord, du drawer d'une trace et du calcul
@@ -47,14 +55,19 @@ fun profileColors(): ProfileColors {
     )
 }
 
-/** La pastille peut deborder du dessin d'autant, vers le haut. */
-val ProfileLabelOverflow = 14.dp
+/** Entre la pastille et le haut du graphique : la place du rond du curseur pose sur un sommet. */
+private val ProfileLabelGap = 6.dp
+
+/** Au-dessus de la pastille, avant ce qui precede le graphique. */
+private val ProfileLabelTopMargin = 2.dp
+
+/** Entre deux infos d'une meme ligne de la pastille. */
+private val ProfileLabelInfoGap = 8.dp
+
+private val ProfileLabelPadding = 6.dp
 
 /** Nombre d'intervalles de l'axe des distances : cinq ticks, debut et fin compris. */
 const val ProfileXIntervals = 4
-
-/** L'emplacement de la pastille, en pixels : son coin haut gauche. */
-data class LabelSpot(val left: Float, val top: Float)
 
 /**
  * Les calculs du style, sans Android : une faute y est muette - une pastille posee sous le pouce, une
@@ -70,43 +83,36 @@ object ProfileStyleMath {
     fun gridLines(ticks: List<Double>, grid: Boolean): List<Double> = if (grid) ticks else emptyList()
 
     /**
-     * Ou poser la pastille, une boite de [boxWidth] sur [boxHeight], pres du curseur [markerX].
-     *
-     * **Jamais sous la courbe** [curve] (ses points, en pixels) : on lit le profil le pouce pose dessous,
-     * et une pastille sous le trace serait sous le doigt. Elle se pose donc au-dessus de la courbe, sur
-     * toute sa largeur - a droite du curseur, sinon a gauche, sinon centree -, avec le droit de deborder
-     * du dessin de [overflowPx] vers le haut. Faute de place, elle se cale au plus haut permis.
-     *
-     * Le rond du curseur, centre en [markerY] et de rayon [markerRadiusPx], depasse du trait : il compte
-     * comme la courbe, et la pastille ne le cache pas.
+     * Les infos de la pastille, de largeurs [widths], reparties en lignes de [maxWidth] au plus : toutes sur
+     * une ligne tant qu'elles tiennent. Une info plus large que tout a sa ligne a elle.
      */
-    fun labelSpot(
-        markerX: Float, curve: List<Offset>, plotLeft: Float, plotRight: Float,
-        boxWidth: Float, boxHeight: Float, overflowPx: Float, gapPx: Float,
-        markerY: Float? = null, markerRadiusPx: Float = 0f,
-    ): LabelSpot {
-        val xs = listOf(markerX + gapPx, markerX - gapPx - boxWidth, markerX - boxWidth / 2)
-            .map { it.coerceIn(plotLeft + 2f, (plotRight - boxWidth - 2f).coerceAtLeast(plotLeft + 2f)) }
-        // Le point le plus haut de la courbe sous la boite (le y le plus petit).
-        fun highest(left: Float): Float {
-            var highest = Float.POSITIVE_INFINITY
-            curve.forEach { p -> if (p.x >= left - 2f && p.x <= left + boxWidth + 2f) highest = minOf(highest, p.y) }
-            if (markerY != null && markerX >= left - markerRadiusPx - 2f && markerX <= left + boxWidth + markerRadiusPx + 2f) {
-                highest = minOf(highest, markerY - markerRadiusPx)
+    fun labelRows(widths: List<Float>, gapPx: Float, maxWidth: Float): List<List<Int>> {
+        val rows = ArrayList<MutableList<Int>>()
+        var rowWidth = 0f
+        widths.forEachIndexed { index, width ->
+            if (rows.isEmpty() || rowWidth + gapPx + width > maxWidth) {
+                rows += mutableListOf(index)
+                rowWidth = width
+            } else {
+                rows.last() += index
+                rowWidth += gapPx + width
             }
-            return highest
         }
-        val ceiling = -overflowPx
-        xs.forEach { left ->
-            val highest = highest(left)
-            // Pas de courbe sous la boite : elle se pose en haut du dessin.
-            if (highest == Float.POSITIVE_INFINITY) return LabelSpot(left, 0f)
-            val top = highest - boxHeight - 4f
-            if (top >= ceiling) return LabelSpot(left, top)
-        }
-        // Pas de place au-dessus : le plus haut permis, la ou la courbe est la plus basse.
-        val left = xs.maxByOrNull { highest(it) } ?: xs.first()
-        return LabelSpot(left, ceiling)
+        return rows
+    }
+
+    /** Le bord gauche de la pastille : centree sur le curseur, sans sortir de la zone de trace. */
+    fun labelLeft(markerX: Float, boxWidth: Float, plotLeft: Float, plotRight: Float): Float =
+        (markerX - boxWidth / 2).coerceIn(plotLeft, (plotRight - boxWidth).coerceAtLeast(plotLeft))
+
+    /**
+     * Les graduations d'altitude a ecrire, quand [spacingPx] les separe et qu'un libelle en demande
+     * [labelPx] : toutes, ou une sur plusieurs. La plus haute est toujours ecrite.
+     */
+    fun labelledTicks(count: Int, spacingPx: Float, labelPx: Float): List<Int> {
+        if (count <= 0) return emptyList()
+        val every = if (spacingPx >= labelPx || spacingPx <= 0f) 1 else kotlin.math.ceil(labelPx / spacingPx).toInt()
+        return (count - 1 downTo 0 step every).toList().asReversed()
     }
 }
 
@@ -138,45 +144,86 @@ fun DrawScope.drawProfileLine(line: Path, color: Color, alpha: Float = 1f) {
 private val CursorDotRadius = 5.dp
 private val CursorDotStroke = 2.5.dp
 
-/** Le curseur : une ligne verticale et un rond cercle de la couleur du trait. */
+/** Le curseur : une ligne verticale et un rond cercle de la couleur du trait. Se dessine apres la pastille. */
 fun DrawScope.drawProfileCursor(x: Float, y: Float, top: Float, baseY: Float, color: Color, colors: ProfileColors) {
     drawLine(colors.marker, Offset(x, top), Offset(x, baseY), strokeWidth = 1.5.dp.toPx())
-    drawProfileCursorDot(x, y, color, colors)
-}
-
-/** Le rond du curseur seul : redessine par-dessus la pastille, il n'est jamais cache. */
-private fun DrawScope.drawProfileCursorDot(x: Float, y: Float, color: Color, colors: ProfileColors) {
     drawCircle(colors.surface, radius = CursorDotRadius.toPx(), center = Offset(x, y))
     drawCircle(color, radius = CursorDotRadius.toPx(), center = Offset(x, y), style = Stroke(width = CursorDotStroke.toPx()))
 }
 
+/** La pastille mesuree : ses infos, ligne par ligne, et sa taille en pixels. */
+class ProfileLabel(val rows: List<List<TextLayoutResult>>, val width: Float, val height: Float)
+
+/** Mesure la pastille de [infos], la premiere en gras, sans depasser [maxWidth] ; null sans info. */
+fun Density.measureProfileLabel(
+    measurer: TextMeasurer, infos: List<String>, style: TextStyle, maxWidth: Float,
+): ProfileLabel? {
+    if (infos.isEmpty()) return null
+    val texts = infos.mapIndexed { i, text ->
+        measurer.measure(text, if (i == 0) style.copy(fontWeight = FontWeight.Bold) else style)
+    }
+    val gap = ProfileLabelInfoGap.toPx()
+    val padding = 2 * ProfileLabelPadding.toPx()
+    val rows = ProfileStyleMath.labelRows(texts.map { it.size.width.toFloat() }, gap, maxWidth - padding)
+        .map { row -> row.map { texts[it] } }
+    return ProfileLabel(
+        rows,
+        width = rows.maxOf { rowWidth(it, gap) } + padding,
+        height = rows.sumOf { row -> row.maxOf { it.size.height } } + 4.dp.toPx(),
+    )
+}
+
+private fun rowWidth(row: List<TextLayoutResult>, gap: Float): Float = row.sumOf { it.size.width } + gap * (row.size - 1)
+
+/** Le texte de la pastille. */
+@Composable
+fun profileLabelStyle(): TextStyle =
+    MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+
 /**
- * La pastille du point courant, une ligne par info, posee par [ProfileStyleMath.labelSpot] : jamais sous
- * la courbe ni sur le rond du curseur en ([markerX], [markerY]), quitte a deborder du dessin vers le haut.
- * Faute de place, le rond est redessine par-dessus : la position reste visible.
+ * La hauteur a laisser libre au-dessus d'un graphique pour sa pastille, large de [maxWidth] pixels au plus.
+ *
+ * [reference] est ce que dit la pastille en un point quelconque : la place se reserve avant meme que le
+ * curseur soit pose, et le panneau ne saute pas quand il l'est. [infos], celles du curseur.
+ */
+@Composable
+fun profileLabelStripHeight(reference: List<String>, infos: List<String>?, maxWidth: Float): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = profileLabelStyle()
+    return with(LocalDensity.current) {
+        val height = maxOf(
+            measureProfileLabel(measurer, reference, style, maxWidth)?.height ?: 0f,
+            measureProfileLabel(measurer, infos.orEmpty(), style, maxWidth)?.height ?: 0f,
+        )
+        height.toDp() + ProfileLabelGap + ProfileLabelTopMargin
+    }
+}
+
+/**
+ * La pastille du point courant, AU-DESSUS du graphique, hors de son cadre : quels que soient l'echelle et le
+ * relief, elle ne cache ni la courbe ni le rond du curseur. La ligne du curseur monte jusqu'a elle, depuis
+ * [plotTop]. L'appelant lui laisse la place (cf. [profileLabelStripHeight]).
  */
 fun DrawScope.drawProfilePastille(
-    lines: List<TextLayoutResult>, markerX: Float, markerY: Float, curve: List<Offset>, plotLeft: Float, plotRight: Float,
+    label: ProfileLabel, markerX: Float, plotTop: Float, plotLeft: Float, plotRight: Float,
     color: Color, colors: ProfileColors,
 ) {
-    if (lines.isEmpty()) return
-    val padding = 6.dp.toPx()
-    val boxWidth = lines.maxOf { it.size.width } + 2 * padding
-    val boxHeight = lines.sumOf { it.size.height }.toFloat() + 4.dp.toPx()
-    val spot = ProfileStyleMath.labelSpot(
-        markerX, curve, plotLeft, plotRight, boxWidth, boxHeight, ProfileLabelOverflow.toPx(), 8.dp.toPx(),
-        markerY = markerY, markerRadiusPx = (CursorDotRadius + CursorDotStroke / 2).toPx(),
-    )
+    val bottom = -ProfileLabelGap.toPx()
+    val top = bottom - label.height
+    val left = ProfileStyleMath.labelLeft(markerX, label.width, plotLeft, plotRight)
+    drawLine(colors.marker, Offset(markerX, bottom), Offset(markerX, plotTop), strokeWidth = 1.5.dp.toPx())
     val corner = CornerRadius(7.dp.toPx())
-    drawRoundRect(colors.surface.copy(alpha = 0.95f), Offset(spot.left, spot.top), Size(boxWidth, boxHeight), corner)
-    drawRoundRect(color.copy(alpha = 0.6f), Offset(spot.left, spot.top), Size(boxWidth, boxHeight), corner, style = Stroke(1f))
-    var y = spot.top + 2.dp.toPx()
-    lines.forEach { line ->
-        drawText(line, topLeft = Offset(spot.left + (boxWidth - line.size.width) / 2, y))
-        y += line.size.height
+    val box = Size(label.width, label.height)
+    drawRoundRect(colors.surface.copy(alpha = 0.95f), Offset(left, top), box, corner)
+    drawRoundRect(color.copy(alpha = 0.6f), Offset(left, top), box, corner, style = Stroke(1f))
+    val gap = ProfileLabelInfoGap.toPx()
+    var y = top + 2.dp.toPx()
+    label.rows.forEach { row ->
+        var x = left + (label.width - rowWidth(row, gap)) / 2
+        row.forEach { text ->
+            drawText(text, topLeft = Offset(x, y))
+            x += text.size.width + gap
+        }
+        y += row.maxOf { it.size.height }
     }
-    val dotReach = (CursorDotRadius + CursorDotStroke / 2).toPx()
-    val covered = markerX + dotReach > spot.left && markerX - dotReach < spot.left + boxWidth &&
-        markerY + dotReach > spot.top && markerY - dotReach < spot.top + boxHeight
-    if (covered) drawProfileCursorDot(markerX, markerY, color, colors)
 }

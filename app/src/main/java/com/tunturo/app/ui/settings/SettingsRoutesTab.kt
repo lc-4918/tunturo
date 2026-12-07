@@ -332,9 +332,7 @@ import kotlinx.coroutines.launch
             CardAction(stringResource(R.string.action_reset_defaults)) {
                 vm.save(cur.copy(
                     profileSmoothingM = 5,
-                    profileVerticalScale = ProfileScale.store(
-                        ProfileScale.Vertical(ProfileScale.Mode.CAP, ProfileScale.DEFAULT_CAP),
-                    ),
+                    profileVerticalScale = ProfileScale.store(ProfileScale.DEFAULT),
                 ))
             }
         }

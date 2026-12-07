@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -431,6 +432,13 @@ fun Dashboard(
     profileGrid: Boolean = true,
     /** Le reglage "Statistiques du point courant" : la pastille du profil du suivi. */
     cursorInfosCsv: String = "dist,ele,slope",
+    /** Le reglage "Echelle verticale" des profils. */
+    profileVerticalScale: String = "",
+    /**
+     * Le point vise sur le profil du suivi, en metres depuis le debut de la trace dans son sens
+     * d'enregistrement ; null quand le curseur est sur la position, le profil ferme ou le panneau parti.
+     */
+    onTrackCursor: (Double?) -> Unit = {},
 ) {
     var confirmReset by remember { mutableStateOf(false) }
     val following = trackName != null && progress != null
@@ -451,6 +459,12 @@ fun Dashboard(
     // Celui du compteur garde son zoom quand la sortie s'allonge : un point de plus tous les 25 m.
     val tripProfileState = rememberDashboardProfileState(Unit)
     val trackProfileState = rememberDashboardProfileState(shownTrack)
+
+    val pointedTrackM = trackProfileState.cursor.takeIf { following && layout.open == DashboardOpenProfile.TRACK }
+        ?.let { if (direction < 0) DashboardProfileMath.mirroredX(trackSamples, it) else it }
+    val currentOnTrackCursor by rememberUpdatedState(onTrackCursor)
+    LaunchedEffect(pointedTrackM) { currentOnTrackCursor(pointedTrackM) }
+    DisposableEffect(Unit) { onDispose { currentOnTrackCursor(null) } }
 
     val sheet = remember { DetentSheetState() }
     /*
@@ -528,8 +542,8 @@ fun Dashboard(
                     }
                     AnimatedVisibility(layout.open == DashboardOpenProfile.TRIP, enter = blockEnter, exit = blockExit) {
                         DashboardProfile(tripProfile, scheme.primary, imperial, tripProfileState,
-                            Modifier.padding(vertical = 14.dp).testTag("dashboard_trip_profile"),
-                            grid = profileGrid, cursorInfosCsv = cursorInfosCsv)
+                            Modifier.testTag("dashboard_trip_profile"),
+                            grid = profileGrid, cursorInfosCsv = cursorInfosCsv, verticalScale = profileVerticalScale)
                     }
                 }
             }
@@ -562,8 +576,9 @@ fun Dashboard(
                         }
                         AnimatedVisibility(layout.open == DashboardOpenProfile.TRACK, enter = blockEnter, exit = blockExit) {
                             DashboardProfile(shownTrack, trackColor.takeOrElse(scheme.primary), imperial, trackProfileState,
-                                Modifier.padding(vertical = 14.dp).testTag("dashboard_track_profile"),
-                                positionX = shownPosition, grid = profileGrid, cursorInfosCsv = cursorInfosCsv)
+                                Modifier.testTag("dashboard_track_profile"),
+                                positionX = shownPosition, grid = profileGrid, cursorInfosCsv = cursorInfosCsv,
+                                verticalScale = profileVerticalScale)
                         }
                     }
                 }

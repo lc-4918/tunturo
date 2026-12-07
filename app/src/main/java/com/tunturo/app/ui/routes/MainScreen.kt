@@ -723,6 +723,17 @@ fun MainScreen(
         gpsMarkerSizeDp = gpsMarkerSizeDp,
         currentPosition = markerPosition,
     )
+    // Avant ProfileCursorEffects : le point du suivi s'efface avant que le profil qui s'ouvre pose le sien.
+    var followCursorM by remember { mutableStateOf<Double?>(null) }
+    FollowCursorEffects(
+        controller = controller,
+        location = location,
+        styleTick = styleTick,
+        cursorM = followCursorM,
+        samples = followed?.samples,
+        topCoverPx = statusBarTopPx,
+        bottomCoverPx = insets.dashboardPx,
+    )
     ProfileCursorEffects(
         controller = controller,
         // Hors du profil, le point n'est plus pose sur la carte ; il y revient avec le profil.
@@ -1510,6 +1521,8 @@ fun MainScreen(
                         onCoverTop = { insets.dashboardCoverTopPx = it },
                         profileGrid = settings.profileGrid,
                         cursorInfosCsv = settings.cursorInfos,
+                        profileVerticalScale = settings.profileVerticalScale,
+                        onTrackCursor = { followCursorM = it },
                     )
                     DisposableEffect(Unit) { onDispose { insets.dashboardPx = 0; insets.dashboardCoverTopPx = null } }
                 }

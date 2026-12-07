@@ -24,7 +24,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.Sample
@@ -59,8 +58,6 @@ private class ProfileDrawCache {
     // aire en degrade (pentes inactives) : un seul chemin, peint au degrade de la couleur du trait.
     var areaPath: Path? = null
     var xTickPositions: List<Float> = emptyList()
-    var plotTop: Float = 0f
-    var baseY: Float = 0f
     var linePath: Path = Path()
 }
 
@@ -92,8 +89,8 @@ fun ElevationProfile(
     // Marge (px) dont on rentre le dernier label de l'axe X, pour dégager la courbure de l'angle bas-droit
     // de l'écran. 0 si l'écran n'a pas d'angle arrondi (détecté par l'appelant via l'API RoundedCorner).
     lastLabelInsetPx: Float = 0f,
-    // Échelle verticale, telle qu'elle est réglée : plafond d'exagération, mètres par centimètre, ou
-    // exagération fixe (cf. ProfileScale). C'est elle qui décide de ce que l'axe couvre, de la hauteur
+    // Échelle verticale, telle qu'elle est réglée : plafond d'exagération, ou mètres par
+    // centimètre (cf. ProfileScale). C'est elle qui décide de ce que l'axe couvre, de la hauteur
     // que le dessin occupe, et des graduations.
     verticalScale: String = "",
     // Zoom par pincement et double-tap, facultatif : seul le profil du planificateur l'utilise, celui
@@ -104,8 +101,9 @@ fun ElevationProfile(
     // Appui simple, facultatif : remplace le deplacement du curseur au tap. La bande du planificateur s'en
     // sert pour ouvrir le profil en grand (cf. PlannerViewer) ; le glissement, lui, deplace toujours le curseur.
     onTap: ((Double) -> Unit)? = null,
-    // La pastille du point courant, une info par ligne (cf. cursorInfos), ou null pour n'en montrer
-    // aucune : le petit profil du calcul d'itineraire n'a que le curseur.
+    // La pastille du point courant (cf. cursorInfos), au-dessus du graphique, ou null pour n'en montrer
+    // aucune : le petit profil du calcul d'itineraire n'a que le curseur. L'appelant lui laisse la place
+    // (cf. profileLabelStripHeight).
     cursorLabel: List<String>? = null,
 ) {
     if (samples.size < 2) return
@@ -114,27 +112,23 @@ fun ElevationProfile(
     val gridColor = if (gridColor == Color.Unspecified) colors.grid else gridColor
     val textColor = if (textColor == Color.Unspecified) colors.axisText else textColor
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.marker, fontSize = 12.sp)
+    val labelStyle = profileLabelStyle()
     val minX = samples.first().x; val maxX = samples.last().x
     val minZ = stats.min; val maxZ = stats.max
     val spanX = (maxX - minX).coerceAtLeast(1.0)
-    val spanZ = (maxZ - minZ).coerceAtLeast(1.0)
     val vertical = remember(verticalScale) { ProfileScale.parse(verticalScale) }
     val padLpx = padL(axisFontSp)
-
-    /** L'abscisse visee par un doigt pose a [px] : la position exacte sous le doigt, sans se rabattre sur
-     *  l'echantillon le plus proche. */
-    fun xAt(px: Float, w: Float): Double {
-        val rel = ((px - padLpx) / (w - padLpx - padR)).coerceIn(0f, 1f)
-        return minX + rel * spanX
-    }
-
-    val cache = remember { ProfileDrawCache() }
-    val labelPaint = remember { Paint().apply { isAntiAlias = true } }
 
     /** Fraction horizontale d'une abscisse ecran, dans la zone de trace (hors marges d'axes). */
     fun fractionAt(px: Float, w: Float): Float =
         ((px - padLpx) / (w - padLpx - padR)).coerceIn(0f, 1f)
+
+    /** L'abscisse visee par un doigt pose a [px] : la position exacte sous le doigt, sans se rabattre sur
+     *  l'echantillon le plus proche. */
+    fun xAt(px: Float, w: Float): Double = minX + fractionAt(px, w) * spanX
+
+    val cache = remember { ProfileDrawCache() }
+    val labelPaint = remember { Paint().apply { isAntiAlias = true } }
 
     /*
      * Rappels et convertisseurs lus a travers rememberUpdatedState, et detecteurs cles sur Unit.
@@ -184,22 +178,17 @@ fun ElevationProfile(
                 }
             )
     ) {
-        val padBpx = axisFontSp.sp.toPx() + 12f
         val w = size.width; val h = size.height
-        val plotW = w - padLpx - padR; val plotHMax = h - padT - padBpx
-        // Échelle horizontale (px/m). Échelle verticale (px/m) : Auto (<=0) remplit la hauteur (plotH/spanZ) ;
-        // sinon échelle absolue = cmPx / (m par cm), bornée par le remplissage pour ne pas déborder du cadre.
-        // Dans les deux cas le profil est ancré sur la ligne de base (minZ en bas) ; à échelle fixe fine il
-        // n'occupe alors qu'une partie de la hauteur (relief honnête, pas étiré).
+        // Ce que l'axe couvre, la taille du dessin et les graduations : tout vient de la même règle,
+        // éprouvée hors d'Android (cf. ProfileScale). L'appelant a déjà réduit le panneau à la hauteur
+        // rendue (cf. profileChartHeight) ; dans un cadre plus haut, le dessin s'appuie sur le bas.
+        val plotW = w - padLpx - padR
+        val baseY = h - (axisFontSp.sp.toPx() + 12f)
         val cmPx = (160f / 2.54f).dp.toPx()      // 1 cm physique en px (dp de base = 1/160 pouce)
-        val xScale = plotW / spanX
-        // Ce que l'axe couvre, la hauteur que le dessin prend, et les graduations : tout vient de la même
-        // règle, éprouvée hors d'Android (cf. ProfileScale). Sous un plafond d'exagération, la hauteur
-        // rendue est plus petite que celle disponible - c'est le panneau qui se réduit, pas l'axe qui
-        // s'envole (l'appelant l'a déjà mesurée, cf. profileChartHeightPx).
-        val win = ProfileScale.window(vertical, minZ, maxZ, spanX, plotW, plotHMax, cmPx)
+        val win = ProfileScale.window(vertical, minZ, maxZ, spanX, plotW, baseY - padT, cmPx)
         val plotH = win.heightPx
-        val baseY = padT + plotH
+        val xScale = plotW / spanX
+        val plotTop = baseY - plotH
         val yScale = plotH / win.spanZ
         fun sx(x: Double) = padLpx + ((x - minX) * xScale).toFloat()
         fun sy(z: Double) = baseY - ((z - win.minZ) * yScale).toFloat()
@@ -216,23 +205,20 @@ fun ElevationProfile(
             val xLabels = ArrayList<Triple<String, Float, Float>>()
             // Les graduations viennent de l'échelle : des altitudes RONDES, et non les bornes de la
             // trace - "1 149 m" en haut d'un axe n'apprend rien de plus que "1 200 m", et coûte une
-            // lecture. Celles qui ne tiendraient pas dans la hauteur sont sautées une sur deux.
-            val hauteurLabel = axisFontSp.sp.toPx() * 2.2f
-            val saut = if (win.ticks.size > 1) {
-                val ecart = plotH / (win.ticks.size - 1)
-                if (ecart >= hauteurLabel) 1 else (hauteurLabel / ecart).toInt().coerceAtLeast(1)
-            } else 1
+            // lecture. Celles qui ne tiendraient pas dans la hauteur sont sautées.
+            val tickSpacing = if (win.ticks.size > 1) sy(win.ticks[0]) - sy(win.ticks[1]) else 0f
+            val labelled = ProfileStyleMath.labelledTicks(win.ticks.size, tickSpacing, axisFontSp.sp.toPx() * 1.5f).toSet()
             win.ticks.forEachIndexed { i, z ->
                 val y = sy(z)
                 if (grid) gridLines.add(Offset(padLpx, y) to Offset(padLpx + plotW, y))
-                if (i % saut == 0 || i == win.ticks.lastIndex) {
+                if (i in labelled) {
                     yLabels.add(Triple("${z.roundToInt()}", padLpx - 5f, y + axisFontSp.sp.toPx() / 3f))
                 }
             }
             val xTicks = 4
             for (i in 0..xTicks) {
                 val xVal = minX + spanX * i / xTicks; val x = sx(xVal)
-                if (grid && i in 1 until xTicks) gridLines.add(Offset(x, padT) to Offset(x, baseY))
+                if (grid && i in 1 until xTicks) gridLines.add(Offset(x, plotTop) to Offset(x, baseY))
                 xLabels.add(Triple(fmtKm((xVal - minX) / 1000.0), x, baseY + axisFontSp.sp.toPx() + 6f))
             }
 
@@ -249,8 +235,6 @@ fun ElevationProfile(
                 }
             }
             cache.xTickPositions = (0..xTicks).map { sx(minX + spanX * it / xTicks) }
-            cache.plotTop = padT
-            cache.baseY = baseY
             cache.linePath = Path().apply {
                 moveTo(sx(samples.first().x), sy(samples.first().z)); samples.forEach { lineTo(sx(it.x), sy(it.z)) }
             }
@@ -282,7 +266,7 @@ fun ElevationProfile(
         drawXTicks(cache.xTickPositions, baseY, colors.copy(axisText = axisColor))
 
         cache.areaRuns.forEach { (path, col) -> drawPath(path, col) }
-        cache.areaPath?.let { drawPath(it, profileAreaBrush(lineColor, padT, baseY)) }
+        cache.areaPath?.let { drawPath(it, profileAreaBrush(lineColor, plotTop, baseY)) }
         drawProfileLine(cache.linePath, lineColor)
 
         // Le curseur ne se dessine que s'il tombe dans la fenetre affichee : zoome sur une portion, un
@@ -291,19 +275,10 @@ fun ElevationProfile(
         cursorX?.takeIf { it in minX..maxX }?.let { cxVal ->
             TrackMath.sampleAt(samples, cxVal)?.let { s ->
                 val cx = sx(s.x); val cy = sy(s.z)
-                drawProfileCursor(cx, cy, padT, baseY, lineColor, colors)
-                if (!cursorLabel.isNullOrEmpty()) {
-                    val lines = cursorLabel.mapIndexed { i, text ->
-                        measurer.measure(text, if (i == 0) labelStyle.copy(fontWeight = FontWeight.Bold) else labelStyle)
-                    }
-                    // La courbe pres du curseur suffit : la pastille ne s'en eloigne pas.
-                    val reach = lines.maxOf { it.size.width } + 40.dp.toPx()
-                    val curve = samples.mapNotNull { p ->
-                        val px = sx(p.x)
-                        if (px < cx - reach || px > cx + reach) null else Offset(px, sy(p.z))
-                    }
-                    drawProfilePastille(lines, cx, cy, curve, padLpx, padLpx + plotW, lineColor, colors)
-                }
+                val plotRight = padLpx + plotW
+                measureProfileLabel(measurer, cursorLabel.orEmpty(), labelStyle, plotRight - padLpx)
+                    ?.let { drawProfilePastille(it, cx, plotTop, padLpx, plotRight, lineColor, colors) }
+                drawProfileCursor(cx, cy, plotTop, baseY, lineColor, colors)
             }
         }
 
@@ -383,3 +358,6 @@ internal fun profileChartHeight(
         ).toDp().coerceIn(0.dp, maxHeight)
     }
 }
+
+/** La largeur offerte a la pastille d'un graphe large de [widthPx] : sa zone de trace. */
+internal fun profileLabelMaxWidth(widthPx: Int, axisFontSp: Int): Float = widthPx - padL(axisFontSp) - padR

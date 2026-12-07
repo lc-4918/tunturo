@@ -55,7 +55,8 @@ import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.ui.geocode.GeocodeBubble
 import com.tunturo.app.ui.profile.ElevationProfile
-import com.tunturo.app.ui.profile.ProfileLabelOverflow
+import com.tunturo.app.ui.profile.profileLabelMaxWidth
+import com.tunturo.app.ui.profile.profileLabelStripHeight
 import com.tunturo.app.ui.profile.SlopeLegend
 import com.tunturo.app.ui.profile.TrackInfoColumns
 import com.tunturo.app.ui.profile.cursorInfos
@@ -96,10 +97,10 @@ internal fun ProfileZoomButton(
 internal val ProfileTitleGap = 4.dp
 
 /**
- * Air entre les infos de la trace et le graphique : la pastille du point courant peut deborder du dessin
- * vers le haut (cf. ProfileLabelOverflow), et elle ne doit pas recouvrir les infos.
+ * Air entre les infos de la trace et ce qui tient lieu de graphique : les surfaces, les voies, l'attente.
+ * Au-dessus du graphique, c'est la place de la pastille (cf. profileLabelStripHeight).
  */
-internal val ProfileGraphGap = ProfileLabelOverflow + 4.dp
+internal val ProfileGraphGap = 18.dp
 
 /** Avertissement affiché à la place du tracé quand la trace n'a aucune altitude : 80 % de la largeur et
  *  50 % de la hauteur de la zone de dessin, centré dedans. */
@@ -383,8 +384,8 @@ internal fun BoxScope.ProfilePanelLayer(
                     modifier = Modifier.fillMaxWidth().testTag(PROFILE_TITLE_INFOS_TAG),
                 )
             }
-            Spacer(Modifier.height(ProfileGraphGap))
             if (viewer != PlannerViewer.PROFILE) {
+                Spacer(Modifier.height(ProfileGraphGap))
                 waysContent()
                 Spacer(Modifier.height(Spacing.m))
             } else
@@ -396,7 +397,12 @@ internal fun BoxScope.ProfilePanelLayer(
                     constraints.maxWidth, ProfileChartMaxHeight, settings.profAxisFont,
                 )
             } else ProfileChartMaxHeight
-            Box(Modifier.fillMaxWidth().height(hauteurGraphe), contentAlignment = Alignment.Center) {
+            // La place de la pastille, au-dessus du graphique : reservee curseur pose ou non.
+            val labelStrip = windowSamples?.lastOrNull()?.let { last ->
+                profileLabelStripHeight(pointInfos(last).map { it.value }, pastille,
+                    profileLabelMaxWidth(constraints.maxWidth, settings.profAxisFont))
+            } ?: ProfileGraphGap
+            Box(Modifier.fillMaxWidth().padding(top = labelStrip).height(hauteurGraphe), contentAlignment = Alignment.Center) {
                 // Trace sans altitude : le profil serait une ligne plate et muette. On le remplace par un
                 // avertissement, plutôt que de laisser croire à un parcours plat.
                 if (shown != null && !shown.hasZ && !loading) {

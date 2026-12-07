@@ -65,9 +65,13 @@ import com.tunturo.app.ui.profile.drawProfilePastille
 import com.tunturo.app.ui.profile.drawXTicks
 import com.tunturo.app.ui.profile.profileAreaBrush
 import com.tunturo.app.ui.profile.profileColors
+import com.tunturo.app.ui.profile.measureProfileLabel
+import com.tunturo.app.ui.profile.profileLabelStripHeight
+import com.tunturo.app.ui.profile.profileLabelStyle
+import com.tunturo.app.domain.geo.ProfileScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.tunturo.app.ui.profile.profileDistanceLabel
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** La portion affichee d'un profil, en metres depuis le debut de la trace. */
@@ -81,9 +85,6 @@ data class ProfileWindow(val start: Double, val end: Double) {
  * faute y est muette - un zoom qui derive sous les doigts, une etiquette posee sur la courbe.
  */
 object DashboardProfileMath {
-
-    /** Pas des graduations d'altitude, les plus fins d'abord. */
-    private val TickSteps = listOf(5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0)
 
     /**
      * La portion vue, en metres, pour la fenetre de zoom [range] - des indices d'echantillons, comme les
@@ -106,19 +107,23 @@ object DashboardProfileMath {
     }
 
     /**
-     * Les graduations d'altitude, de [minZ] a [maxZ] : des valeurs rondes, quatre intervalles au plus. La
-     * premiere est sous le point le plus bas, la derniere au-dessus du plus haut. Elles valent pour toute
-     * la trace : le zoom ne les change pas, et une montee garde sa pente a l'oeil.
+     * La fenetre du graphe pour les echantillons vus [visible], a l'echelle reglee (cf. ProfileScale) : celle
+     * de la portion montree, comme sur les autres profils, pour que le zoom en montre le relief.
+     *
+     * En imperial, tout est compte en pieds - altitudes, distance, metres par centimetre -, et les
+     * graduations y sont rondes. Le rapport entre les axes n'en change pas. Altitudes rendues en metres.
      */
-    fun ticks(minZ: Double, maxZ: Double): List<Double> {
-        val low = minOf(minZ, maxZ)
-        val high = maxOf(minZ, maxZ, low + 1.0)
-        val margin = (high - low) * 0.1
-        val step = TickSteps.firstOrNull { ceil((high + margin) / it) - floor((low - margin) / it) <= 4 } ?: TickSteps.last()
-        val first = floor((low - margin) / step) * step
-        val last = ceil((high + margin) / step) * step
-        val count = ((last - first) / step).roundToInt()
-        return (0..count).map { first + it * step }
+    fun scaleWindow(
+        visible: List<Sample>, vertical: ProfileScale.Vertical, unitFactor: Double,
+        widthPx: Float, heightPx: Float, pxPerCm: Float,
+    ): ProfileScale.Window {
+        val scaled = if (vertical.mode == ProfileScale.Mode.M_PER_CM) vertical.copy(value = vertical.value * unitFactor) else vertical
+        val window = ProfileScale.window(
+            scaled, visible.minOf { it.z } * unitFactor, visible.maxOf { it.z } * unitFactor,
+            (visible.last().x - visible.first().x) * unitFactor, widthPx, heightPx, pxPerCm,
+        )
+        return window.copy(minZ = window.minZ / unitFactor, maxZ = window.maxZ / unitFactor,
+            ticks = window.ticks.map { it / unitFactor })
     }
 
     /**
@@ -157,6 +162,8 @@ internal fun rememberDashboardProfileState(key: Any?): DashboardProfileState = r
 /** Hauteur du profil, fond gris compris. */
 private val ProfileHeight = 110.dp
 
+/** Air sous le profil, et au-dessus quand il n'a pas de pastille. */
+private val ProfileMargin = 14.dp
 
 /**
  * Le profil altimetrique du tableau de bord.
@@ -169,6 +176,8 @@ private val ProfileHeight = 110.dp
  * Avec une position, le curseur se deplace : un doigt pose ou glisse sur le profil l'y amene, et
  * l'etiquette donne le kilometre et l'altitude du point vise. La partie attenuee reste celle reellement
  * parcourue. "Ma position" ramene le curseur sur la position.
+ *
+ * L'etiquette se tient au-dessus du graphique, dans une bande reservee (cf. profileLabelStripHeight).
  *
  * Il se zoome comme le profil d'une trace (cf. ProfileZoom) : ecarter les doigts, ou double-tap pour
  * grossir au point touche ; zoome, le bouton de la vue entiere y ramene. Le curseur sorti de la vue, une
@@ -188,6 +197,8 @@ internal fun DashboardProfile(
     grid: Boolean = true,
     /** Le reglage "Statistiques du point courant" : ce que dit la pastille (cf. cursorInfos). */
     cursorInfosCsv: String = "dist,ele",
+    /** Le reglage "Echelle verticale" (cf. ProfileScale). */
+    verticalScale: String = "",
 ) {
     if (samples.size < 2) return
     val scheme = MaterialTheme.colorScheme
@@ -198,13 +209,14 @@ internal fun DashboardProfile(
     val movable = positionX != null
     val view = DashboardProfileMath.viewOf(samples, zoom)
     val unitFactor = if (imperial) 3.28084 else 1.0
-    val ticks = remember(samples, imperial) {
-        DashboardProfileMath.ticks(samples.minOf { it.z } * unitFactor, samples.maxOf { it.z } * unitFactor)
-            .map { it / unitFactor }
+    val vertical = remember(verticalScale) { ProfileScale.parse(verticalScale) }
+    val visible = remember(samples, zoom) {
+        zoom?.let { samples.subList(it.first.coerceIn(0, samples.lastIndex), it.last.coerceIn(0, samples.lastIndex) + 1) } ?: samples
     }
+    val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val axisStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant, fontSize = 10.sp)
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = scheme.onSurface, fontSize = 12.sp)
+    val labelStyle = profileLabelStyle()
     val total by rememberUpdatedState(samples.size)
     val currentView by rememberUpdatedState(view)
     val currentMovable by rememberUpdatedState(movable)
@@ -215,7 +227,12 @@ internal fun DashboardProfile(
         cursorInfos(point, cursorInfosCsv, imperial).map { it.value }
     }
 
-    Box(modifier.fillMaxWidth().height(ProfileHeight)) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val labelStrip = if (!movable) ProfileMargin else profileLabelStripHeight(
+        cursorInfos(samples.last(), cursorInfosCsv, imperial).map { it.value }, pastille,
+        with(density) { plotWidth(constraints.maxWidth.toFloat()) },
+    )
+    Box(Modifier.padding(top = labelStrip, bottom = ProfileMargin).then(modifier).fillMaxWidth().height(ProfileHeight)) {
         Canvas(
             Modifier.fillMaxWidth().height(ProfileHeight)
                 // Les gestes du profil d'une trace (cf. ElevationProfile) : le double-tap grossit au point
@@ -223,26 +240,31 @@ internal fun DashboardProfile(
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { offset ->
-                            if (currentMovable) cursor = xAt(offset.x, size.width.toFloat(), currentView)
+                            if (currentMovable) cursor = xAt(offset.x, plotWidth(size.width.toFloat()), currentView)
                         },
                         onDoubleTap = { offset ->
-                            zoom = ProfileZoom.window(zoom, total, 2f, fractionAt(offset.x, size.width.toFloat()))
+                            zoom = ProfileZoom.window(zoom, total, 2f, fractionAt(offset.x, plotWidth(size.width.toFloat())))
                         },
                     )
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures(panZoomLock = false) { centroid, _, scale, _ ->
-                        val width = size.width.toFloat()
+                        val width = plotWidth(size.width.toFloat())
                         if (scale != 1f) zoom = ProfileZoom.window(zoom, total, scale, fractionAt(centroid.x, width))
                         else if (currentMovable) cursor = xAt(centroid.x, width, currentView)
                     }
                 },
         ) {
+            val scaleWindow = DashboardProfileMath.scaleWindow(
+                visible, vertical, unitFactor, plotWidth(size.width),
+                (ProfileHeight - PadTopDp.dp - PadBottomDp.dp).toPx(), (160f / 2.54f).dp.toPx(),
+            )
             drawProfile(
-                samples, view, ticks, positionX, markerX, color, imperial, unitFactor, grid, pastille, colors,
+                samples, view, scaleWindow, positionX, markerX, color, imperial, unitFactor, grid, pastille, colors,
                 measurer = measurer, axisStyle = axisStyle, labelStyle = labelStyle,
             )
         }
+    }
     }
 }
 
@@ -310,34 +332,34 @@ private const val PadBottomDp = 18f
 private fun androidx.compose.ui.unit.Density.plotWidth(width: Float): Float =
     (width - (PadLeftDp + PadRightDp) * density).coerceAtLeast(1f)
 
-private fun androidx.compose.ui.unit.Density.fractionAt(px: Float, width: Float): Float =
-    ((px - PadLeftDp * density) / plotWidth(width)).coerceIn(0f, 1f)
+private fun androidx.compose.ui.unit.Density.fractionAt(px: Float, plotWidth: Float): Float =
+    ((px - PadLeftDp * density) / plotWidth.coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-private fun androidx.compose.ui.unit.Density.xAt(px: Float, width: Float, view: ProfileWindow): Double {
-    val fraction = ((px - PadLeftDp * density) / plotWidth(width)).coerceIn(0f, 1f)
-    return view.start + fraction * view.span
-}
+private fun androidx.compose.ui.unit.Density.xAt(px: Float, plotWidth: Float, view: ProfileWindow): Double =
+    view.start + fractionAt(px, plotWidth) * view.span
 
 private fun DrawScope.drawProfile(
-    samples: List<Sample>, view: ProfileWindow, ticks: List<Double>, positionX: Double?, markerPosition: Double?, color: Color,
+    samples: List<Sample>, view: ProfileWindow, window: ProfileScale.Window, positionX: Double?, markerPosition: Double?, color: Color,
     imperial: Boolean, unitFactor: Double, grid: Boolean, pastille: List<String>?, colors: ProfileColors,
     measurer: androidx.compose.ui.text.TextMeasurer, axisStyle: TextStyle, labelStyle: TextStyle,
 ) {
     val left = PadLeftDp.dp.toPx()
     val right = size.width - PadRightDp.dp.toPx()
-    val top = PadTopDp.dp.toPx()
+    // Le dessin s'appuie sur le bas : une echelle qui ne remplit pas la hauteur laisse la place au-dessus.
     val baseY = size.height - PadBottomDp.dp.toPx()
-    val low = ticks.first()
-    val high = ticks.last()
+    val top = baseY - window.heightPx
+    val ticks = window.ticks
     fun sx(x: Double) = left + ((x - view.start) / view.span * (right - left)).toFloat()
-    fun sy(z: Double) = baseY - ((z - low) / (high - low) * (baseY - top)).toFloat()
+    fun sy(z: Double) = baseY - ((z - window.minZ) / window.spanZ * window.heightPx).toFloat()
 
     drawProfileBackground(colors)
     // Les altitudes a gauche, toujours ; leurs lignes, si le reglage "Grille" les demande.
     ProfileStyleMath.gridLines(ticks, grid).forEach { z ->
         drawLine(colors.grid, Offset(left, sy(z)), Offset(right, sy(z)), strokeWidth = 1f)
     }
-    ticks.forEach { z ->
+    val tickSpacing = if (ticks.size > 1) sy(ticks[0]) - sy(ticks[1]) else 0f
+    ProfileStyleMath.labelledTicks(ticks.size, tickSpacing, axisStyle.fontSize.toPx() * 1.5f).forEach { i ->
+        val z = ticks[i]
         val text = measurer.measure("${(z * unitFactor).roundToInt()}", axisStyle)
         drawText(text, topLeft = Offset(left - 4.dp.toPx() - text.size.width, sy(z) - text.size.height / 2f))
     }
@@ -394,11 +416,9 @@ private fun DrawScope.drawProfile(
     if (markerPosition == null) return
     if (inside) {
         val markerY = sy(FollowProgressMath.altitudeAt(samples, markerPosition))
+        measureProfileLabel(measurer, pastille.orEmpty(), labelStyle, right - left)
+            ?.let { drawProfilePastille(it, markerX, top, left, right, color, colors) }
         drawProfileCursor(markerX, markerY, top, baseY, color, colors)
-        val lines = pastille.orEmpty().mapIndexed { i, text ->
-            measurer.measure(text, if (i == 0) labelStyle.copy(fontWeight = FontWeight.Bold) else labelStyle)
-        }
-        drawProfilePastille(lines, markerX, markerY, points, left, right, color, colors)
     } else {
         // Le curseur hors de la vue : une fleche au bord, et la distance qui l'en separe.
         val before = markerPosition < view.start

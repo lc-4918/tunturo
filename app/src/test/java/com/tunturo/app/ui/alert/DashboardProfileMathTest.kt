@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.alert
 
+import com.tunturo.app.domain.geo.ProfileScale
 import com.tunturo.app.domain.model.Sample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,14 +25,12 @@ class DashboardProfileMathTest {
         assertEquals(0..9, DashboardProfileMath.centerIndices(40..49, 100, 1))
     }
 
-    /** Des graduations rondes, quatre intervalles au plus, qui encadrent la trace. */
-    @Test fun `les graduations sont rondes et encadrent la trace`() {
-        val ticks = DashboardProfileMath.ticks(212.0, 958.0)
-        assertTrue("au plus quatre intervalles", ticks.size in 2..5)
-        assertTrue(ticks.first() <= 212.0 && ticks.last() >= 958.0)
-        val step = ticks[1] - ticks[0]
-        ticks.zipWithNext().forEach { (a, b) -> assertEquals(step, b - a, 1e-9) }
-        ticks.forEach { assertEquals(0.0, it % step, 1e-9) }
+    /** "1 cm = 300 m" reste trois cents metres, meme affiche en pieds. */
+    @Test fun `en imperial, l'echelle est tenue et les graduations rondes en pieds`() {
+        val samples = listOf(sample(0.0, 200.0), sample(20_000.0, 500.0))
+        val window = DashboardProfileMath.scaleWindow(samples, ProfileScale.DEFAULT, 3.28084, 800f, 900f, 160f)
+        assertEquals(300.0, window.spanZ / (window.heightPx / 160f), 0.1)
+        window.ticks.forEach { assertEquals(0.0, Math.IEEEremainder(it * 3.28084, 50.0), 1e-6) }
     }
 
     /** A l'envers, le profil se lit dans le sens de la marche : l'arrivee est a gauche. */

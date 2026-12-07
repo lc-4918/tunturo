@@ -12,6 +12,7 @@ import com.tunturo.app.data.db.LayerEntity
 import com.tunturo.app.data.db.ProviderEntity
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.domain.geo.TrackCursor
+import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.domain.model.GpsMarkerStyle
@@ -101,6 +102,47 @@ internal fun MapOverlayEffects(
     // reposé avec la dernière position connue, sans attendre que le capteur en donne une nouvelle.
     LaunchedEffect(gpsMarker, gpsMarkerColor, gpsMarkerSizeDp, styleTick) {
         controller.setUserMarker(gpsMarker, gpsMarkerColor, gpsMarkerSizeDp)
+    }
+}
+
+/**
+ * Le point vise sur le profil du suivi (tableau de bord), pose sur la carte comme celui du profil d'une trace.
+ *
+ * Deplacer le curseur vaut un geste sur la carte : le recentrage automatique se tait, puis revient sur la
+ * position (cf. MapFollow). Le point, lui, reste pose.
+ */
+@Composable
+internal fun FollowCursorEffects(
+    controller: MapController,
+    location: LocationControls,
+    styleTick: Int,
+    /** En metres depuis le debut de la trace suivie, ou null : rien a montrer. */
+    cursorM: Double?,
+    samples: List<Sample>?,
+    topCoverPx: Int,
+    bottomCoverPx: Int,
+) {
+    val point = remember(cursorM, samples) {
+        if (cursorM == null || samples == null) null else TrackMath.sampleAt(samples, cursorM)
+    }
+    // Retire seulement quand il y en AVAIT un : le repere est partage avec les autres profils.
+    var posed by remember { mutableStateOf(false) }
+    LaunchedEffect(point, styleTick) {
+        if (point != null) {
+            controller.setCursor(point.lon, point.lat)
+            posed = true
+        } else if (posed) {
+            controller.clearCursor()
+            posed = false
+        }
+    }
+    // Sur le seul curseur : un fond de carte change, ou la carte revenue sur la position, ne la redeplace pas.
+    LaunchedEffect(cursorM) {
+        if (point == null) return@LaunchedEffect
+        location.noteUserGesture()
+        if (!controller.isInView(point.lon, point.lat, topCoverPx, bottomCoverPx)) {
+            controller.centerInView(point.lat, point.lon, topCoverPx, bottomCoverPx)
+        }
     }
 }
 

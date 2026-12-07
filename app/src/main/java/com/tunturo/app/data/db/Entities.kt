@@ -413,13 +413,13 @@ data class SettingsEntity(
     // tolerances...) ne s'affichent qu'avec lui. Eteint par defaut ; sept appuis sur le titre des reglages
     // l'allument et l'eteignent (cf. ExpertTaps).
     val expertMode: Boolean = false,
-    // Echelle verticale du profil, en deux regimes (cf. ProfileScale) : "m:200" (metres par centimetre,
+    // Echelle verticale du profil, en deux regimes (cf. ProfileScale) : "m:300" (metres par centimetre,
     // le defaut) ou "cap:25" (remplir la hauteur sans depasser ce rapport entre les axes). Un troisieme,
     // l'exageration fixe ("x:10"), a ete retire et se relit comme le defaut.
     // L'entier qui la portait - `verticalExaggeration` en base, profileVerticalScaleMPerCm ici - reste en
     // place, recopie par la migration 70 -> 71, mais n'est plus lu : une colonne ne se retire pas sans
     // reconstruire la table.
-    val profileVerticalScale: String = "m:200",
+    val profileVerticalScale: String = "m:300",
     // Les altitudes des parcours enregistres (cf. location/TrackRecorder) prises au modele de terrain, a
     // chaque rangement dans la bibliotheque, plutot qu'au GPS : celle d'un telephone tremble de plusieurs
     // metres et gonfle le denivele. Eteint par defaut : il fait partir des requetes vers un service tiers.

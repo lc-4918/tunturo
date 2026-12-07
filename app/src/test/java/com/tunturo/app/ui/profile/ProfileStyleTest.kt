@@ -1,6 +1,5 @@
 package com.tunturo.app.ui.profile
 
-import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,71 +10,29 @@ import org.junit.Test
  */
 class ProfileStyleTest {
 
-    private val boxWidth = 60f
-    private val boxHeight = 30f
-    private val overflow = 14f
-
-    private fun spot(markerX: Float, curve: List<Offset>) = ProfileStyleMath.labelSpot(
-        markerX, curve, plotLeft = 30f, plotRight = 400f, boxWidth = boxWidth, boxHeight = boxHeight,
-        overflowPx = overflow, gapPx = 8f,
-    )
-
-    /** Le point le plus haut de la courbe sous la pastille. */
-    private fun highestUnder(spot: LabelSpot, curve: List<Offset>): Float =
-        curve.filter { it.x >= spot.left && it.x <= spot.left + boxWidth }.minOf { it.y }
-
-    /** Courbe basse : la pastille se pose au-dessus, a droite du curseur. */
-    @Test fun `sur une courbe basse, la pastille est au-dessus`() {
-        val curve = (0..100).map { Offset(it * 4f, 85f) }
-        val spot = spot(100f, curve)
-        assertEquals(108f, spot.left, 0f)
-        assertTrue("au-dessus de la courbe", spot.top + boxHeight < highestUnder(spot, curve))
+    /** La pastille suit le curseur, et s'arrete aux bords de la zone de trace. */
+    @Test fun `la pastille suit le curseur entre les bords`() {
+        fun left(markerX: Float) = ProfileStyleMath.labelLeft(markerX, boxWidth = 60f, plotLeft = 30f, plotRight = 400f)
+        assertEquals("au debut", 30f, left(30f), 0f)
+        assertEquals("au milieu, centree", 170f, left(200f), 0f)
+        assertEquals("a la fin", 340f, left(400f), 0f)
     }
 
-    /**
-     * Courbe haute : avant, la pastille se posait en bas du fond, sous le trace - sous le pouce. Elle
-     * reste desormais au-dessus, quitte a deborder du dessin.
-     */
-    @Test fun `sur une courbe haute, la pastille deborde au-dessus et jamais en dessous`() {
-        val curve = (0..100).map { Offset(it * 4f, 20f) }
-        val spot = spot(100f, curve)
-        assertTrue("au-dessus de la courbe", spot.top + boxHeight < 20f)
-        assertTrue("dans la limite du debordement", spot.top >= -overflow)
+    @Test fun `les infos tiennent sur une ligne`() {
+        assertEquals(listOf(listOf(0, 1, 2)), ProfileStyleMath.labelRows(listOf(80f, 50f, 50f), 10f, 200f))
     }
 
-    /** Une courbe qui monte a droite du curseur : la pastille passe a gauche, ou il y a la place. */
-    @Test fun `la pastille cherche la place au-dessus de la courbe`() {
-        val curve = (0..100).map { Offset(it * 4f, if (it * 4f > 100f) 5f else 80f) }
-        val spot = spot(100f, curve)
-        assertTrue("a gauche du curseur", spot.left + boxWidth <= 100f)
-        assertTrue("au-dessus de la courbe", spot.top + boxHeight < highestUnder(spot, curve))
+    @Test fun `trop larges, les infos passent a la ligne`() {
+        assertEquals(listOf(listOf(0, 1), listOf(2)), ProfileStyleMath.labelRows(listOf(80f, 50f, 50f), 10f, 199f))
+        assertEquals("une info trop large a sa ligne", listOf(listOf(0), listOf(1)),
+            ProfileStyleMath.labelRows(listOf(300f, 50f), 10f, 200f))
+        assertEquals(emptyList<List<Int>>(), ProfileStyleMath.labelRows(emptyList(), 10f, 200f))
     }
 
-    /** Pas de place nulle part : le plus haut permis, jamais plus haut. */
-    @Test fun `sans place, la pastille se cale au plus haut permis`() {
-        val curve = (0..100).map { Offset(it * 4f, 2f) }
-        assertEquals(-overflow, spot(100f, curve).top, 0f)
-    }
-
-    /**
-     * Au bord droit, la pastille revient sur le curseur : elle se posait sur le trait et cachait le rond
-     * de la position, qui depasse au-dessus. Elle passe desormais au-dessus du rond.
-     */
-    @Test fun `la pastille ne cache pas le rond du curseur`() {
-        val curve = (0..100).map { Offset(it * 4f, 85f) }
-        val markerRadius = 9f
-        val spot = ProfileStyleMath.labelSpot(
-            395f, curve, plotLeft = 30f, plotRight = 400f, boxWidth = boxWidth, boxHeight = boxHeight,
-            overflowPx = overflow, gapPx = 8f, markerY = 85f, markerRadiusPx = markerRadius,
-        )
-        assertTrue("sur le curseur", spot.left <= 395f && spot.left + boxWidth >= 395f)
-        assertTrue("au-dessus du rond", spot.top + boxHeight < 85f - markerRadius)
-    }
-
-    /** Pres du bord droit, la pastille reste dans la zone de trace. */
-    @Test fun `la pastille reste dans la zone de trace`() {
-        val spot = spot(395f, emptyList())
-        assertTrue(spot.left + boxWidth <= 400f)
+    @Test fun `les altitudes trop serrees sont ecrites une sur plusieurs, la plus haute toujours`() {
+        assertEquals(listOf(0, 1, 2, 3), ProfileStyleMath.labelledTicks(4, 30f, 20f))
+        assertEquals(listOf(1, 3), ProfileStyleMath.labelledTicks(4, 12f, 20f))
+        assertEquals(listOf(0), ProfileStyleMath.labelledTicks(1, 0f, 20f))
     }
 
     /** Cinq ticks, debut et fin compris, regulierement espaces. */

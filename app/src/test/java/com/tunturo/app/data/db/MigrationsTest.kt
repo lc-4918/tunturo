@@ -1520,4 +1520,19 @@ class MigrationsTest {
         assertEquals(74, fresh.layerCatalogWidthPct)
         assertEquals(100, fresh.basemapControlOpacityPct)
     }
+
+    // ---------- 90 -> 91 : les profils a 300 m par centimetre ----------
+
+    @Test fun `90 vers 91 passe l'ancien defaut a 300 m par cm et garde une echelle choisie`() {
+        val db = freshDb("m9091")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL, profileVerticalScale TEXT NOT NULL)")
+        for ((before, after) in listOf("m:200" to "m:300", "m:150" to "m:150", "cap:25" to "cap:25")) {
+            db.execSQL("DELETE FROM settings")
+            db.execSQL("INSERT INTO settings VALUES (0, '$before')")
+            db.execSQL(MigrationSql.PROFILE_SCALE_300)
+            assertEquals(after, scalar(db, "SELECT profileVerticalScale FROM settings") { it.getString(0) })
+        }
+        assertEquals("m:300", SettingsEntity().profileVerticalScale)
+        db.close()
+    }
 }

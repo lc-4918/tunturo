@@ -40,13 +40,13 @@ object ProfileScale {
     const val DEFAULT_CAP = 25.0
 
     /**
-     * L'echelle par defaut : deux cents metres d'altitude par centimetre d'ecran.
+     * L'echelle par defaut : trois cents metres d'altitude par centimetre d'ecran.
      *
-     * Mesuree sur le terrain, et preferee au remplissage de la hauteur : un profil s'y lit toujours a la
+     * Choisie par Luc (2026-12-07, deux cents auparavant), et preferee au remplissage de la hauteur : un profil s'y lit toujours a la
      * meme aune, d'une sortie a l'autre, et le relief n'y change pas d'allure parce que la trace est plus
      * longue. C'est aussi ce que rend un reglage qu'on ne sait plus relire (cf. [parse]).
      */
-    val DEFAULT = Vertical(Mode.M_PER_CM, 200.0)
+    val DEFAULT = Vertical(Mode.M_PER_CM, 300.0)
 
     /** Le graphe ne descend pas sous cette hauteur (px) : en deca, l'axe n'a plus la place de trois
      *  graduations. */

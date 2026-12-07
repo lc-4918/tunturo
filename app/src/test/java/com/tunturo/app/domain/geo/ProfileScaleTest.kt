@@ -56,6 +56,8 @@ class ProfileScaleTest {
      */
     @Test fun `un reglage d'exageration se relit comme l'echelle par defaut`() {
         assertEquals(ProfileScale.DEFAULT, ProfileScale.parse("x:10"))
+        // "true" : les pentes reelles, essayees puis retirees le 2026-12-07.
+        assertEquals(ProfileScale.DEFAULT, ProfileScale.parse("true"))
     }
 
     // ---------- Les graduations ----------

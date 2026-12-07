@@ -458,6 +458,7 @@
     <string name="settings_sw_track_follow">Painel</string>
     <string name="settings_group_storage">Armazenamento</string>
     <string name="settings_group_interaction">Interação</string>
+    <string name="settings_selection_vibration">Vibração ao selecionar</string>
     <string name="settings_group_gps">GPS</string>
     <string name="settings_section_map_buttons">Botões do mapa</string>
     <string name="map_button_style_flat">Plano</string>

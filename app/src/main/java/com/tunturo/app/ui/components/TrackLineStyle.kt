@@ -132,24 +132,24 @@ object TrackChevron {
  *
  * **Pourquoi elle suit le zoom.** A largeur fixe, elle convenait a une sortie de la journee, cadree vers le
  * zoom 11, et ecrasait tout sur EV1 Nantes - Hendaye, cadree vers le zoom 6 : un boudin bleu borde de blanc
- * couvrant la cote, ou l'on ne distinguait plus les morceaux les uns des autres. La largeur d'une trace,
- * elle, ne change pas : c'est le SURPLUS qui fond aux petites echelles, jusqu'a presque rien.
+ * couvrant la cote, ou l'on ne distinguait plus les morceaux les uns des autres. Le TRAIT s'affine donc aux
+ * petites echelles. Le LISERE, lui, y garde une vraie largeur : reduit a presque rien, il laissait la trace
+ * se perdre dans un fond charge comme le Scan 25 des la vue d'un departement (Luc, 2026-12-08).
  *
  * **Pourquoi en proportion.** Tout se mesure en multiples de la largeur de trace reglee, et non en dp
  * ajoutes : un trait fin garde une mise en evidence fine, un trait epais une mise en evidence epaisse, et
- * le reglage d'epaisseur vaut pour tous les traits. Les rapports sont ceux qu'avait la largeur par defaut
- * (4 dp), qui garde donc exactement son rendu.
+ * le reglage d'epaisseur vaut pour tous les traits.
  */
 object HighlightWidth {
-    /** En deca, le surplus est minimal : on regarde une region, voire le pays. */
+    /** En deca, les largeurs sont minimales : on regarde une region, voire le pays. */
     const val LOW_ZOOM = 6f
-    /** Au-dela, le surplus est entier : celui qui convenait a une sortie de la journee. */
+    /** Au-dela, les largeurs sont entieres : celles qui conviennent a une sortie de la journee. */
     const val FULL_ZOOM = 11f
 
-    // En largeurs de trace : 4,25 / 7 dp et 5,5 / 11 dp pour la trace de 4 dp.
-    private const val LINE_LOW = 1.0625f
+    // En largeurs de trace : 5,6 / 7 dp et 8,4 / 11 dp pour la trace de 4 dp.
+    private const val LINE_LOW = 1.4f
     private const val LINE_FULL = 1.75f
-    private const val CASING_LOW = 1.375f
+    private const val CASING_LOW = 2.1f
     private const val CASING_FULL = 2.75f
 
     /** Les paliers du trait mis en evidence, (zoom, largeur en dp), pour la trace de largeur [trackDp]. */
@@ -173,6 +173,8 @@ object HighlightWidth {
 
 /**
  * La grammaire des traits sur la carte : ce qui borde un trait dit son role, quelle que soit sa couleur.
+ * Tout lisere blanc est lui-meme cerne d'un contour sombre, fin et net (cf. TrackEmphasis.outlineStops) :
+ * sur le papier clair d'une carte, un bord blanc seul ne se voit pas.
  *
  * - **rien** : une trace au repos ;
  * - **lisere blanc** : un trait actif - l'enregistrement, le parcours d'un itineraire, les segments d'un
@@ -230,14 +232,25 @@ object TrackEmphasis {
     fun shadowTranslateDp(trackDp: Float): Array<Float> =
         arrayOf(trackDp * SHADOW_TRANSLATE_X, trackDp * SHADOW_TRANSLATE_Y)
 
-    /** Ce que l'ombre ajoute au lisere, en largeurs de trace : elle deborde a peine sous le flou. */
+    // Le contour sombre de tout lisere blanc : ni flou ni decale, ce n'est pas une ombre.
+    const val OUTLINE_COLOR = "#000000"
+    const val OUTLINE_OPACITY = 0.65f
+    /** Ce que le contour ajoute au lisere, en largeurs de trace, les deux cotes compris : 0,7 dp par cote pour 4 dp. */
+    private const val OUTLINE_EXTRA = 0.35f
+
+    /** Les paliers du contour sombre d'un lisere de paliers [casing], pour une trace de largeur [trackDp]. */
+    fun outlineStops(casing: List<Pair<Float, Float>>, trackDp: Float): List<Pair<Float, Float>> =
+        casing.map { (zoom, width) -> zoom to width + trackDp * OUTLINE_EXTRA }
+
+    /** Ce que l'ombre ajoute au contour, en largeurs de trace : elle deborde a peine sous le flou. */
     private const val SHADOW_EXTRA = 0.25f
 
     // Le trait mis au premier plan, en largeurs de trace : moins elargi que l'enregistrement ou qu'un
-    // segment (1,75), qui faisait une trace selectionnee trop epaisse. Lisere d'environ 0,45 de chaque cote.
-    private const val LINE_LOW = 1f
-    private const val LINE_FULL = 1.3f
-    private const val CASING_LOW = 1.3f
+    // segment (1,75), qui faisait une trace selectionnee trop epaisse. C'est le lisere qui la detache :
+    // 0,3 a 0,4 de chaque cote. A 0,5 et plus, Luc l'a juge trop epais (2026-12-08).
+    private const val LINE_LOW = 1.25f
+    private const val LINE_FULL = 1.4f
+    private const val CASING_LOW = 1.85f
     private const val CASING_FULL = 2.2f
 
     /** Les paliers du trait d'une trace au premier plan, (zoom, largeur en dp), pour une trace de [trackDp]. */
@@ -250,15 +263,21 @@ object TrackEmphasis {
 
     /** Les paliers de l'ombrage, (zoom, largeur en dp), pour une trace de largeur [trackDp]. */
     fun shadowStops(trackDp: Float): List<Pair<Float, Float>> =
-        casingStops(trackDp).map { (zoom, width) -> zoom to width + trackDp * SHADOW_EXTRA }
+        outlineStops(casingStops(trackDp), trackDp).map { (zoom, width) -> zoom to width + trackDp * SHADOW_EXTRA }
 
     /** Flou de la brillance de la trace suivie, en dp. */
     fun shineBlurDp(trackDp: Float): Float = trackDp * SHINE_BLUR
     private const val SHINE_BLUR = 0.375f
 
-    // En largeurs de trace : 5 / 6 dp pour la trace de 4 dp.
-    private const val ROUTE_CASING_LOW = 1.25f
-    private const val ROUTE_CASING_FULL = 1.5f
+    // Le parcours bande repliee, en largeurs de trace : trait de 4,6 / 4,8 dp, lisere de 7 / 7,6 dp pour 4 dp.
+    private const val ROUTE_LINE_LOW = 1.15f
+    private const val ROUTE_LINE_FULL = 1.2f
+    private const val ROUTE_CASING_LOW = 1.75f
+    private const val ROUTE_CASING_FULL = 1.9f
+
+    /** Les paliers du trait du parcours d'un itineraire, hors premier plan. */
+    fun routeLineStops(trackDp: Float): List<Pair<Float, Float>> =
+        listOf(HighlightWidth.LOW_ZOOM to trackDp * ROUTE_LINE_LOW, HighlightWidth.FULL_ZOOM to trackDp * ROUTE_LINE_FULL)
 
     /**
      * Les paliers du lisere du parcours d'un itineraire : plus fin que celui d'une mise en evidence, qui
@@ -269,10 +288,23 @@ object TrackEmphasis {
 
     /**
      * Opacite de CHAQUE palier du reflet (cf. FollowShine.LENGTHS) : les paliers se superposent, le centre
-     * monte a trois fois cette valeur, les bords restent a une. Un reflet uni a 0,4 ou 0,7 faisait un
-     * ver blanc dans un tuyau.
+     * cumule les trois (un peu plus de la moitie de blanc), les bords restent a un. Un reflet uni a 0,4 ou
+     * 0,7 faisait un ver blanc dans un tuyau ; a 0,1 par palier, il ne se voyait pas assez.
      */
-    const val SHINE_OPACITY = 0.1f
+    const val SHINE_OPACITY = 0.22f
+}
+
+/**
+ * La couleur du parcours calcule : celle des segments de surfaces et de voies (cf. RouteHighlightColor).
+ *
+ * Une categorie choisie se dessine sur lui dans ce meme bleu : le reste du parcours palit alors, pour que
+ * ses segments ressortent (Luc, 2026-12-08). La coloration par pente, elle, l'emporte sur les deux.
+ */
+object PlannerRouteColor {
+    /** Opaque, et non translucide : une opacite laisserait voir le lisere et changerait avec le fond. */
+    const val Pale = "#A9BFEA"
+
+    fun of(segmentsHighlighted: Boolean): String = if (segmentsHighlighted) Pale else RouteHighlightColor
 }
 
 /**

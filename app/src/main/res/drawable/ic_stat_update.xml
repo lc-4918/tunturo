@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Pictogramme de la notification "mise a jour terminee" : un cercle plein, une coche decoupee.
-    Silhouette pleine et blanche, comme ic_stat_location : le systeme ne garde d'une petite icone de
+    Silhouette pleine et blanche, comme ic_stat_tunturo : le systeme ne garde d'une petite icone de
     notification que sa forme.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

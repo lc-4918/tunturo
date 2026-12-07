@@ -460,6 +460,7 @@
     <string name="settings_sw_track_follow">Tableau de bord</string>
     <string name="settings_group_storage">Stockage</string>
     <string name="settings_group_interaction">Interaction</string>
+    <string name="settings_selection_vibration">Vibration à la sélection</string>
     <string name="settings_group_gps">GPS</string>
     <string name="settings_section_map_buttons">Boutons de la carte</string>
     <string name="map_button_style_flat">Plat</string>

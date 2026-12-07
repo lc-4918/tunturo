@@ -138,7 +138,7 @@ import com.tunturo.app.ui.theme.TunturoIcons
 
     /*
      * Interaction : comment on ouvre le menu lateral et le gestionnaire de cartes - une ligne a select
-     * chacun, en miroir -, et en mode expert la tolerance du tap, repliee.
+     * chacun, en miroir -, la vibration a la selection, et en mode expert la tolerance du tap, repliee.
      */
     GroupTitle(stringResource(R.string.settings_group_interaction))
     SettingsCard {
@@ -167,6 +167,10 @@ import com.tunturo.app.ui.theme.TunturoIcons
                 })
             },
         ) { vm.save(cur.copy(basemapControlMode = it)) }
+        RowDivider()
+        SwitchLine(
+            stringResource(R.string.settings_selection_vibration), cur.selectionVibration,
+        ) { vm.save(cur.copy(selectionVibration = it)) }
         // Deux tolerances : les marqueurs sont interroges avant les traces et l'emportent, une valeur large
         // sur eux rend une trace qui passe a cote difficile a atteindre.
         if (cur.expertMode) {

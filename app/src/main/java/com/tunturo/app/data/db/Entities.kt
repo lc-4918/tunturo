@@ -427,6 +427,8 @@ data class SettingsEntity(
     // Bouton d'enregistrement de trace sur la carte. Affiche par defaut, comme a son arrivee (v0.35.0) ; un
     // enregistrement en cours le garde a l'ecran meme masque (cf. recordButtonShown).
     val recordingButtonEnabled: Boolean = true,
+    // Vibration breve quand on selectionne une trace, un waypoint ou un point d'interet (cf. MapHaptics).
+    val selectionVibration: Boolean = true,
     // Ce que fait l'appui sur le bouton d'enregistrement en pause (cle de ResumeMode) : continuer le meme
     // segment par defaut - un trait droit relie la pause a la reprise -, ou en ouvrir un nouveau.
     val recordingResumeMode: String = "same_segment",

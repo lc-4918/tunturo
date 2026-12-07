@@ -1535,4 +1535,16 @@ class MigrationsTest {
         assertEquals("m:300", SettingsEntity().profileVerticalScale)
         db.close()
     }
+
+    // ---------- 91 -> 92 : la vibration a la selection ----------
+
+    @Test fun `91 vers 92 active la vibration a la selection`() {
+        val db = freshDb("m9192")
+        db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY NOT NULL)")
+        db.execSQL("INSERT INTO settings (id) VALUES (1)")
+        db.execSQL(MigrationSql.ADD_SELECTION_VIBRATION)
+        assertEquals(1, scalar(db, "SELECT selectionVibration FROM settings") { it.getInt(0) })
+        assertTrue(SettingsEntity().selectionVibration)
+        db.close()
+    }
 }

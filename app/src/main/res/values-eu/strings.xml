@@ -458,6 +458,7 @@
     <string name="settings_sw_track_follow">Aginte-panela</string>
     <string name="settings_group_storage">Biltegiratzea</string>
     <string name="settings_group_interaction">Interakzioa</string>
+    <string name="settings_selection_vibration">Dardara hautatzean</string>
     <string name="settings_group_gps">GPS</string>
     <string name="settings_section_map_buttons">Maparen botoiak</string>
     <string name="map_button_style_flat">Laua</string>

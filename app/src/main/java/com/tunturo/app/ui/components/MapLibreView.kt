@@ -83,6 +83,37 @@ internal fun pickAmongOverlapping(topFirst: List<String>, shown: String?): Strin
     return if (position < 0) topFirst.last() else topFirst[(position + 1) % topFirst.size]
 }
 
+/**
+ * Empile les groupes de calques [stacks], du plus bas au plus haut, au-dessus de tous ceux de [resting].
+ * [order] est l'ordre d'affichage, du fond vers le dessus : il est mis a jour, et [move] (calque, calque
+ * au-dessus duquel le poser) est appele pour chaque deplacement.
+ *
+ * Un groupe deja a sa place ne bouge pas : retirer et reposer un calque fait relire toute la trace a
+ * MapLibre. Les calques absents de [order] sont ignores.
+ */
+internal fun restackLines(
+    order: MutableList<String>, resting: Set<String>, stacks: List<List<String>>, move: (String, String) -> Unit,
+) {
+    val below = resting.toMutableSet()
+    for (stack in stacks) {
+        val present = stack.filter { it in order }
+        val lastBelow = order.indexOfLast { it in below }
+        if (lastBelow >= 0 && present.any { order.indexOf(it) < lastBelow }) {
+            var anchor = order[lastBelow]
+            for (id in present) {
+                order.remove(id)
+                order.add(order.indexOf(anchor) + 1, id)
+                move(id, anchor)
+                anchor = id
+            }
+        }
+        below += present
+    }
+}
+
+/** Les epingles A et B du parcours calcule, un peu plus grandes que les marqueurs de la carte (Luc, 2026-12-08). */
+internal const val EndpointPinScale = 1.2f
+
 /** Bleu de la mise en evidence d'une categorie de l'itineraire, sur la carte comme dans la bande (cf.
  *  MapController.setRouteHighlight) : la meme couleur designe la meme chose aux deux endroits. */
 const val RouteHighlightColor = "#2459C4"
@@ -265,22 +296,22 @@ class MapController {
         return draggedStepId != null
     }
 
-    /**
-     * Une vibration franche a la saisie d'une pastille.
-     *
-     * Le retour haptique de la vue depend du reglage "retour tactile" du telephone et reste souvent
-     * imperceptible : on commande donc le vibreur lui-meme (permission VIBRATE), et la vue ne sert que de
-     * recours si l'appareil n'en a pas.
-     */
+    /** La vibration a la selection, selon le reglage (groupe Interaction). */
+    var selectionVibration = true
+
+    private var lastSelectionBuzzMs = 0L
+
+    /** Au lever du doigt, et une seule fois pour un double-tap. */
+    private fun buzzOnSelection() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastSelectionBuzzMs < ViewConfiguration.getDoubleTapTimeout()) return
+        lastSelectionBuzzMs = now
+        if (selectionVibration) MapHaptics.buzz(appContext, MapHaptics.SELECTION_MS, MapHaptics.SELECTION_AMPLITUDE)
+    }
+
+    /** Une vibration franche a la saisie d'une pastille ; la vue ne sert que de recours, sans vibreur. */
     private fun buzzOnGrab(view: android.view.View) {
-        val vibrator = appContext?.let {
-            if (android.os.Build.VERSION.SDK_INT >= 31)
-                (it.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
-            else @Suppress("DEPRECATION") (it.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)
-        }
-        if (vibrator != null && vibrator.hasVibrator()) {
-            vibrator.vibrate(android.os.VibrationEffect.createOneShot(45, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
+        if (!MapHaptics.buzz(appContext, MapHaptics.GRAB_MS)) {
             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         }
     }
@@ -309,7 +340,12 @@ class MapController {
         val hit = markerPickAt(screen)
         if (hit == null) {
             // Une trace : seulement mise en avant des maintenant, l'ouverture du profil attend la confirmation.
-            if (previewLineOnTap && !plannerRouteAt(screen)) {
+            if (!previewLineOnTap) return
+            if (plannerRouteAt(screen)) { buzzOnSelection(); return }
+            // La vibration d'abord : departager les traces sous le doigt demande une recherche par couche,
+            // et la faisait arriver apres le geste.
+            if (anyLineAt(screen)) {
+                buzzOnSelection()
                 lineKeyAt(screen)?.let { key ->
                     previewedLineKey = key
                     previewLineSelection(key)
@@ -321,6 +357,7 @@ class MapController {
             return
         }
         fastPicked = true
+        buzzOnSelection()
         hit()
     }
 
@@ -354,11 +391,23 @@ class MapController {
                 if (id != null && g != null) return { onPickPoi?.invoke(id, g.longitude(), g.latitude()) }
             }
         }
+        // Une recherche pour toutes les couches d'abord : la plupart des taps ne touchent aucun marqueur.
+        val pointIds = layerKeys.map { pointLayerId(it) }.toTypedArray()
+        if (pointIds.isEmpty() || m.queryRenderedFeatures(rect, *pointIds).isEmpty()) return null
         for (k in layerKeys) {
             val hit = m.queryRenderedFeatures(rect, pointLayerId(k)).firstOrNull()?.let { pickOf(k, it) }
             if (hit != null) return hit
         }
         return null
+    }
+
+    /** Vrai si une trace passe sous [screen], sans dire laquelle : une seule recherche pour toutes les couches. */
+    private fun anyLineAt(screen: PointF): Boolean {
+        val m = map ?: return false
+        val lineIds = layerKeys.flatMap { lineLayerIds(it).asList() }.toTypedArray()
+        if (lineIds.isEmpty()) return false
+        val tol = lineTapToleranceDp * density
+        return m.queryRenderedFeatures(RectF(screen.x - tol, screen.y - tol, screen.x + tol, screen.y + tol), *lineIds).isNotEmpty()
     }
 
     /** La couche dont la trace est montree au profil ("ly<id>") : un tap sur un chevauchement passe alors a la suivante. */
@@ -524,33 +573,45 @@ class MapController {
     }
 
     /**
-     * Remonte le trait de la couche [key] au-dessus des traits des autres couches : une trace qu'on touche
-     * pour son profil ou ses voies se lit sans qu'une autre la recouvre. Il passe au-dessus du dernier trait
-     * des autres couches, donc sous les calques de tete : le repere de position reste visible.
+     * Remonte le trait de la couche [key] au-dessus des traits des autres couches au repos, puis remet
+     * l'empilement en ordre (cf. [stackLines]). Toujours sous les calques de tete : le repere de position
+     * reste visible.
      */
     fun bringLayerToFront(key: String) {
         val s = style ?: return
         if (s.getLayer(lineLayerId(key)) == null) return
-        // Le dernier trait des AUTRES couches : les calques d'une couche s'ajoutent par paquets (trait, pins),
-        // un point d'ancrage pris sur les pins ne depasserait qu'un seul trait.
-        val others = layerKeys.filter { it != key }
-            .flatMap { listOf(lineLayerId(it), slopeLayerId(it), arrowLayerId(it)) }.toSet()
-        val order = s.layers.map { it.id }
-        val lastOther = order.indexOfLast { it in others }
-        if (lastOther < 0) return
-        // Ses calques d'emphase la suivent : ombre et lisere sous son trait, reflet dessus.
-        val roles = placedEmphases.filterValues { it.layerKey == key }.keys
-        val group = roles.flatMap { listOf(emphasisShadowId(it), emphasisCasingId(it)) } +
-            listOf(lineLayerId(key), slopeLayerId(key)) + roles.flatMap { emphasisShineIds(it) } + arrowLayerId(key)
-        val present = group.filter { s.getLayer(it) != null }
-        // Deja devant : rien a deplacer. Retirer et reposer un calque fait relire toute la trace a MapLibre.
-        if (present.all { order.indexOf(it) > lastOther }) return
-        var anchor = order[lastOther]
-        for (id in present) {
-            val layer = s.getLayer(id) ?: continue
-            s.removeLayer(layer)
-            s.addLayerAbove(layer, anchor)
-            anchor = id
+        stackLines(s, raisedKey = key)
+    }
+
+    private fun traceLayerIds(key: String) = listOf(lineLayerId(key), slopeLayerId(key), arrowLayerId(key))
+
+    /** Les calques d'une trace mise en avant, du plus bas au plus haut : ombre et liseres, trait, reflet, chevrons. */
+    private fun emphasisStack(role: String): List<String> {
+        val key = emphases[role]?.layerKey
+        return listOf(emphasisShadowId(role), emphasisOutlineId(role), emphasisCasingId(role), emphasisLineId(role)) +
+            (if (key == null) emptyList() else listOf(lineLayerId(key), slopeLayerId(key))) +
+            emphasisShineIds(role) + (if (key == null) emptyList() else listOf(arrowLayerId(key)))
+    }
+
+    private fun highlightStack(key: String) = listOf(hlOutlineId(key), hlCasingId(key), hlId(key))
+
+    /**
+     * L'empilement des traits (Luc, 2026-12-08), du plus bas au plus haut : les traces au repos - [raisedKey]
+     * devant les autres -, la trace suivie, le parcours calcule et ses segments, l'enregistrement, puis la
+     * trace SELECTIONNEE, au-dessus de toutes les autres, et les segments de voies qu'on y montre.
+     */
+    private fun stackLines(s: Style, raisedKey: String? = null) {
+        val emphasizedKeys = emphases.values.mapNotNull { it.layerKey }.toSet()
+        val raised = raisedKey?.takeIf { it !in emphasizedKeys }
+        val resting = layerKeys.filter { it !in emphasizedKeys && it != raised }.flatMap { traceLayerIds(it) }.toSet()
+        val route = listOf(ROUTE_SHADOW, ROUTE_OUTLINE, ROUTE_CASING, ROUTE_LINE) + emphasisShineIds(ROUTE_SHINE) +
+            arrowLayerId(ROUTE_KEY) + highlightStack("planner")
+        val stacks = listOf(
+            raised?.let { traceLayerIds(it) }.orEmpty(), emphasisStack(EMPHASIS_FOLLOWED), route, highlightStack("recording"),
+            emphasisStack(EMPHASIS_SELECTED), highlightStack("layer"), highlightStack("profile"),
+        )
+        restackLines(s.layers.map { it.id }.toMutableList(), resting, stacks) { id, anchor ->
+            s.getLayer(id)?.let { layer -> s.removeLayer(layer); s.addLayerAbove(layer, anchor) }
         }
     }
 
@@ -654,7 +715,7 @@ class MapController {
         }
         // Une couche recreee a perdu ses calques d'emphase, une couche apparue peut etre celle qu'on attendait.
         applyEmphasis(s)
-        // Une couche ajoutee se pose par-dessus le parcours : s'il est au premier plan, il y revient.
+        // Une couche ajoutee se pose par-dessus le parcours : il repasse devant.
         applyRouteForeground(s)
     }
 
@@ -720,14 +781,16 @@ class MapController {
         if (w == trackWidthDp && arrows == trackArrows) return
         trackWidthDp = w; trackArrows = arrows
         val s = style ?: return
-        val lines = layerKeys.flatMap { listOf(lineLayerId(it), slopeLayerId(it)) } + ROUTE_LINE
+        val lines = layerKeys.flatMap { listOf(lineLayerId(it), slopeLayerId(it)) }
         lines.forEach { id -> (s.getLayer(id) as? LineLayer)?.setProperties(PropertyFactory.lineWidth(w)) }
         // Les mises en evidence suivent le trait qu'elles recouvrent : elles s'y ajoutent.
         HIGHLIGHT_KEYS.forEach { k ->
             (s.getLayer(hlId(k)) as? LineLayer)?.setProperties(highlightWidth(HighlightWidth.lineStops(w)))
             (s.getLayer(hlCasingId(k)) as? LineLayer)?.setProperties(highlightWidth(HighlightWidth.casingStops(w)))
+            (s.getLayer(hlOutlineId(k)) as? LineLayer)
+                ?.setProperties(highlightWidth(TrackEmphasis.outlineStops(HighlightWidth.casingStops(w), w)))
         }
-        (s.getLayer(ROUTE_CASING) as? LineLayer)?.setProperties(highlightWidth(TrackEmphasis.routeCasingStops(w)))
+        // Le parcours, lui, prend ses largeurs dans applyRouteForeground, plus bas.
         layerKeys.forEach { k -> applyArrows(s, k, src(k), pointLayerId(k)) }
         if (s.getSource(ROUTE_ARROW_SRC) != null) applyArrows(s, ROUTE_KEY, ROUTE_ARROW_SRC, null)
         applyEmphasis(s)
@@ -1098,6 +1161,8 @@ class MapController {
     private val ROUTE_LINE = "geocode-route"
     /** Le lisere blanc du parcours, juste sous son trait (cf. TrackEmphasis : un trait actif). */
     private val ROUTE_CASING = "geocode-route-casing"
+    /** Le contour sombre du lisere, juste sous lui (cf. TrackEmphasis.outlineStops). */
+    private val ROUTE_OUTLINE = "geocode-route-outline"
     /** Son ombre, quand le parcours est au premier plan (cf. [setRouteForeground]). */
     private val ROUTE_SHADOW = "geocode-route-shadow"
     private val ROUTE_SRC = "geocode-route-src"
@@ -1215,7 +1280,7 @@ class MapController {
     ) {
         if (dropped.confirm(marks)) touchHandler.removeCallbacks(releaseDropped)
         stepMarks = marks
-        stepPinPx = heightPx
+        stepPinPx = heightPx * EndpointPinScale
         stepFillColor = fillColor
         stepTextColor = textColor
         drawStepMarks()
@@ -1402,7 +1467,7 @@ class MapController {
      */
     fun setRouteLines(
         plannerTrack: ComputedTrack?, measureTracks: List<ComputedTrack>, colorBySlope: Boolean, classTenths: Int,
-        /** Couleur unie du trace du planificateur, celle du theme ; la coloration par pente l'emporte. */
+        /** Couleur unie du trace du planificateur (cf. PlannerRouteColor) ; la coloration par pente l'emporte. */
         plannerColor: String = "#000000",
     ) {
         val s = style ?: return
@@ -1414,6 +1479,7 @@ class MapController {
             s.getLayer(arrowLayerId(ROUTE_KEY))?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_LINE)?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_CASING)?.let { s.removeLayer(it) }
+            s.getLayer(ROUTE_OUTLINE)?.let { s.removeLayer(it) }
             s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
             s.getSource(ROUTE_SRC)?.let { s.removeSource(it) }
             s.getSource(ROUTE_ARROW_SRC)?.let { s.removeSource(it) }
@@ -1431,13 +1497,15 @@ class MapController {
         if (existing == null) {
             s.addSource(GeoJsonSource(ROUTE_SRC, geojson))
             val layer = slopeLineLayer(ROUTE_LINE, ROUTE_SRC)
+                .withProperties(highlightWidth(TrackEmphasis.routeLineStops(trackWidthDp)))
+            val outline = outlineLayer(ROUTE_OUTLINE, ROUTE_SRC, TrackEmphasis.routeCasingStops(trackWidthDp))
+                .withFilter(lineGeometryFilter)
             val casing = LineLayer(ROUTE_CASING, ROUTE_SRC).withProperties(
                 PropertyFactory.lineColor("#FFFFFF"), highlightWidth(TrackEmphasis.routeCasingStops(trackWidthDp)),
                 PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
                 .withFilter(lineGeometryFilter)
             val belowPin = routeBelow(s)
-            if (belowPin != null) { s.addLayerBelow(casing, belowPin); s.addLayerBelow(layer, belowPin) }
-            else { addLayerSafe(casing); addLayerSafe(layer) }
+            listOf(outline, casing, layer).forEach { if (belowPin != null) s.addLayerBelow(it, belowPin) else addLayerSafe(it) }
         } else {
             existing.setGeoJson(geojson)
         }
@@ -1451,12 +1519,14 @@ class MapController {
 
     /**
      * Calques et source de la mise en evidence d'une categorie (cf. [setRouteHighlight]), par proprietaire :
-     * l'itineraire (`planner`), une trace de la bibliotheque (`layer`) et le panneau du profil (`profile`) ont chacun les leurs, et l'un ne
+     * l'itineraire (`planner`), une trace de la bibliotheque (`layer`), le panneau du profil (`profile`) et
+     * l'enregistrement en cours (`recording`) ont chacun les leurs, et l'un ne
      * peut pas effacer ce que l'autre vient de poser.
      */
-    private val HIGHLIGHT_KEYS = listOf("planner", "layer", "profile")
+    private val HIGHLIGHT_KEYS = listOf("planner", "layer", "profile", "recording")
     private fun hlId(key: String) = "$key-highlight"
     private fun hlCasingId(key: String) = "$key-highlight-casing"
+    private fun hlOutlineId(key: String) = "$key-highlight-outline"
     private fun hlSrcId(key: String) = "$key-highlight-src"
 
     /** La largeur de la mise en evidence, interpolee sur le zoom entre les paliers [stops] (cf. HighlightWidth). */
@@ -1464,13 +1534,21 @@ class MapController {
         Expression.interpolate(Expression.linear(), Expression.zoom(),
             *stops.map { (z, w) -> Expression.stop(z, w) }.toTypedArray()))
 
+    /** Le contour sombre d'un lisere de paliers [casingStops], a poser juste sous lui (cf. TrackEmphasis). */
+    private fun outlineLayer(id: String, source: String, casingStops: List<Pair<Float, Float>>): LineLayer =
+        LineLayer(id, source).withProperties(
+            PropertyFactory.lineColor(TrackEmphasis.OUTLINE_COLOR),
+            PropertyFactory.lineOpacity(TrackEmphasis.OUTLINE_OPACITY),
+            highlightWidth(TrackEmphasis.outlineStops(casingStops, trackWidthDp)),
+            PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
+
     /**
      * Met en evidence des morceaux de l'itineraire - ceux d'un revetement, ou d'un type de voie -, chacun
      * donne en (lon, lat). Vide : rien n'est mis en evidence. [key] : a qui appartient la mise en evidence
      * (cf. [hlId]) ; une trace de la bibliotheque s'en sert de la meme facon.
      *
      * Un trait plus large que celui du parcours, bleu franc borde de blanc : il doit se detacher du trace
-     * noir ou teinte par pente qu'il recouvre, sur un fond clair comme sombre. Pose juste au-dessus du
+     * pali ou teinte par pente qu'il recouvre, sur un fond clair comme sombre. Pose juste au-dessus du
      * trace, et donc sous les epingles et le repere de position, comme lui. Lisere seul, sans ombrage :
      * un trait actif, et non le premier plan (cf. TrackEmphasis).
      */
@@ -1485,6 +1563,7 @@ class MapController {
         if (lignes.isEmpty()) {
             s.getLayer(hl)?.let { s.removeLayer(it) }
             s.getLayer(hlCasing)?.let { s.removeLayer(it) }
+            s.getLayer(hlOutlineId(key))?.let { s.removeLayer(it) }
             s.getSource(hlSrc)?.let { s.removeSource(it) }
             return
         }
@@ -1493,6 +1572,7 @@ class MapController {
         val existing = s.getSourceAs<GeoJsonSource>(hlSrc)
         if (existing != null) { existing.setGeoJson(geojson); return }
         s.addSource(GeoJsonSource(hlSrc, geojson))
+        val outline = outlineLayer(hlOutlineId(key), hlSrc, HighlightWidth.casingStops(trackWidthDp))
         val casing = LineLayer(hlCasing, hlSrc).withProperties(
             PropertyFactory.lineColor("#FFFFFF"), highlightWidth(HighlightWidth.casingStops(trackWidthDp)),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
@@ -1500,8 +1580,8 @@ class MapController {
             PropertyFactory.lineColor(color), highlightWidth(HighlightWidth.lineStops(trackWidthDp)),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
         val dessous = routeBelow(s)
-        if (dessous != null) { s.addLayerBelow(casing, dessous); s.addLayerBelow(ligne, dessous) }
-        else { addLayerSafe(casing); addLayerSafe(ligne) }
+        listOf(outline, casing, ligne).forEach { if (dessous != null) s.addLayerBelow(it, dessous) else addLayerSafe(it) }
+        stackLines(s)
     }
 
     /**
@@ -1512,7 +1592,7 @@ class MapController {
         val layerKey: String?, val fallbackGeoJson: String?, val fallbackColor: String, val shine: Boolean,
     )
 
-    /** Les roles, dans l'ordre d'empilement : la selection, ce qu'on regarde, passe devant la trace suivie. */
+    /** Les roles, dans l'ordre d'empilement (cf. [stackLines]). */
     private val EMPHASIS_ROLES = listOf(EMPHASIS_FOLLOWED, EMPHASIS_SELECTED)
     /** Les emphases voulues, par role. */
     private val emphases = mutableMapOf<String, Emphasis>()
@@ -1526,12 +1606,14 @@ class MapController {
 
     private fun emphasisShadowId(role: String) = "emph-$role-shadow"
     private fun emphasisCasingId(role: String) = "emph-$role-casing"
+    private fun emphasisOutlineId(role: String) = "emph-$role-outline"
     /** Les paliers du reflet, du plus long au plus court (cf. FollowShine.LENGTHS). */
     private fun emphasisShineIds(role: String) = FollowShine.LENGTHS.indices.map { "emph-$role-shine-$it" }
     private fun emphasisLineId(role: String) = "emph-$role-line"
     private fun emphasisSrcId(role: String) = "emph-$role-src"
     private fun emphasisLayerIds(role: String) =
-        emphasisShineIds(role) + listOf(emphasisLineId(role), emphasisCasingId(role), emphasisShadowId(role))
+        emphasisShineIds(role) +
+            listOf(emphasisLineId(role), emphasisCasingId(role), emphasisOutlineId(role), emphasisShadowId(role))
 
     /**
      * Met une trace au premier plan, selon [TrackEmphasis] : son trait, de SA couleur ou de ses pentes,
@@ -1616,6 +1698,8 @@ class MapController {
         val widthChanged = placedEmphasisWidth != trackWidthDp
         placedEmphasisWidth = trackWidthDp
         val stillWidened = mutableSetOf<String>()
+        // Avant de poser les calques d'emphase, pour ne pas avoir a les deplacer ensuite.
+        stackLines(s)
         EMPHASIS_ROLES.forEach { role ->
             val e = emphases[role]
             val key = e?.layerKey?.takeIf { it in layerKeys && s.getLayer(lineLayerId(it)) != null }
@@ -1627,8 +1711,7 @@ class MapController {
             if (e == null) return@forEach
             if (key != null) {
                 val source = src(key)
-                bringLayerToFront(key)
-                // Sous le trait de la couche, le plus bas de ses calques : l'ombre, puis le lisere.
+                // Sous le trait de la couche, le plus bas de ses calques : l'ombre, le contour, puis le lisere.
                 emphasisBackLayers(role, source).forEach { s.addLayerBelow(it, lineLayerId(key)) }
                 // Le reflet, lui, passe SUR le trait - colorie par pente ou non -, sous les chevrons.
                 if (e.shine) {
@@ -1649,6 +1732,7 @@ class MapController {
             } else return@forEach
             placedEmphases[role] = e
         }
+        stackLines(s)
         // La largeur du trait des couches mises en avant : seules celles qui changent d'etat sont touchees.
         val wide = highlightWidth(TrackEmphasis.lineStops(trackWidthDp))
         val normal = PropertyFactory.lineWidth(trackWidthDp)
@@ -1661,16 +1745,18 @@ class MapController {
     }
 
     /**
-     * Ombre et lisere blanc : ce qui se pose SOUS le trait mis en avant. Meme filtre et memes bouts que le
+     * Ombre, contour et lisere blanc : ce qui se pose SOUS le trait mis en avant. Meme filtre et memes bouts que le
      * trait de la couche : MapLibre range alors ces calques avec lui, sans redecouper la trace pour eux.
      */
     private fun emphasisBackLayers(role: String, source: String): List<LineLayer> {
         val shadow = shadowLayer(emphasisShadowId(role), source)
+        val outline = outlineLayer(emphasisOutlineId(role), source, TrackEmphasis.casingStops(trackWidthDp))
+            .withFilter(lineGeometryFilter)
         val casing = LineLayer(emphasisCasingId(role), source).withProperties(
             PropertyFactory.lineColor("#FFFFFF"), highlightWidth(TrackEmphasis.casingStops(trackWidthDp)),
             PropertyFactory.lineCap("round"), PropertyFactory.lineJoin("round"))
             .withFilter(lineGeometryFilter)
-        return listOf(shadow, casing)
+        return listOf(shadow, outline, casing)
     }
 
     /**
@@ -1758,57 +1844,31 @@ class MapController {
         val line = s.getLayer(ROUTE_LINE) as? LineLayer
         if (line == null) { routeForegroundPlaced = false; return }
         val casing = s.getLayer(ROUTE_CASING) as? LineLayer
+        val outline = s.getLayer(ROUTE_OUTLINE) as? LineLayer
         // Les largeurs ne changent qu'avec l'etat, la largeur reglee, ou un parcours recree (calques neufs).
         val fresh = s.getLayer(ROUTE_SHADOW) == null
         val restyle = routeForegroundPlaced != routeForeground || routeForegroundWidth != trackWidthDp ||
             (routeForeground && fresh)
         if (restyle) {
-            if (routeForeground) {
-                line.setProperties(highlightWidth(TrackEmphasis.lineStops(trackWidthDp)))
-                casing?.setProperties(highlightWidth(TrackEmphasis.casingStops(trackWidthDp)))
-                s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
-                s.addLayerBelow(shadowLayer(ROUTE_SHADOW, ROUTE_SRC), if (casing != null) ROUTE_CASING else ROUTE_LINE)
-            } else {
-                s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
-                line.setProperties(PropertyFactory.lineWidth(trackWidthDp))
-                casing?.setProperties(highlightWidth(TrackEmphasis.routeCasingStops(trackWidthDp)))
-            }
+            val lineStops = if (routeForeground) TrackEmphasis.lineStops(trackWidthDp) else TrackEmphasis.routeLineStops(trackWidthDp)
+            val casingStops = if (routeForeground) TrackEmphasis.casingStops(trackWidthDp) else TrackEmphasis.routeCasingStops(trackWidthDp)
+            line.setProperties(highlightWidth(lineStops))
+            casing?.setProperties(highlightWidth(casingStops))
+            outline?.setProperties(highlightWidth(TrackEmphasis.outlineStops(casingStops, trackWidthDp)))
+            s.getLayer(ROUTE_SHADOW)?.let { s.removeLayer(it) }
+            if (routeForeground) s.addLayerBelow(shadowLayer(ROUTE_SHADOW, ROUTE_SRC), outline?.id ?: casing?.id ?: ROUTE_LINE)
             routeForegroundPlaced = routeForeground
             routeForegroundWidth = trackWidthDp
         }
         applyRouteShine(s)
-        if (routeForeground) bringRouteToFront(s)
-    }
-
-    /**
-     * Pose le parcours - ombre, lisere, trait, chevrons - au-dessus du dernier calque des traces, et la
-     * mise en evidence de ses categories juste au-dessus de lui : elle le recouvre toujours. Rien ne bouge
-     * s'il y est deja : deplacer un calque fait relire la source.
-     */
-    private fun bringRouteToFront(s: Style) {
-        val traceIds = layerKeys.flatMap { listOf(lineLayerId(it), slopeLayerId(it), arrowLayerId(it)) }.toSet() +
-            EMPHASIS_ROLES.flatMap { emphasisLayerIds(it) }
-        val order = s.layers.map { it.id }
-        val lastTrace = order.indexOfLast { it in traceIds }
-        if (lastTrace < 0) return
-        val group = (listOf(ROUTE_SHADOW, ROUTE_CASING, ROUTE_LINE) + emphasisShineIds(ROUTE_SHINE) +
-            listOf(arrowLayerId(ROUTE_KEY), hlCasingId("planner"), hlId("planner")))
-            .filter { s.getLayer(it) != null }
-        if (group.all { order.indexOf(it) > lastTrace }) return
-        var anchor = order[lastTrace]
-        for (id in group) {
-            val layer = s.getLayer(id) ?: continue
-            s.removeLayer(layer)
-            s.addLayerAbove(layer, anchor)
-            anchor = id
-        }
+        stackLines(s)
     }
 
     /** Ou se glisse une trace mise en avant sans couche : au-dessus des traces, sous le parcours d'itineraire
      *  et les mises en evidence de categories, qui la recouvrent. */
     private fun emphasisFallbackBelow(s: Style): String? {
-        val above = setOf(ROUTE_CASING, ROUTE_LINE) +
-            (HIGHLIGHT_KEYS + "recording").flatMap { listOf(hlId(it), hlCasingId(it)) }
+        val above = setOf(ROUTE_SHADOW, ROUTE_OUTLINE, ROUTE_CASING, ROUTE_LINE) +
+            HIGHLIGHT_KEYS.flatMap { listOf(hlId(it), hlCasingId(it), hlOutlineId(it)) }
         return s.layers.firstOrNull { it.id in above }?.id ?: routeBelow(s)
     }
 

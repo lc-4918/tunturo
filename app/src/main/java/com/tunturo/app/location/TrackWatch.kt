@@ -94,6 +94,7 @@ object TrackWatch {
         _followed.value = f
         _awayM.value = awayM
         _alongM.value = alongM
+        directionReferenceM = _alongM.value
         // Le chronometre repart : suivre une autre trace, c'est commencer autre chose.
         _startedAtMs.value = nowMs
         // Une trace qu'on vient de reconnaitre part cloche eteinte : c'est a soi de l'armer. Sauf si c'est
@@ -120,6 +121,7 @@ object TrackWatch {
         _armed.value = keyOf(f) == _bellKey.value
         _awayM.value = null
         _alongM.value = null
+        directionReferenceM = _alongM.value
         // Le chronometre repart de la reprise, faute de mieux : on ne sait plus depuis quand on roulait, et
         // une duree inventee serait pire qu'une duree qui recommence - le tableau de bord la donne pour ce
         // qu'elle est, le temps ecoule DEPUIS LE DEBUT DU SUIVI.
@@ -144,6 +146,7 @@ object TrackWatch {
         _followed.value = null
         _awayM.value = null
         _alongM.value = null
+        directionReferenceM = _alongM.value
         _startedAtMs.value = null
         _alerting.value = false
         _silenced.value = false
@@ -224,6 +227,7 @@ object TrackWatch {
         _followed.value = closed.followed
         _awayM.value = projection.awayM
         _alongM.value = projection.alongM
+        directionReferenceM = _alongM.value
         _startedAtMs.value = closed.startedAtMs
         _direction.value = closed.direction
         _armed.value = closed.armed
@@ -246,6 +250,13 @@ object TrackWatch {
     val armed: StateFlow<Boolean> = _armed.asStateFlow()
 
     private val _direction = MutableStateFlow(1)
+
+    /**
+     * Le kilometrage de la derniere position PRECISE, seul a juger du sens (cf. [step]). Compare a celui
+     * d'une position reseau a 500 m pres, le premier point GPS faisait croire a un recul de 658 m : a
+     * l'arret, le reflet et le restant de la trace partaient a l'envers (journal du 2026-12-08).
+     */
+    private var directionReferenceM: Double? = null
 
     /** Le sens de parcours de la trace suivie : +1 du debut vers la fin, -1 a l'envers. */
     val direction: StateFlow<Int> = _direction.asStateFlow()
@@ -336,6 +347,7 @@ object TrackWatch {
         _followed.value = Followed(route.id, route.name, route.trackIndex, route.trackCount, route.samples)
         _awayM.value = projection.awayM
         _alongM.value = projection.alongM
+        directionReferenceM = _alongM.value
         _direction.value = 1
         _alerting.value = false
         _silenced.value = false
@@ -400,7 +412,12 @@ object TrackWatch {
     fun step(
         away: Double, thresholdM: Double, alongM: Double, accuracyM: Double = 0.0, autoArmRoute: Boolean = false,
     ): Step {
-        _direction.value = AutoFollow.direction(_direction.value, _alongM.value, alongM, accuracyM)
+        // Une position plus floue que le couloir de la trace ne dit rien du sens, et ne sert pas non plus de
+        // point de comparaison a la suivante.
+        if (accuracyM <= AutoFollow.ON_TRACK_M) {
+            _direction.value = AutoFollow.direction(_direction.value, directionReferenceM, alongM, accuracyM)
+            directionReferenceM = alongM
+        }
         val arrived = _followed.value?.takeIf { it.layerId == FollowCatalog.ROUTE_ID }
             ?.let { stepRoute(it, away, thresholdM, alongM, autoArmRoute) } ?: false
         // Arrive au bout de l'itineraire, on le lache en silence, comme une trace sans cloche.

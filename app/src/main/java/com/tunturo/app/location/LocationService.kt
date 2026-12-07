@@ -492,7 +492,7 @@ class LocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notif = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_location)
+            .setSmallIcon(R.drawable.ic_stat_tunturo)
             .setContentTitle(getString(R.string.location_notice_title))
             .setContentText(texte)
             .setStyle(NotificationCompat.BigTextStyle().bigText(texte))
@@ -1082,7 +1082,7 @@ class LocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notif = NotificationCompat.Builder(this, OFF_TRACK_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_location)
+            .setSmallIcon(R.drawable.ic_stat_tunturo)
             .setContentTitle(getString(R.string.alert_off_track_title))
             .setContentText(texte)
             .setStyle(NotificationCompat.BigTextStyle().bigText(texte))
@@ -1161,7 +1161,7 @@ class LocationService : Service() {
         if (alerte != null) stoppedAlertRung = true
         val channel = if (alerte != null) ALERT_CHANNEL_ID else CHANNEL_ID
         return NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.drawable.ic_stat_location)
+            .setSmallIcon(R.drawable.ic_stat_tunturo)
             .setContentTitle(getString(R.string.location_notice_title))
             .setContentText(body)
             // Depliee, la notification montre le texte entier : ce qui est suivi, et ce que garde "Arreter".

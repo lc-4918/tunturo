@@ -716,6 +716,7 @@ fun MainScreen(
         livePosition = location.lastUserLocation?.let { (lat, lon) -> lon to lat },
         knownPosition = knownPosition,
     )
+    LaunchedEffect(controller, settings.selectionVibration) { controller.selectionVibration = settings.selectionVibration }
     MapOverlayEffects(
         controller = controller,
         styleTick = styleTick,

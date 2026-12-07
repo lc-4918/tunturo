@@ -22,12 +22,12 @@ import com.tunturo.app.geocode.PlaceSearch
 import com.tunturo.app.routing.RouteOutcome
 import com.tunturo.app.routing.Router
 import com.tunturo.app.ui.components.MapController
+import com.tunturo.app.ui.components.PlannerRouteColor
 import com.tunturo.app.ui.components.TrackEmphasis
 import com.tunturo.app.ui.profile.SlopeRamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import androidx.compose.material3.MaterialTheme
 
 /**
  * Ce que le planificateur calcule, et ce qu'il demande a la carte en retour.
@@ -199,10 +199,10 @@ fun PlannerEffects(
     LaunchedEffect(state.frameRequest) {
         if (state.frameRequest > 0 && state.done != null) framePending = true
     }
-    LaunchedEffect(framePending, bandHeightPx, state.route) {
+    LaunchedEffect(framePending, state.frameRequest, bandHeightPx, state.route) {
         if (!framePending) return@LaunchedEffect
         val s = state.done?.track?.samples ?: return@LaunchedEffect
-        delay(120)
+        delay(RouteFraming.settleDelayMs(state.expanded, bandHeightPx))
         controller.fitTo(
             s.minOf { it.lon }, s.minOf { it.lat }, s.maxOf { it.lon }, s.maxOf { it.lat },
             topPaddingPx = topPaddingPx, bottomPaddingPx = bandHeightPx,
@@ -244,6 +244,7 @@ fun PlannerEffects(
         )
     }
     // La categorie choisie dans un VIEWER des surfaces ou des types de voies, mise en evidence sur le trace.
+    var segmentsHighlighted by remember { mutableStateOf(false) }
     LaunchedEffect(state.viewer, state.highlight, state.route, styleTick) {
         val fait = state.done
         val kind = state.highlight
@@ -258,6 +259,7 @@ fun PlannerEffects(
             withContext(Dispatchers.Default) { RouteDetails.pieces(s, ranges) }
         }
         controller.setRouteHighlight(pieces)
+        segmentsHighlighted = pieces.any { it.size >= 2 }
     }
     // Le planificateur désactivé dans les réglages pendant qu'il est ouvert le referme : sans cela sa bande
     // survivrait au réglage qui l'a fait naître.
@@ -267,8 +269,8 @@ fun PlannerEffects(
     // Tracés posés sur la carte, teintés par classe de pente comme l'aire du profil : le parcours du
     // planificateur, et les itinéraires mesurés depuis un point de la carte. Un seul calque pour les trois :
     // ils ont même style, et rien n'impose d'ordre entre eux.
-    // Le trace du planificateur prend la couleur primaire du theme ; la coloration par pente l'emporte.
-    val plannerColor = SlopeRamp.hex(MaterialTheme.colorScheme.primary)
+    // Le trace du planificateur prend le bleu des segments, pali sous ceux-ci ; la coloration par pente l'emporte.
+    val plannerColor = PlannerRouteColor.of(segmentsHighlighted)
     LaunchedEffect(state.revision, state.route, routeRevision, styleTick, slopeTint, plannerColor) {
         controller.setRouteLines(state.done?.track, routeTracks, slopeTint, SlopeRamp.DefaultClassTenths, plannerColor)
     }
@@ -292,4 +294,18 @@ fun PlannerEffects(
             if (!controller.isInView(p.lon, p.lat, haut, bas)) controller.centerInView(p.lat, p.lon, haut, bas)
         } else controller.clearCursor()
     }
+}
+
+/** Quand cadrer la carte sur le parcours (cf. le cadrage differe de PlannerEffects). */
+internal object RouteFraming {
+    const val SettledMs = 120L
+    /** Recours, si la bande ne donnait jamais sa hauteur : cadrer tard vaut mieux que ne pas cadrer. */
+    const val UnmeasuredMs = 1_500L
+
+    /**
+     * La bande ne donne sa hauteur qu'une fois posee, et zero d'ici la : redeployee par un tap sur le
+     * parcours, 120 ms ne suffisaient pas, et le cadrage se faisait comme si elle n'etait pas la.
+     */
+    fun settleDelayMs(bandExpanded: Boolean, bandHeightPx: Int): Long =
+        if (bandExpanded && bandHeightPx == 0) UnmeasuredMs else SettledMs
 }

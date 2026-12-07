@@ -321,4 +321,15 @@ class TrackWatchTest {
         TrackWatch.step(away = 10.0, thresholdM = 50.0, alongM = 200.0)
         assertEquals(1, TrackWatch.direction.value)
     }
+
+    /** A l'arret au depart : une position reseau a 500 m pres, puis le GPS. On n'a pas recule. */
+    @Test fun `a coarse network fix never sets the direction, nor serves as its reference`() {
+        TrackWatch.restore(trace)
+        TrackWatch.step(away = 10.0, thresholdM = 50.0, alongM = 658.0, accuracyM = 500.0)
+        TrackWatch.step(away = 5.0, thresholdM = 50.0, alongM = 0.0, accuracyM = 6.0)
+        assertEquals(1, TrackWatch.direction.value)
+        TrackWatch.step(away = 5.0, thresholdM = 50.0, alongM = 40.0, accuracyM = 6.0)
+        TrackWatch.step(away = 5.0, thresholdM = 50.0, alongM = 10.0, accuracyM = 6.0)
+        assertEquals("un vrai recul se lit toujours", -1, TrackWatch.direction.value)
+    }
 }

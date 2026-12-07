@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Pictogramme des notifications de position : les courbes du logo Tunturo (cf. ic_launcher_monochrome).
+
+    Blanc et sans fond : le systeme ne garde d'une petite icone de notification que sa forme, qu'il reteint
+    lui-meme. Le trait est epaissi par rapport au logo, trop fin pour rester lisible dans la barre d'etat.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="56" android:viewportHeight="56">
+    <group android:translateX="-4.2" android:translateY="-5.2">
+        <path
+            android:pathData="M8,46 C8,28 22,14 34,14 C48,14 58,28 56,44 C54,54 14,56 8,46 Z"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineJoin="round" />
+        <path
+            android:pathData="M17,42 C17,30 26,21 34,21 C44,21 49,30 48,40 C47,47 20,49 17,42 Z"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="3.6" android:strokeLineJoin="round" />
+        <path
+            android:pathData="M26,37 C26,31 30,27 34,27 C39,27 41,32 40,36 C39,40 27,41 26,37 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

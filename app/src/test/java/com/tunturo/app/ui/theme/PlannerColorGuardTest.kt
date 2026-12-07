@@ -2,6 +2,7 @@ package com.tunturo.app.ui.theme
 
 import com.tunturo.app.data.repo.TunturoRepository
 import com.tunturo.app.ui.components.MapPalette
+import com.tunturo.app.ui.components.RouteHighlightColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,20 +14,22 @@ import org.junit.Test
  */
 class PlannerColorGuardTest {
 
-    /** Mousse : primary claire #536525, sombre #B9CF83 (export du Theme Builder du 2026-11-15). */
-    private val mousse = PlannerColorGuard.plannerColors
+    /** Les primaires de Mousse, l'ancienne couleur du parcours : elles ont servi a fixer le seuil avec Luc. */
+    private val mousse = listOf("#536525", "#B9CF83")
 
     /** Les primaires de Glacier, une palette essayee et ecartee : leurs voisines sont dans les palettes de traces. */
     private val glacier = listOf("#006878", "#84D2E5")
 
-    @Test fun `les couleurs reservees sont les deux primaires de la palette`() {
-        assertEquals(listOf("#536525", "#B9CF83"), mousse)
-        assertEquals(mousse, PlannerColorGuard.plannerColors)
+    @Test fun `la couleur reservee est le bleu du parcours calcule`() {
+        assertEquals(listOf(RouteHighlightColor), PlannerColorGuard.plannerColors)
     }
 
-    @Test fun `par defaut, la garde reserve les primaires du theme`() {
-        assertTrue(PlannerColorGuard.isReserved("#536525"))
-        assertEquals(MapPalette, PlannerColorGuard.allowed(MapPalette))
+    @Test fun `par defaut, la garde retire les bleus proches du parcours, et eux seuls`() {
+        assertTrue(PlannerColorGuard.isReserved(RouteHighlightColor))
+        assertFalse(PlannerColorGuard.isReserved("#536525"))
+        assertEquals(MapPalette - "#3949AB", PlannerColorGuard.allowed(MapPalette))
+        val importColors = TunturoRepository.Palette.colors
+        assertEquals(importColors - "#5C7CFA", PlannerColorGuard.allowed(importColors))
     }
 
     /** Le vert clair, a 26 de la primaire sombre de Mousse, reste permis : Luc l'a juge assez eloigne. */

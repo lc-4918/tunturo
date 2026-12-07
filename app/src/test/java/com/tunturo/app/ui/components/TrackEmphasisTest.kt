@@ -1,7 +1,9 @@
 package com.tunturo.app.ui.components
 
+import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.ui.components.TrackEmphasis.Level
 import com.tunturo.app.ui.components.TrackEmphasis.Role
+import com.tunturo.app.ui.theme.PlannerColorGuard
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,17 +65,78 @@ class TrackEmphasisTest {
         }
     }
 
-    @Test fun `shadow is a little wider than the casing it underlines`() {
+    @Test fun `shadow is a little wider than the outline it underlines`() {
         val shadow = TrackEmphasis.shadowStops(4f)
-        val casing = TrackEmphasis.casingStops(4f)
-        shadow.zip(casing).forEach { (s, c) -> assertTrue(s.second > c.second) }
+        val outline = TrackEmphasis.outlineStops(TrackEmphasis.casingStops(4f), 4f)
+        shadow.zip(outline).forEach { (s, o) -> assertTrue(s.second > o.second) }
+    }
+
+    /**
+     * De la moitie d'un pays au sentier, chaque surbrillance garde un bord blanc d'au moins 0,28 largeur de
+     * trace par cote, cerne d'un contour sombre : en dessous, la trace se perd sur le Scan 25.
+     */
+    @Test fun `every highlight keeps a visible casing and outline at every zoom`() {
+        val roles = listOf<Pair<(Float) -> List<Pair<Float, Float>>, (Float) -> List<Pair<Float, Float>>>>(
+            TrackEmphasis::lineStops to TrackEmphasis::casingStops,
+            HighlightWidth::lineStops to HighlightWidth::casingStops,
+            TrackEmphasis::routeLineStops to TrackEmphasis::routeCasingStops,
+        )
+        for (trackDp in listOf(2f, 4f, 8f)) for ((lineStops, casingStops) in roles) {
+            val outlineStops = TrackEmphasis.outlineStops(casingStops(trackDp), trackDp)
+            for (zoom in 3..18) {
+                val line = HighlightWidth.at(lineStops(trackDp), zoom.toFloat())
+                val casing = HighlightWidth.at(casingStops(trackDp), zoom.toFloat())
+                val outline = HighlightWidth.at(outlineStops, zoom.toFloat())
+                assertTrue("zoom $zoom", (casing - line) / 2 >= trackDp * 0.28f)
+                assertTrue("zoom $zoom", outline > casing)
+            }
+        }
+    }
+
+    /** Du plus bas au plus haut : suivie, parcours, selection. Seuls les calques mal places bougent. */
+    @Test fun `selected line ends above the route, itself above the followed and resting lines`() {
+        val order = mutableListOf("map", "selected", "followed", "route-casing", "route", "ly1", "ly2", "pin")
+        val moved = mutableListOf<String>()
+        val stacks = listOf(listOf("followed"), listOf("route-shadow", "route-casing", "route"), listOf("selected"))
+        restackLines(order, setOf("ly1", "ly2"), stacks) { id, _ -> moved += id }
+        assertEquals(listOf("map", "ly1", "ly2", "followed", "route-casing", "route", "selected", "pin"), order)
+        assertEquals(listOf("followed", "route-casing", "route", "selected"), moved)
+    }
+
+    @Test fun `lines already stacked are left in place`() {
+        val order = mutableListOf("map", "ly1", "followed", "route", "selected", "pin")
+        val before = order.toList()
+        val stacks = listOf(listOf("followed"), listOf("absent", "route"), emptyList(), listOf("selected"))
+        restackLines(order, setOf("ly1", "ly9"), stacks) { id, _ -> throw AssertionError("moved $id") }
+        assertEquals(before, order)
+    }
+
+    /** Une selection abandonnee redevient une trace au repos : le parcours repasse devant elle. */
+    @Test fun `a deselected line goes back under the route`() {
+        val order = mutableListOf("map", "ly1", "route", "ly2", "pin")
+        restackLines(order, setOf("ly1", "ly2"), listOf(listOf("route"))) { _, _ -> }
+        assertEquals(listOf("map", "ly1", "ly2", "route", "pin"), order)
+    }
+
+    /** Le parcours calcule a le bleu des segments, et palit sous eux pour qu'ils ressortent. */
+    @Test fun `planner route shares the segment color and turns pale under highlighted segments`() {
+        assertEquals(RouteHighlightColor, PlannerRouteColor.of(segmentsHighlighted = false))
+        assertEquals(PlannerRouteColor.Pale, PlannerRouteColor.of(segmentsHighlighted = true))
+        assertTrue(PlannerColorGuard.distance(PlannerRouteColor.Pale, RouteHighlightColor)!! > 2 * PlannerColorGuard.MinimumDistance)
+    }
+
+    /** La coloration par pente l'emporte : la couleur unie, pale ou non, n'y apparait pas. */
+    @Test fun `slope coloring overrides the planner route color`() {
+        val samples = listOf(Sample(0.0, 0.0, 0.0, null, 1.44, 43.60), Sample(100.0, 8.0, 8.0, null, 1.45, 43.60))
+        assertTrue(SlopeLines.features(samples, null, PlannerRouteColor.Pale).contains(PlannerRouteColor.Pale))
+        assertFalse(SlopeLines.features(samples, 10, PlannerRouteColor.Pale).contains(PlannerRouteColor.Pale))
     }
 
     /** Le reglage d'epaisseur vaut pour tous les traits : doubler la trace double tout ce qui la borde. */
     @Test fun `every emphasis width scales with the track width`() {
         val stopsByTrack = listOf<(Float) -> List<Pair<Float, Float>>>(
             HighlightWidth::lineStops, HighlightWidth::casingStops,
-            TrackEmphasis::routeCasingStops, TrackEmphasis::shadowStops,
+            TrackEmphasis::routeLineStops, TrackEmphasis::routeCasingStops, TrackEmphasis::shadowStops,
             TrackEmphasis::lineStops, TrackEmphasis::casingStops,
         )
         stopsByTrack.forEach { stops ->
@@ -97,12 +160,6 @@ class TrackEmphasisTest {
             assertTrue("zoom $zoom", HighlightWidth.at(TrackEmphasis.casingStops(4f), zoom) > line)
             zoom += 0.5f
         }
-    }
-
-    /** La largeur par defaut garde le rendu qu'elle avait avant le passage en proportion. */
-    @Test fun `default track width keeps its former highlight widths`() {
-        assertEquals(listOf(6f to 4.25f, 11f to 7f), HighlightWidth.lineStops(4f))
-        assertEquals(listOf(6f to 5.5f, 11f to 11f), HighlightWidth.casingStops(4f))
     }
 
     /** Ou commence le reflet dans le motif : la longueur des vides qui le precedent. */

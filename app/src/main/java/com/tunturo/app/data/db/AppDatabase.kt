@@ -1407,5 +1407,12 @@ abstract class AppDatabase : RoomDatabase() {
                 .fallbackToDestructiveMigrationFrom(*(1 until OLDEST_SUPPORTED).toList().toIntArray())
                 .build().also { INSTANCE = it }
         }
+
+        /**
+         * Le prochain [get] ouvrira une base neuve. Pour les tests seulement : en vrai, le processus n'a
+         * qu'une base. Sans la fermer : une coroutine du test precedent peut encore s'en servir.
+         */
+        @androidx.annotation.VisibleForTesting
+        internal fun forgetInstanceForTest() = synchronized(this) { INSTANCE = null }
     }
 }

@@ -821,10 +821,8 @@ son défaut (`?:` ou `!= false`) ; c'étaient les trois seules exceptions.
 Les deux tests tiennent les deux moitiés : ce dont le défaut est « oui » reste affiché, ce dont le défaut
 est « non » reste absent. Tout afficher par précaution serait la faute inverse.
 
-**Une classe à part, et la base vidée.** Le singleton de base est partagé par les méthodes d'une même
-classe - et, l'expérience le montre, par les classes successives d'une même exécution. Sans ce ménage,
-cette classe héritait des réglages écrits par `MainScreenUiTest`, dont un menu latéral réglé sur le
-glissement, et la fenêtre qu'on veut tenir ouverte se refermait.
+La base est neuve à chaque test (cf. `TestTunturoApp`) : aucune ligne de réglages n'existe, comme au premier
+lancement.
 
 ### L'écran principal, et ce qu'il a fallu pour l'atteindre
 
@@ -899,7 +897,11 @@ par Robolectric. Sans lui, le rapport annonce 0 % sur du code pourtant couvert.
 **`isIncludeAndroidResources`** donne aux tests l'accès au manifeste, aux ressources et aux assets
 réels de l'app. Sans lui, aucun test ne peut lire une chaîne ou un asset.
 
-Enfin, la base est un **singleton** : les méthodes d'une même classe de test la partagent. Un test qui
+**`TestTunturoApp` repart de zéro à chaque test** : base neuve, et fabrique de ViewModel oubliée. AndroidX garde
+en statique la première application vue ; sans cela, les ViewModel suivants lisaient les données d'un test
+précédent, au gré de la répartition des classes entre les JVM, et des tests échouaient une passe sur deux.
+
+Les tests sans `TestTunturoApp`, eux, partagent la base, qui est un **singleton**. Un test qui
 suppose un ordre de liste devient dépendant des autres. `TunturoRepositoryTest` vise donc explicitement
 la dernière couche insérée par son identifiant.
 

@@ -163,9 +163,6 @@ class MainScreenUiTest {
     /** Les reglages arrivent de la base par un Flow : l'ecran se recompose quand ils atterrissent. */
     private fun attend(condition: () -> Boolean) = compose.waitUntil(10_000, condition)
 
-    /** L'attente de ce qui passe par un fil hors de l'ecran (la base), sous la charge d'une passe complete. */
-    private val SLOW_WAIT_MS = 60_000L
-
     // ---------- Les reglages commandent les ornements de la carte ----------
 
     /**
@@ -840,6 +837,8 @@ class MainScreenUiTest {
      */
     @Test fun `un dossier cree depuis le menu garde son nom tel qu'on l'a tape`() {
         reglages { it.copy(sideMenuMode = "both") }
+        // La longue bibliotheque qui faisait echouer ce test une passe sur deux.
+        repeat(30) { insertLibraryLayer("Trace $it", folderId = null) }
         ecran()
         attend { affiche(R.string.action_menu) }
         compose.onNodeWithContentDescription(libelle(R.string.action_menu)).performClick()
@@ -854,19 +853,12 @@ class MainScreenUiTest {
         // La frappe arrivee dans le champ avant de valider : sans quoi "Creer" prend le nom par defaut.
         attend { texteBrut("Alpes du Nord") }
         compose.onNodeWithText(libelle(R.string.action_create)).performClick()
-        /*
-         * L'insertion passe par l'executeur de Room, sur un fil a lui, puis revient a l'ecran par le flux des
-         * dossiers. Seul, le test la voyait en quelques dizaines de ms ; en passe complete (trois JVM de
-         * tests en parallele), elle depassait parfois les 10 s d'[attend] - l'echec intermittent connu.
-         * On attend donc la base elle-meme, puis l'ecran, chacun avec une marge large : une attente qui
-         * aboutit ne coute que le temps reel.
-         */
-        compose.waitUntil(SLOW_WAIT_MS) {
-            runBlocking { app.repository.folders.all().first() }.any { it.name == "Alpes du Nord" }
-        }
-        compose.waitUntil(SLOW_WAIT_MS) {
-            compose.onAllNodesWithText("Alpes du Nord").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        // Une longue bibliotheque pousse la ligne hors de l'ecran, et la liste ne compose que ce qui se voit :
+        // on fait defiler jusqu'au dossier, sans quoi l'attente n'aboutirait jamais.
+        attend {
+            compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() && runCatching {
+                compose.onNodeWithTag("drawer_list").performScrollToNode(hasText("Alpes du Nord"))
+            }.isSuccess
         }
         assertFalse("plus de capitales", texteBrut("ALPES DU NORD"))
     }

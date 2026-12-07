@@ -7,12 +7,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import com.tunturo.app.R
-import com.tunturo.app.data.db.AppDatabase
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.MapSurface
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,11 +36,8 @@ import org.robolectric.annotation.Config
  * carte montre. Il vaut donc aujourd'hui pour la raison inverse d'hier - non plus attraper trois oublis,
  * mais verrouiller le mecanisme qui les rend impossibles.
  *
- * **Une classe a part, et la base videe.** Le singleton de base est partage par les methodes d'une meme
- * classe (cf. TESTS.md) - et, l'experience le montre, par les classes successives d'une meme execution :
- * sans ce menage, cette classe heritait des reglages ecrits par `MainScreenUiTest`, dont un menu lateral
- * regle sur le glissement, et l'etat qu'on veut tenir se defaisait. Ici, aucune ligne de reglages
- * n'existe : la base repond "rien", durablement, comme au premier lancement.
+ * Aucun semis ici : la base de chaque test est neuve (cf. TestTunturoApp), et repond "rien", durablement,
+ * comme au premier lancement.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "fr", application = TestTunturoApp::class)
@@ -58,19 +53,6 @@ class MainScreenSansReglagesTest {
             styleJson: String?, styleUrl: String?, ambientCacheMb: Int,
             onReady: () -> Unit,
         ) { }
-    }
-
-    /**
-     * Aucune ligne de reglages, et aucun semis.
-     *
-     * L'appel direct a la base est reserve au depot dans le code de production (cf. la regle de couches
-     * d'ARCHITECTURE, qui ne porte que sur `app/src/main/java`). Un test qui doit poser un etat de base
-     * precis n'a pas d'autre porte.
-     */
-    @Before fun baseVide() {
-        // Hors du fil principal : Room refuse d'y toucher, et il a raison - c'est une ecriture.
-        val t = Thread { AppDatabase.get(app).clearAllTables() }
-        t.start(); t.join()
     }
 
     private fun ecran() {

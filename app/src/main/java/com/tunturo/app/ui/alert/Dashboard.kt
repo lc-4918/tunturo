@@ -479,8 +479,13 @@ fun Dashboard(
         if (!closing) {
             closing = true
             scope.launch {
-                sheet.animateTo(0f, followContentGrowth = false)
-                done()
+                try {
+                    sheet.animateTo(0f, followContentGrowth = false)
+                    done()
+                } finally {
+                    // Rattrape par le doigt en pleine descente, le panneau reste : il doit pouvoir se refermer.
+                    closing = false
+                }
             }
         }
     }

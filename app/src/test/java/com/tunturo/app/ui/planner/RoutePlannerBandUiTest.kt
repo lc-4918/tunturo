@@ -65,7 +65,8 @@ class RoutePlannerBandUiTest {
 
     private fun affiche(state: RoutePlannerState, settings: SettingsEntity = SettingsEntity()) = compose.setContent {
         MaterialTheme {
-            Surface(Modifier.fillMaxSize()) {
+            // Dans une Box, en bas, comme sur la carte : Surface seule lui imposerait toute la hauteur.
+            Surface(Modifier.fillMaxSize()) { androidx.compose.foundation.layout.Box {
                 RoutePlannerBand(
                     state = state,
                     imperial = false,
@@ -81,8 +82,9 @@ class RoutePlannerBandUiTest {
                     onPlaceForgotten = {},
                     onImport = {},
                     onDownload = {},
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                 )
-            }
+            } }
         }
     }
 
@@ -485,5 +487,148 @@ class RoutePlannerBandUiTest {
         compose.waitForIdle()
         assertEquals("la premiere etape a quitte sa place", false, names() == before)
         assertEquals(before.first(), names().last())
+    }
+
+    /**
+     * Profil ou details ouverts, ils se retirent des qu'un champ prend le focus. Ce retrait changeait la mise
+     * en page de la bande et detruisait le champ touche : il perdait le focus, plus rien ne se saisissait.
+     */
+    private fun assertFieldKeepsFocus(state: RoutePlannerState, label: String) {
+        affiche(state)
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("le champ garde le focus", state.steps.last().id, state.editingId)
+        compose.onNode(hasSetTextAction() and androidx.compose.ui.test.isFocused()).assertExists()
+    }
+
+    @Test fun `profil ouvert puis trajet reinitialise, un champ se saisit`() {
+        val state = calcule().apply { toggleProfile(); reset() }
+        assertFieldKeepsFocus(state, ctx.getString(R.string.planner_end))
+        compose.onNodeWithText(ctx.getString(R.string.planner_pick_on_map)).assertIsDisplayed()
+    }
+
+    @Test fun `profil ouvert, une etape remplie se saisit`() =
+        assertFieldKeepsFocus(calcule().apply { setEnd(grenoble); toggleProfile() }, grenoble.label)
+
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `details ouverts, une etape remplie se saisit`() =
+        assertFieldKeepsFocus(calculeAvecVoies().apply { setEnd(grenoble); toggleDetails() }, grenoble.label)
+
+    /** Le parcours arrive pendant qu'on saisit une etape : le champ garde la main. */
+    @Test fun `un calcul qui aboutit ne coupe pas la saisie`() {
+        val state = planificateurOuvert().apply { toggleProfile() }
+        assertFieldKeepsFocus(state, ctx.getString(R.string.planner_end))
+        val pts = List(50) { TrackPoint(5.72 + it * 0.001, 45.18, 200.0 + it * 5, null) }
+        compose.runOnIdle { state.publish(RouteState.Done(4000.0, 1200.0, TrackMath.compute(pts))) }
+        compose.waitForIdle()
+        assertEquals(state.steps.last().id, state.editingId)
+    }
+
+    /** Les details ne tiennent pas : les totaux sortent ENTIEREMENT de la vue, les segments restent. */
+    @Test fun `ouvrir de longs details sort les totaux de la vue, jamais a moitie`() {
+        val surfaces = listOf("asphalt", "gravel", "fine_gravel", "compacted", "sand", "paving_stones", "concrete", "ground", "grass")
+        val state = planificateurOuvert().apply {
+            val pts = List(50) { TrackPoint(5.72 + it * 0.001, 45.18, 200.0 + it * 5, null) }
+            publish(RouteState.Done(9000.0, 1200.0, TrackMath.compute(pts),
+                segments = surfaces.map { com.tunturo.app.domain.model.WaySegment(1000.0, "highway=track surface=$it") }))
+        }
+        affiche(state)
+        compose.onNodeWithTag("planner_details_toggle").performClick()
+        compose.waitForIdle()
+        assertEquals("totaux hors de vue", 0f,
+            compose.onNodeWithTag("planner_totals").fetchSemanticsNode().boundsInRoot.height, 1f)
+        val tab = compose.onNodeWithTag("planner_details_toggle").fetchSemanticsNode()
+        assertEquals("segments entiers", tab.size.height.toFloat(), tab.boundsInRoot.height, 1f)
+        // Refermer les details rend les totaux.
+        compose.onNodeWithTag("planner_details_toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("planner_totals").assertIsDisplayed()
+    }
+
+    /** Comme le tableau de bord : un geste fin descend d'un cran, un geste vif descend tout le panneau. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `un geste fin descend d'un cran, un geste vif range la bande`() {
+        val state = calcule()
+        affiche(state)
+        compose.waitForIdle()
+        val title = compose.onNodeWithText(ctx.getString(R.string.planner_title))
+        val before = title.getUnclippedBoundsInRoot().top
+        title.performTouchInput { swipeDown(startY = center.y, endY = center.y + 110f, durationMillis = 800) }
+        compose.waitForIdle()
+        assertFalse("la bande reste la", state.collapsed)
+        assertTrue("descendue d'un cran", title.getUnclippedBoundsInRoot().top > before)
+        compose.onNodeWithTag("planner_details_toggle").assertIsDisplayed()
+        title.performTouchInput { swipeDown(startY = center.y, endY = center.y + 70f, durationMillis = 80) }
+        compose.waitForIdle()
+        assertTrue(state.collapsed)
+    }
+
+    /** Une liste qui n'a rien a defiler tire la bande, comme le reste du panneau. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `la bande se tire aussi depuis les etapes`() {
+        val state = calcule()
+        affiche(state)
+        compose.waitForIdle()
+        fun titleTop() = compose.onNodeWithText(ctx.getString(R.string.planner_title)).getUnclippedBoundsInRoot().top
+        val before = titleTop()
+        compose.onNodeWithTag("planner_add_step").performTouchInput {
+            swipeDown(startY = center.y, endY = center.y + 110f, durationMillis = 600)
+        }
+        compose.waitForIdle()
+        assertTrue("la bande a suivi le doigt", titleTop() > before)
+        assertFalse(state.collapsed)
+    }
+
+    /** Saisir une etape deplie la bande, au-dessus du clavier ; elle revient ensuite a son cran. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `la bande se deplie le temps d'une saisie`() {
+        // Six etapes : la bande s'ouvre sur le cran de la troisieme, sous sa pleine hauteur.
+        val state = calcule().apply { repeat(4) { addStep() }; consumeReveal(revealRequest!!) }
+        affiche(state)
+        compose.waitForIdle()
+        fun titleTop() = compose.onNodeWithText(ctx.getString(R.string.planner_title)).getUnclippedBoundsInRoot().top
+        val resting = titleTop()
+        compose.onNodeWithText(ctx.getString(R.string.planner_start)).performClick()
+        compose.waitForIdle()
+        assertTrue("depliee", titleTop() < resting)
+        compose.onNodeWithText(ctx.getString(R.string.planner_title)).performClick()
+        compose.waitForIdle()
+        assertEquals("revenue a sa place", resting.value, titleTop().value, 1f)
+    }
+
+    /** Le parcours arrive : la bande se cale sur un cran, les etapes ne restent pas coupees par le bord. */
+    private fun assertWholeOnceComputed(profileOpen: Boolean, tag: String) {
+        val state = planificateurOuvert().apply { if (profileOpen) toggleProfile() }
+        affiche(state)
+        compose.waitForIdle()
+        val pts = List(50) { TrackPoint(5.72 + it * 0.001, 45.18, 200.0 + it * 5, null) }
+        compose.runOnIdle { state.publish(RouteState.Done(4000.0, 1200.0, TrackMath.compute(pts))) }
+        compose.waitForIdle()
+        val shown = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        assertTrue("$tag entier : $shown", shown.bottom <= 760.dp)
+    }
+
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `le parcours calcule, les etapes se voient entieres`() = assertWholeOnceComputed(false, "planner_add_step")
+
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `le parcours calcule, le profil ouvert se voit entier`() = assertWholeOnceComputed(true, "planner_profile")
+
+    /** Le cran le plus bas : les totaux entiers, les segments Profil | Details juste sous le bord. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `le cran le plus bas montre les totaux sans les segments`() {
+        val state = calcule()
+        affiche(state)
+        compose.waitForIdle()
+        val title = compose.onNodeWithText(ctx.getString(R.string.planner_title))
+        // Jusqu'a l'apercu, puis un cran de plus.
+        title.performTouchInput { swipeDown(startY = center.y, endY = center.y + 110f, durationMillis = 800) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("planner_details_toggle").assertIsDisplayed()
+        title.performTouchInput { swipeDown(startY = center.y, endY = center.y + 45f, durationMillis = 1000) }
+        compose.waitForIdle()
+        assertFalse("la bande reste la", state.collapsed)
+        assertTrue("totaux entiers", compose.onNodeWithTag("planner_totals").getUnclippedBoundsInRoot().bottom <= 760.dp)
+        assertTrue("segments sous le bord", compose.onNodeWithTag("planner_details_toggle").getUnclippedBoundsInRoot().top >= 759.dp)
     }
 }

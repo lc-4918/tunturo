@@ -582,6 +582,8 @@ class RoutePlannerState {
     /** La feuille a blanc - etapes, parcours, profil - sans rien dire de la bande elle-meme. */
     private fun vide() {
         pickingStep = null
+        // Le champ en saisie part avec son etape : il ne rendra plus son focus lui-meme.
+        editingId = null
         steps.clear()
         steps.add(PlannerStep(nextId++))
         steps.add(PlannerStep(nextId++))

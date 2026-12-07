@@ -33,12 +33,33 @@ object SheetDetents {
     fun nearest(detents: List<Float>, heightPx: Float): Float =
         detents.minByOrNull { abs(it - heightPx) } ?: heightPx
 
+    /** Le premier cran qui montre au moins autant que [heightPx] : rien de ce qui se voyait ne se cache. */
+    fun atLeast(detents: List<Float>, heightPx: Float): Float =
+        detents.firstOrNull { it >= heightPx - 1f } ?: detents.lastOrNull() ?: heightPx
+
     /** La hauteur que vise un geste lache a [heightPx], a la vitesse [velocityPxPerS] (positive vers le bas). */
     fun projected(heightPx: Float, velocityPxPerS: Float): Float = heightPx - velocityPxPerS * PROJECTION_S
 
     /** Le cran ou se pose un panneau lache a [heightPx], a la vitesse [velocityPxPerS]. */
     fun settle(detents: List<Float>, heightPx: Float, velocityPxPerS: Float): Float =
         nearest(detents, projected(heightPx, velocityPxPerS))
+
+    /**
+     * Comme [settle], pour un geste parti de [startPx] : tire d'au moins [stepPx] dans un sens, le panneau
+     * prend au moins le cran voisin de ce cote. Entre deux crans tres eloignes (details ouverts), un geste
+     * fin n'atteignait pas la moitie du chemin, et le panneau revenait d'ou il partait.
+     */
+    fun settleFrom(detents: List<Float>, startPx: Float, heightPx: Float, velocityPxPerS: Float, stepPx: Float): Float {
+        val target = settle(detents, heightPx, velocityPxPerS)
+        val origin = nearest(detents, startPx)
+        if (target != origin) return target
+        val travelled = projected(heightPx, velocityPxPerS) - startPx
+        return when {
+            travelled >= stepPx -> detents.firstOrNull { it > origin }
+            travelled <= -stepPx -> detents.lastOrNull { it < origin }
+            else -> null
+        } ?: target
+    }
 
     /**
      * Le geste range le panneau : lache franchement sous le cran le plus bas, d'au moins
@@ -113,27 +134,20 @@ object SheetDetents {
      * defilement qui complete quand la feuille bute sur son plafond.
      *
      * Le bloc est vu quand [wantedBottomPx] (contenu, defilement compris - le bas du profil, la fin des
-     * surfaces) passe au-dessus du bord. La feuille ne descend jamais : deja vu, rien ne bouge. Le
-     * defilement ne remonte jamais le haut du bloc ([blockTopPx]) au-dessus de la zone qui defile
-     * ([scrollerTopPx]), a [marginPx] pres.
+     * surfaces) passe au-dessus du bord. La feuille ne descend jamais. Au plafond, s'il manque encore de la
+     * place, le contenu defile de [hiddenHeadPx] d'un coup : ce qui precede le bloc (les totaux) sort
+     * ENTIEREMENT de la vue, jamais a moitie. Sinon la liste est en tete.
      */
     fun revealBlock(
         wantedBottomPx: Float,
-        blockTopPx: Float,
         currentPx: Float,
-        scrollPx: Float,
         fullPx: Float,
-        scrollerTopPx: Float,
+        hiddenHeadPx: Float,
         maxScrollPx: Float,
-        marginPx: Float,
     ): RevealPlan {
-        val needed = wantedBottomPx - scrollPx
-        if (needed <= currentPx) return RevealPlan(currentPx, scrollPx)
-        val height = minOf(fullPx, needed)
-        val remaining = needed - height
-        if (remaining <= 0f) return RevealPlan(height, scrollPx)
-        val scroll = minOf(maxScrollPx, scrollPx + remaining, blockTopPx - scrollerTopPx - marginPx)
-        return RevealPlan(height, maxOf(scrollPx, scroll))
+        if (wantedBottomPx <= currentPx) return RevealPlan(currentPx, 0f)
+        if (wantedBottomPx <= fullPx) return RevealPlan(wantedBottomPx, 0f)
+        return RevealPlan(fullPx, hiddenHeadPx.coerceIn(0f, maxScrollPx.coerceAtLeast(0f)))
     }
 
     /**

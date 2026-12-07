@@ -35,6 +35,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.MutatorMutex
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlin.math.roundToInt
@@ -50,6 +62,9 @@ val SheetDetentMargin = 8.dp
 
 /** Deux crans plus proches n'en font qu'un. */
 val SheetDetentMinGap = 24.dp
+
+/** Glissement qui suffit a passer au cran voisin, si loin soit-il. */
+val SheetStepDistance = 48.dp
 
 /** Glissement sous le cran le plus bas au-dela duquel la feuille se range. */
 val SheetCollapseDistance = 24.dp
@@ -74,6 +89,14 @@ class DetentSheetState(pinned: Boolean = true) {
     /** La feuille glisse vers une hauteur demandee (cran, ouverture, revelation). */
     var animating by mutableStateOf(false)
     internal var rawPx = 0f
+    /** La hauteur montree au debut du geste. */
+    internal var dragStartPx = 0f
+    /** Un doigt est pose sur la feuille : seul un vrai geste la tire depuis une liste, pas un defilement demande. */
+    internal var touched = false
+    /** Le geste en cours est parti d'une zone qui defile, arrivee au bout de son defilement. */
+    internal var draggedFromScroll = false
+    /** Un seul mouvement a la fois : le dernier demande interrompt le precedent, et le doigt les interrompt tous. */
+    private val motion = MutatorMutex()
     var panel: LayoutCoordinates? = null
     val anchors = HashMap<String, LayoutCoordinates>()
 
@@ -110,16 +133,44 @@ class DetentSheetState(pinned: Boolean = true) {
 
     /** Fait glisser la feuille jusqu'a [target], au rythme des crans. */
     suspend fun animateTo(target: Float, followContentGrowth: Boolean = true, durationMs: Int = SheetAnimationMs) {
-        val start = visible()
-        pinned = false
-        heightPx = start
-        animating = true
-        try {
-            animate(start, target, animationSpec = tween(durationMs, easing = SheetEasing)) { value, _ -> heightPx = value }
-        } finally {
-            animating = false
+        motion.mutate {
+            val start = visible()
+            pinned = false
+            heightPx = start
+            animating = true
+            try {
+                animate(start, target, animationSpec = tween(durationMs, easing = SheetEasing)) { value, _ -> heightPx = value }
+            } finally {
+                animating = false
+            }
+            pinned = followContentGrowth && target >= fullPx - 1f
         }
-        pinned = followContentGrowth && target >= fullPx - 1f
+    }
+
+    /**
+     * Le doigt prend la feuille la ou elle est. Sans effet si le geste est deja commence (cf. [dragBy]).
+     */
+    internal fun startDrag() {
+        if (dragging) return
+        dragging = true
+        dragStartPx = visible()
+        rawPx = dragStartPx
+        heightPx = dragStartPx
+        pinned = false
+    }
+
+    /** Arrete le mouvement en cours : sans cela il disputait la feuille au doigt. */
+    internal suspend fun stopMotion() = motion.mutate { animating = false }
+
+    /**
+     * Le doigt a bouge de [delta]. Le PREMIER deplacement d'un geste peut arriver avant `onDragStarted`, que
+     * draggable lance a part : compte depuis la hauteur d'un geste precedent - zero a l'ouverture -, il
+     * rangeait la feuille des qu'on la touchait. C'est donc lui qui commence le geste, au besoin.
+     */
+    internal fun dragBy(delta: Float) {
+        startDrag()
+        rawPx -= delta
+        heightPx = SheetDetents.rubber(rawPx, fullPx.toFloat())
     }
 }
 
@@ -130,9 +181,10 @@ fun Modifier.detentAnchor(sheet: DetentSheetState, key: String): Modifier =
 /**
  * Une feuille a crans posee au bas de la carte : coins hauts arrondis, fond du theme presque opaque.
  *
- * Elle se tire de n'importe ou (sauf de ce qui garde ses propres gestes : une liste qui defile, un
- * profil qui zoome) et se pose sur les crans que [marks] tire de ses reperes (cf. [detentAnchor]), et
- * deplie en entier. Lachee franchement sous le cran le plus bas, elle se range : [onCollapse].
+ * Elle se tire de n'importe ou (sauf de ce qui garde ses propres gestes : un profil qui zoome) ; une liste
+ * defile d'abord, et tire la feuille une fois au bout, ou si elle n'a rien a defiler. Elle se pose sur les
+ * crans que [marks] tire de ses reperes (cf. [detentAnchor]), et deplie en entier. Lachee franchement sous
+ * le cran le plus bas, elle se range : [onCollapse].
  *
  * @param maxHeight le plafond de la feuille.
  * @param followContentGrowth depliee en entier, la feuille suit son contenu qui grandit (tableau de bord) ;
@@ -171,12 +223,13 @@ fun DetentSheet(
     val extraPx = with(density) { SheetDetentMargin.toPx() } + extraDetentPx
     val minGapPx = with(density) { SheetDetentMinGap.toPx() }
     val collapsePx = with(density) { SheetCollapseDistance.toPx() }
+    val stepPx = with(density) { SheetStepDistance.toPx() }
     val currentOnCollapse by rememberUpdatedState(onCollapse)
     val currentOnVisibleHeight by rememberUpdatedState(onVisibleHeight)
     val currentOnTopInRoot by rememberUpdatedState(onTopInRoot)
     val currentMarks by rememberUpdatedState(marks)
     val currentOpenTarget by rememberUpdatedState(openTarget)
-    val sheetSpec = tween<Float>(SheetAnimationMs, easing = SheetEasing)
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(state, reportWhileMoving) {
         snapshotFlow { if (reportWhileMoving || state.settled) state.visible().roundToInt() else null }
@@ -199,15 +252,60 @@ fun DetentSheet(
         LaunchedEffect(state.fullPx, resnapKey) {
             if (state.pinned || !state.settled) return@LaunchedEffect
             kotlinx.coroutines.delay(SheetAnimationMs + 80L)
+            // Pendant l'attente, le doigt ou une fermeture a pu prendre la feuille : ne pas la lui reprendre.
+            if (state.pinned || !state.settled) return@LaunchedEffect
             val full = state.fullPx.toFloat()
             val target = SheetDetents.nearest(state.detents(currentMarks, extraPx, minGapPx), state.heightPx.coerceAtMost(full))
             state.animateTo(target, followContentGrowth)
         }
     }
 
-    val dragState = rememberDraggableState { delta ->
-        state.rawPx -= delta
-        state.heightPx = SheetDetents.rubber(state.rawPx, state.fullPx.toFloat())
+    // Le doigt quitte la feuille : elle se range, ou se pose sur un cran.
+    val release: suspend (Float) -> Unit = { velocity ->
+        val detents = state.detents(currentMarks, extraPx, minGapPx)
+        val shown = state.heightPx.coerceAtMost(state.fullPx.toFloat())
+        if (SheetDetents.collapses(detents, shown, velocity, collapsePx)) {
+            state.dragging = false
+            // Rangee : elle reviendra par son ouverture.
+            state.pinned = currentOpenTarget == null
+            state.heightPx = 0f
+            currentOnCollapse()
+        } else {
+            state.animating = true
+            state.dragging = false
+            state.animateTo(SheetDetents.settleFrom(detents, state.dragStartPx, shown, velocity, stepPx), followContentGrowth)
+        }
+    }
+    val currentRelease by rememberUpdatedState(release)
+    val dragState = rememberDraggableState { delta -> state.dragBy(delta) }
+    // Ce qu'une liste n'a pas defile tire la feuille ; une fois prise, elle garde le geste jusqu'au lacher.
+    val scrollConnection = remember(state) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!state.draggedFromScroll || !state.touched) return Offset.Zero
+                state.dragBy(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y == 0f || !state.touched || source != NestedScrollSource.UserInput) return Offset.Zero
+                if (!state.draggedFromScroll) {
+                    state.draggedFromScroll = true
+                    state.startDrag()
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { state.stopMotion() }
+                }
+                state.dragBy(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!state.draggedFromScroll) return Velocity.Zero
+                state.draggedFromScroll = false
+                // Hors du geste de la liste : elle peut quitter la composition si la feuille se range.
+                scope.launch { currentRelease(available.y) }
+                return available
+            }
+        }
     }
     val shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))
     Column(
@@ -223,35 +321,21 @@ fun DetentSheet(
             .heightIn(max = maxHeight)
             .shadow(8.dp, shape, clip = false)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = backgroundAlpha), shape)
+            .pointerInput(state) {
+                awaitPointerEventScope {
+                    while (true) {
+                        state.touched = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    }
+                }
+            }
+            .nestedScroll(scrollConnection)
             .draggable(
                 dragState, Orientation.Vertical,
                 onDragStarted = {
-                    state.dragging = true
-                    state.rawPx = state.visible()
-                    state.heightPx = state.rawPx
-                    state.pinned = false
+                    state.startDrag()
+                    state.stopMotion()
                 },
-                onDragStopped = { velocity ->
-                    val detents = state.detents(currentMarks, extraPx, minGapPx)
-                    val shown = state.heightPx.coerceAtMost(state.fullPx.toFloat())
-                    if (SheetDetents.collapses(detents, shown, velocity, collapsePx)) {
-                        state.dragging = false
-                        // Rangee : elle reviendra par son ouverture.
-                        state.pinned = openTarget == null
-                        state.heightPx = 0f
-                        currentOnCollapse()
-                    } else {
-                        val target = SheetDetents.settle(detents, shown, velocity)
-                        state.animating = true
-                        state.dragging = false
-                        try {
-                            animate(shown, target, animationSpec = sheetSpec) { value, _ -> state.heightPx = value }
-                        } finally {
-                            state.animating = false
-                        }
-                        state.pinned = followContentGrowth && target >= state.fullPx - 1f
-                    }
-                },
+                onDragStopped = { velocity -> currentRelease(velocity) },
             )
             .then(innerModifier),
         verticalArrangement = verticalArrangement,

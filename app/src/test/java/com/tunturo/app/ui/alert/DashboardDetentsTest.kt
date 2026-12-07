@@ -44,6 +44,15 @@ class DashboardDetentsTest {
         assertEquals(500f, SheetDetents.settle(detents, 280f, -1500f), 0f)
     }
 
+    /** Un geste fin mais net va au cran voisin, meme loin ; un effleurement revient. */
+    @Test fun `un geste fin prend le cran voisin, si loin soit-il`() {
+        val detents = listOf(459f, 1596f)
+        assertEquals(1596f, SheetDetents.settleFrom(detents, 459f, 650f, 0f, 144f), 0f)
+        assertEquals(459f, SheetDetents.settleFrom(detents, 1596f, 1400f, 0f, 144f), 0f)
+        assertEquals("effleure", 459f, SheetDetents.settleFrom(detents, 459f, 520f, 0f, 144f), 0f)
+        assertEquals("deja en haut", 1596f, SheetDetents.settleFrom(detents, 1596f, 1596f, -3000f, 144f), 0f)
+    }
+
     /** Tire franchement sous le cran le plus bas, il se range, comme le glisser d'avant les crans. */
     @Test fun `tire sous le cran le plus bas, le panneau se range`() {
         val detents = listOf(120f, 500f)

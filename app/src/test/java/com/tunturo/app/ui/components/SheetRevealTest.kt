@@ -60,33 +60,20 @@ class SheetRevealTest {
         assertEquals(300f, plan.heightPx)
     }
 
-    /** Un profil deja visible en entier : rien ne bouge. */
-    @Test fun `un bloc deja visible ne fait rien bouger`() {
-        val plan = SheetDetents.revealBlock(
-            wantedBottomPx = 400f, blockTopPx = 280f, currentPx = 450f, scrollPx = 0f,
-            fullPx = 600f, scrollerTopPx = 100f, maxScrollPx = 300f, marginPx = 8f,
-        )
-        assertEquals(RevealPlan(450f, 0f), plan)
-    }
+    private fun reveal(wantedBottom: Float, current: Float) = SheetDetents.revealBlock(
+        wantedBottomPx = wantedBottom, currentPx = current, fullPx = 600f, hiddenHeadPx = 120f, maxScrollPx = 800f,
+    )
+
+    /** Un profil deja visible en entier : la feuille ne bouge pas. */
+    @Test fun `un bloc deja visible ne fait pas bouger la feuille`() = assertEquals(RevealPlan(450f, 0f), reveal(400f, 450f))
 
     /** Un profil coupe par le bord : la feuille monte juste jusqu'a son bas, pas jusqu'au plein. */
-    @Test fun `la feuille monte juste assez pour le bloc`() {
-        val plan = SheetDetents.revealBlock(
-            wantedBottomPx = 420f, blockTopPx = 280f, currentPx = 300f, scrollPx = 0f,
-            fullPx = 600f, scrollerTopPx = 100f, maxScrollPx = 300f, marginPx = 8f,
-        )
-        assertEquals(RevealPlan(420f, 0f), plan)
-    }
+    @Test fun `la feuille monte juste assez pour le bloc`() = assertEquals(RevealPlan(420f, 0f), reveal(420f, 300f))
 
-    /** Au plafond, le reste se gagne en defilant, sans remonter le haut du bloc au-dessus de la zone. */
-    @Test fun `au plafond, le contenu defile sans cacher le haut du bloc`() {
-        val plan = SheetDetents.revealBlock(
-            wantedBottomPx = 900f, blockTopPx = 300f, currentPx = 400f, scrollPx = 0f,
-            fullPx = 600f, scrollerTopPx = 100f, maxScrollPx = 800f, marginPx = 8f,
-        )
-        assertEquals(600f, plan.heightPx)
-        // Il faudrait 300 px de defilement ; le haut du bloc (300) ne remonte pas au-dessus de 100 + 8.
-        assertEquals(192f, plan.scrollPx)
+    /** Au plafond, les totaux sortent entierement de la vue, qu'il manque peu ou beaucoup de place. */
+    @Test fun `au plafond, les totaux sortent entierement`() {
+        assertEquals(RevealPlan(600f, 120f), reveal(650f, 400f))
+        assertEquals(RevealPlan(600f, 120f), reveal(900f, 400f))
     }
 
     /** Le cran des etapes : sous la ligne d'ajout jusqu'a trois etapes, sous la troisieme au-dela. */

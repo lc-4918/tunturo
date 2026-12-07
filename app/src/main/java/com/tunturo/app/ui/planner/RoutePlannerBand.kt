@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.platform.LocalContext
+import com.tunturo.app.domain.model.Sample
+import com.tunturo.app.domain.model.TrackStats
 import com.tunturo.app.ui.routes.strongHaptic
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -153,7 +155,6 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.rememberCoroutineScope
@@ -278,18 +279,24 @@ fun RoutePlannerBand(
     val bandKeyboard = LocalSoftwareKeyboardController.current
     val stepFieldAreas = remember { StepFieldAreas() }
     var bandCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // La bande ne monte jamais seule : ni au contenu qui grandit, ni a l'ouverture d'un bloc au-dela de ce
-    // qu'il faut pour le voir. C'est l'utilisateur qui choisit son cran.
+    // La bande ne suit pas son contenu qui grandit, et ne monte pas a l'ouverture d'un bloc au-dela de ce
+    // qu'il faut pour le voir : c'est l'utilisateur qui choisit son cran. Elle ne bouge seule que pour se
+    // caler quand un parcours arrive, et le temps d'une saisie.
     val sheet = remember { DetentSheetState(pinned = false) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val marginPx = with(density) { SheetDetentMargin.toPx() }
     val minGapPx = with(density) { SheetDetentMinGap.toPx() }
-    val listScroll = rememberScrollState()
+    /*
+     * UNE SEULE mise en page, quoi qu'il y ait d'ouvert : sous l'en-tete, les totaux, le profil ou les details
+     * et les etapes defilent ensemble.
+     *
+     * La bande passait d'une mise en page a une autre quand le profil ou les details s'ouvraient. Or ils se
+     * retirent des qu'un champ prend le focus : le champ touche etait detruit avec sa mise en page, perdait
+     * aussitot le focus, et plus aucune etape ne se laissait saisir. Rien ici ne doit donc deplacer les
+     * etapes dans l'arbre selon l'etat de la saisie ou du calcul.
+     */
     val bodyScroll = rememberScrollState()
-    // Profil ou details ouverts : etapes et resultats defilent D'UN SEUL TENANT. Deux defilements dans le
-    // meme sens ne s'imbriquent pas, et les details, longs, demandent tout le contenu pour se lire.
-    val oneScroll = state.profileShown || state.detailsShown
     val rowPositions = remember { HashMap<Long, LayoutCoordinates>() }
     var highlight by remember { mutableStateOf<RevealRequest?>(null) }
     // La legende des pentes se lit au bout de la ligne d'ajout tant que le profil est ferme ; ouvert, son
@@ -300,16 +307,16 @@ fun RoutePlannerBand(
     val railLabels = if (settings.plannerStepNumbers) stepLabels else null
 
     /*
-     * Les crans : sous le resume (l'apercu, qui rend la carte), sous la ligne des etapes que retient
+     * Les crans : sous les totaux seuls, sous les segments Profil | Details (l'apercu), sous la ligne des etapes que retient
      * [SheetDetents.stepsDetentRow], sous le profil ouvert, sous les surfaces et sous les details ouverts.
      * Un repere dans un contenu qui defile compte a sa place NON defilee : le cran ne bouge pas avec la liste.
      */
     val marks: (Map<String, Float>) -> List<Float> = { bottoms ->
-        val bodyOffset = if (oneScroll) bodyScroll.value.toFloat() else 0f
-        val listOffset = if (oneScroll) bodyScroll.value.toFloat() else listScroll.value.toFloat()
+        val bodyOffset = bodyScroll.value.toFloat()
         listOfNotNull(
-            bottoms[AnchorSummary]?.plus(bodyOffset) ?: bottoms[AnchorHeader],
-            bottoms[AnchorStepsRow]?.plus(listOffset),
+            bottoms[AnchorTotals]?.plus(bodyOffset) ?: bottoms[AnchorHeader],
+            bottoms[AnchorSummary]?.plus(bodyOffset),
+            bottoms[AnchorStepsRow]?.plus(bodyOffset),
             bottoms[AnchorProfile]?.plus(bodyOffset),
             bottoms[AnchorSurfaces]?.plus(bodyOffset),
             bottoms[AnchorDetails]?.plus(bodyOffset),
@@ -329,29 +336,28 @@ fun RoutePlannerBand(
         // La bande ouverte et posee, et la nouvelle ligne mise en page.
         snapshotFlow { sheet.fullPx > 0 && sheet.heightPx > 0f && sheet.settled }.first { it }
         withFrameNanos { }
-        val scroll = if (oneScroll) bodyScroll else listScroll
         val panel = sheet.panel?.takeIf { it.isAttached }
         val row = rowPositions[request.stepId]?.takeIf { it.isAttached }
-        val scroller = sheet.anchors[if (oneScroll) AnchorBody else AnchorList]?.takeIf { it.isAttached }
+        val scroller = sheet.anchors[AnchorBody]?.takeIf { it.isAttached }
         if (panel != null && row != null && scroller != null) {
             val scrollerTop = panel.localBoundingBoxOf(scroller, clipBounds = false).top
             val rowBox = panel.localBoundingBoxOf(row, clipBounds = false)
             val plan = SheetDetents.planReveal(
-                rowTopPx = rowBox.top - scrollerTop + scroll.value,
+                rowTopPx = rowBox.top - scrollerTop + bodyScroll.value,
                 rowHeightPx = rowBox.height,
                 scrollerTopPx = scrollerTop,
                 viewportPx = scroller.size.height.toFloat(),
-                maxScrollPx = scroll.maxValue.toFloat(),
+                maxScrollPx = bodyScroll.maxValue.toFloat(),
                 detents = sheet.detents(marks, marginPx, minGapPx),
                 currentPx = sheet.visible(),
                 rowsWanted = minOf(3, state.steps.size),
             )
             val duration = if (request.quick) QuickRevealMs else SheetAnimationMs
             val sheetMoves = abs(plan.heightPx - sheet.visible()) > 1f
-            val listMoves = abs(plan.scrollPx - scroll.value) > 1f
+            val listMoves = abs(plan.scrollPx - bodyScroll.value) > 1f
             coroutineScope {
                 if (sheetMoves) launch { sheet.animateTo(plan.heightPx, followContentGrowth = false, durationMs = duration) }
-                if (listMoves) launch { scroll.animateScrollTo(plan.scrollPx.roundToInt(), tween(duration, easing = SheetEasing)) }
+                if (listMoves) launch { bodyScroll.animateScrollTo(plan.scrollPx.roundToInt(), tween(duration, easing = SheetEasing)) }
                 // Depuis une infobulle, la surbrillance attend que tout soit pose : vue pendant le mouvement,
                 // elle serait perdue. Depuis la bande, le regard y est deja : elle part a mi-course.
                 if (sheetMoves || listMoves) delay(if (request.quick) duration / 2L else duration.toLong())
@@ -361,48 +367,91 @@ fun RoutePlannerBand(
         state.consumeReveal(request)
     }
 
+    // Le temps d'une saisie, la bande est depliee : posee plus bas, elle laissait le champ et ses propositions
+    // sous le clavier. Elle revient ensuite ou elle etait, sauf si le doigt l'a deplacee entre-temps.
+    var heightBeforeEditing by remember { mutableStateOf<Float?>(null) }
+    val editing = state.editingId != null
+    LaunchedEffect(editing) {
+        if (editing) {
+            // Le profil ou les details viennent de se retirer : la hauteur pleine est celle d'apres.
+            withFrameNanos { }
+            withFrameNanos { }
+            if (sheet.heightPx > 0f && sheet.visible() < sheet.fullPx - 1f) {
+                if (heightBeforeEditing == null) heightBeforeEditing = sheet.heightPx
+                sheet.animateTo(sheet.fullPx.toFloat(), durationMs = QuickRevealMs)
+                // Le clavier change la hauteur pleine pendant qu'il monte : la bande la suit.
+                sheet.pinned = true
+            }
+        } else {
+            val previousHeight = heightBeforeEditing ?: return@LaunchedEffect
+            heightBeforeEditing = null
+            if (sheet.pinned || sheet.animating) {
+                // Le profil ou les details reviennent, et un parcours a pu arriver : les crans sont ceux d'apres.
+                withFrameNanos { }
+                withFrameNanos { }
+                val target = SheetDetents.atLeast(sheet.detents(marks, marginPx, minGapPx), previousHeight)
+                sheet.animateTo(target, followContentGrowth = false)
+            }
+        }
+    }
+    // Un parcours arrive, et ses totaux poussent la suite sous le bord : la bande se cale sur le cran qui
+    // montre au moins ce qu'elle montrait. Deja sur un cran, elle ne bouge pas.
+    val routeDone = state.route is RouteState.Done
+    LaunchedEffect(routeDone) {
+        if (!routeDone) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        snapshotFlow { sheet.heightPx > 0f && sheet.settled }.first { it }
+        // En saisie, la bande est depliee : elle se calera en revenant.
+        if (sheet.pinned || state.editingId != null) return@LaunchedEffect
+        val target = SheetDetents.atLeast(sheet.detents(marks, marginPx, minGapPx), sheet.visible())
+        if (abs(target - sheet.visible()) > 1f) sheet.animateTo(target, followContentGrowth = false)
+    }
+
     // Profil ou details ouverts par les segments : la bande monte JUSTE assez pour les voir - le profil
-    // entier, les details jusqu'a la fin des surfaces - et jamais plus bas qu'elle n'etait.
-    fun revealBlock(blockKey: String, wantedKey: String) {
+    // entier, les details jusqu'a la fin des surfaces - et jamais plus bas qu'elle n'etait. Au plafond, si la
+    // place manque, les totaux sortent entierement de la vue et les segments viennent sous l'en-tete.
+    fun revealBlock(wantedKey: String) {
         scope.launch {
             withFrameNanos { }
             withFrameNanos { }
             val bottom = sheet.anchorBottoms()[wantedKey] ?: return@launch
-            val top = sheet.anchorTop(blockKey) ?: return@launch
+            val tabsTop = sheet.anchorTop(AnchorSummary) ?: return@launch
             val scrollerTop = sheet.anchorTop(AnchorBody) ?: return@launch
             val offset = bodyScroll.value.toFloat()
             val plan = SheetDetents.revealBlock(
-                wantedBottomPx = bottom + offset + marginPx, blockTopPx = top + offset,
-                currentPx = sheet.visible(), scrollPx = offset, fullPx = sheet.fullPx.toFloat(),
-                scrollerTopPx = scrollerTop, maxScrollPx = bodyScroll.maxValue.toFloat(), marginPx = marginPx,
+                wantedBottomPx = bottom + offset + marginPx, currentPx = sheet.visible(), fullPx = sheet.fullPx.toFloat(),
+                // Les totaux finissent une marge au-dessus des segments (cf. ResultsSummary).
+                hiddenHeadPx = tabsTop + offset - scrollerTop - with(density) { Spacing.s.toPx() },
+                maxScrollPx = bodyScroll.maxValue.toFloat(),
             )
             coroutineScope {
                 if (plan.heightPx > sheet.visible() + 1f) launch { sheet.animateTo(plan.heightPx, followContentGrowth = false) }
-                if (plan.scrollPx > offset + 1f) launch {
+                if (abs(plan.scrollPx - offset) > 1f) launch {
                     bodyScroll.animateScrollTo(plan.scrollPx.roundToInt(), tween(SheetAnimationMs, easing = SheetEasing))
                 }
             }
         }
     }
+    fun scrollToTotals() {
+        scope.launch { bodyScroll.animateScrollTo(0, tween(SheetAnimationMs, easing = SheetEasing)) }
+    }
+    // Descendue a l'apercu, la bande montre les totaux : c'est ce cran-la, quel que fut le defilement.
+    LaunchedEffect(sheet) {
+        snapshotFlow { sheet.settled }.collect { settled ->
+            if (!settled || bodyScroll.value == 0) return@collect
+            val preview = (sheet.anchorBottoms()[AnchorSummary] ?: return@collect) + bodyScroll.value + marginPx
+            if (sheet.visible() <= preview + 1f) scrollToTotals()
+        }
+    }
     val onProfileTab: () -> Unit = {
         state.toggleProfile()
-        if (state.profileVisible) revealBlock(AnchorProfile, AnchorProfile)
+        if (state.profileVisible) revealBlock(AnchorProfile) else scrollToTotals()
     }
     val onDetailsTab: () -> Unit = {
         state.toggleDetails()
-        if (state.detailsVisible) revealBlock(AnchorDetails, AnchorSurfaces)
+        if (state.detailsVisible) revealBlock(AnchorSurfaces) else scrollToTotals()
     }
-
-    @Composable
-    fun Steps(scrollable: Boolean, listModifier: Modifier) = StepList(
-        state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history, onPlaceChosen,
-        onPlaceForgotten, slopeLegend = slopeLegend, scrollState = if (scrollable) listScroll else null,
-        stepLabels = railLabels, stepFieldAreas = stepFieldAreas, sheet = sheet, rowPositions = rowPositions,
-        highlight = highlight, modifier = listModifier,
-    )
-
-    @Composable
-    fun Summary() = ResultsSummary(state, imperial, settings, lastLabelInsetPx, sheet, onProfileTab, onDetailsTab)
 
     DetentSheet(
         state = sheet,
@@ -462,18 +511,15 @@ fun RoutePlannerBand(
             onReset = { confirmerReset = true },
             modifier = Modifier.detentAnchor(sheet, AnchorHeader),
         )
-        if (oneScroll) {
-            Column(Modifier.weight(1f, fill = false).detentAnchor(sheet, AnchorBody).verticalScroll(bodyScroll)) {
-                Summary()
-                Steps(scrollable = false, listModifier = Modifier.padding(top = Spacing.s))
-            }
-        } else {
-            Summary()
-            // La liste absorbe ce qui manque de hauteur, mais garde au moins trois lignes : en dessous, elle
-            // defile au lieu de se tasser.
-            val rows = state.steps.size + if (state.canAddStep) 1 else 0
-            Steps(scrollable = true, listModifier = Modifier.weight(1f, fill = false).padding(top = Spacing.s)
-                .heightIn(min = (FieldHeight + FieldGap * 2) * minOf(3, rows)))
+        Column(Modifier.weight(1f, fill = false).detentAnchor(sheet, AnchorBody).verticalScroll(bodyScroll)) {
+            ResultsSummary(state, imperial, settings, sheet, onProfileTab, onDetailsTab)
+            ResultsBlock(state, imperial, settings, lastLabelInsetPx, sheet)
+            StepList(
+                state, onPickCurrentPosition, onPickOnMap, sensorEnabled, geocoding, history, onPlaceChosen,
+                onPlaceForgotten, slopeLegend = slopeLegend, stepLabels = railLabels, stepFieldAreas = stepFieldAreas,
+                sheet = sheet, rowPositions = rowPositions, highlight = highlight,
+                modifier = Modifier.padding(top = Spacing.s),
+            )
         }
     }
     if (confirmerReset) {
@@ -495,12 +541,12 @@ fun RoutePlannerBand(
 
 /** Les reperes des crans de la bande (cf. [detentAnchor]), et les zones qui defilent. */
 private const val AnchorHeader = "header"
+private const val AnchorTotals = "totals"
 private const val AnchorSummary = "summary"
 private const val AnchorStepsRow = "stepsRow"
 private const val AnchorProfile = "profile"
 private const val AnchorSurfaces = "surfaces"
 private const val AnchorDetails = "details"
-private const val AnchorList = "list"
 private const val AnchorBody = "body"
 
 /** Une etape ajoutee depuis la bande elle-meme : le regard y est deja, le defilement va plus vite. */
@@ -663,8 +709,6 @@ private fun StepList(
     onPlaceForgotten: (GeocodePlace) -> Unit,
     /** Les reglages de la legende des pentes, quand son "i" doit se poser au bout de la ligne d'ajout. */
     slopeLegend: SettingsEntity? = null,
-    /** Le defilement propre de la liste ; nul quand tout le contenu defile d'un tenant (cf. la bande). */
-    scrollState: ScrollState? = null,
     /** Libelle des pastilles par etape ; nul quand le reglage les masque. */
     stepLabels: Map<Long, String>? = null,
     stepFieldAreas: StepFieldAreas? = null,
@@ -678,13 +722,10 @@ private fun StepList(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val dragLabel = stringResource(R.string.planner_drag_step)
-    val listModifier = if (scrollState != null) {
-        modifier.detentAnchor(sheet, AnchorList).verticalScroll(scrollState)
-    } else modifier
     // Le cran des etapes se pose sous la troisieme, ou sous la ligne d'ajout tant qu'il y en a trois ou moins.
     val rowCount = state.steps.size + if (state.canAddStep) 1 else 0
     val anchorRow = SheetDetents.stepsDetentRow(state.steps.size, rowCount)
-    Column(listModifier) {
+    Column(modifier) {
         state.steps.forEachIndexed { i, step ->
             // Par identifiant, et non par rang : une ligne deposee ailleurs garde son champ, son focus et
             // ses propositions, au lieu de les laisser a celle qui prend sa place.
@@ -1321,7 +1362,7 @@ private fun SuggestionRow(
 
 /**
  * Le resume du calcul, en tete de la bande : les totaux (Distance, Duree, D+, D-), puis les segments
- * Profil | Details et ce qu'ils ouvrent.
+ * Profil | Details. Ce qu'ils ouvrent vient dessous (cf. [ResultsBlock]).
  *
  * **En tete, et non sous les etapes** : les totaux restent a la meme place quel que soit le nombre
  * d'etapes, et forment a eux seuls le premier cran, l'apercu, qui rend la carte.
@@ -1335,7 +1376,6 @@ private fun ResultsSummary(
     state: RoutePlannerState,
     imperial: Boolean,
     settings: SettingsEntity,
-    lastLabelInsetPx: Float,
     sheet: DetentSheetState,
     onProfileTab: () -> Unit,
     onDetailsTab: () -> Unit,
@@ -1364,24 +1404,20 @@ private fun ResultsSummary(
                 color = MaterialTheme.colorScheme.primary)
         }
         is RouteState.Done -> {
-            // Fenetre affichee du profil : la plage zoomee, ou tout le parcours. Le kilometrage n'est
-            // jamais remis a zero, seules les stats du bandeau sont recalculees sur la portion visible.
-            val zoom = state.zoomRange
-            val samples = remember(r.track, zoom) {
-                val s = r.track.samples
-                if (zoom != null && zoom.last < s.size) s.subList(zoom.first, zoom.last + 1) else s
-            }
-            val stats = remember(r.track, zoom, samples) {
-                if (zoom != null) TrackMath.statsOf(samples) else r.track.stats
-            }
+            val (_, stats) = rememberShownPart(r, state.zoomRange)
             // Zoome, la duree est ESTIMEE au prorata de la distance : le moteur ne la rend que pour
             // le trajet entier - d'ou le "~" qui la precede.
             val partSeconds = if (r.track.stats.distance > 0)
                 r.seconds * stats.distance / r.track.stats.distance else 0.0
+            val blockShown = state.profileShown || state.detailsShown
             Column(
                 Modifier.padding(top = Spacing.s).fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
-                    .padding(start = Spacing.m, end = Spacing.m, top = Spacing.m, bottom = Spacing.s),
+                    // Un bloc ouvert prolonge la carte : ses coins bas passent au bloc (cf. ResultsBlock).
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow,
+                        if (blockShown)
+                            MaterialTheme.shapes.medium.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))
+                        else MaterialTheme.shapes.medium)
+                    .padding(start = Spacing.m, end = Spacing.m, top = Spacing.m, bottom = if (blockShown) 0.dp else Spacing.s),
             ) {
                 // Memes colonnes, memes tailles et meme reglage que les infos d'une trace sous son profil.
                 TrackInfoColumns(
@@ -1389,7 +1425,7 @@ private fun ResultsSummary(
                         durationSecond = true),
                     fontSp = settings.profBarFont,
                     bold = settings.profBarBold,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().detentAnchor(sheet, AnchorTotals).testTag("planner_totals"),
                 )
                 Row(
                     Modifier.padding(top = Spacing.s).fillMaxWidth().detentAnchor(sheet, AnchorSummary),
@@ -1409,48 +1445,83 @@ private fun ResultsSummary(
                         }
                     }
                 }
-                if (state.profileShown) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = Spacing.s).detentAnchor(sheet, AnchorProfile)) {
-                        val hauteurGraphe = profileChartHeight(
-                            settings.profileVerticalScale, stats.min, stats.max,
-                            samples.last().x - samples.first().x,
-                            constraints.maxWidth, PlannerChartMaxHeight, settings.profAxisFont,
-                        )
-                        Box(Modifier.fillMaxWidth().height(hauteurGraphe), contentAlignment = Alignment.Center) {
-                            ElevationProfile(
-                                samples = samples, stats = stats,
-                                grid = settings.profileGrid,
-                                slope = settings.routeSlopeLine,
-                                lineColor = MaterialTheme.colorScheme.primary,
-                                axisFontSp = settings.profAxisFont,
-                                axisBold = settings.profAxisBold,
-                                cursorX = state.cursor,
-                                onScrub = { state.tapProfile(it) },
-                                // Un appui simple ouvre le profil en grand, le curseur pose ou l'on a touche.
-                                onTap = { state.tapProfile(it); state.openViewer(PlannerViewer.PROFILE) },
-                                onZoom = { scale, fraction -> state.zoomBy(scale, fraction, r.track.samples.size) },
-                                // Double-tap : un grossissement franc au point vise, la ou le pincement dose.
-                                onDoubleTap = { fraction -> state.zoomBy(2f, fraction, r.track.samples.size) },
-                                lastLabelInsetPx = lastLabelInsetPx,
-                                verticalScale = settings.profileVerticalScale,
-                                modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("planner_profile"),
-                            )
-                        }
-                    }
-                }
-                if (state.detailsShown) {
-                    DetailsZone(
-                        done = r, imperial = imperial,
-                        onOpen = { v, initial -> state.openViewer(v, initial) },
-                        modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.xs).detentAnchor(sheet, AnchorDetails),
-                        // Un cran entre les surfaces et les types de voies.
-                        surfacesModifier = Modifier.detentAnchor(sheet, AnchorSurfaces),
-                    )
-                }
             }
         }
     }
 }
+
+/**
+ * Ce qu'ouvrent les segments Profil | Details : il prolonge la carte des totaux, juste au-dessus.
+ */
+@Composable
+private fun ResultsBlock(
+    state: RoutePlannerState,
+    imperial: Boolean,
+    settings: SettingsEntity,
+    lastLabelInsetPx: Float,
+    sheet: DetentSheetState,
+) {
+    val r = state.route as? RouteState.Done ?: return
+    if (!state.profileShown && !state.detailsShown) return
+    val (samples, stats) = rememberShownPart(r, state.zoomRange)
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow,
+                MaterialTheme.shapes.medium.copy(topStart = CornerSize(0), topEnd = CornerSize(0)))
+            .padding(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
+    ) {
+        if (state.profileShown) {
+            BoxWithConstraints(Modifier.fillMaxWidth().detentAnchor(sheet, AnchorProfile)) {
+                val hauteurGraphe = profileChartHeight(
+                    settings.profileVerticalScale, stats.min, stats.max,
+                    samples.last().x - samples.first().x,
+                    constraints.maxWidth, PlannerChartMaxHeight, settings.profAxisFont,
+                )
+                Box(Modifier.fillMaxWidth().height(hauteurGraphe), contentAlignment = Alignment.Center) {
+                    ElevationProfile(
+                        samples = samples, stats = stats,
+                        grid = settings.profileGrid,
+                        slope = settings.routeSlopeLine,
+                        lineColor = MaterialTheme.colorScheme.primary,
+                        axisFontSp = settings.profAxisFont,
+                        axisBold = settings.profAxisBold,
+                        cursorX = state.cursor,
+                        onScrub = { state.tapProfile(it) },
+                        // Un appui simple ouvre le profil en grand, le curseur pose ou l'on a touche.
+                        onTap = { state.tapProfile(it); state.openViewer(PlannerViewer.PROFILE) },
+                        onZoom = { scale, fraction -> state.zoomBy(scale, fraction, r.track.samples.size) },
+                        // Double-tap : un grossissement franc au point vise, la ou le pincement dose.
+                        onDoubleTap = { fraction -> state.zoomBy(2f, fraction, r.track.samples.size) },
+                        lastLabelInsetPx = lastLabelInsetPx,
+                        verticalScale = settings.profileVerticalScale,
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("planner_profile"),
+                    )
+                }
+            }
+        }
+        if (state.detailsShown) {
+            DetailsZone(
+                done = r, imperial = imperial,
+                onOpen = { v, initial -> state.openViewer(v, initial) },
+                modifier = Modifier.padding(bottom = Spacing.xs).detentAnchor(sheet, AnchorDetails),
+                // Un cran entre les surfaces et les types de voies.
+                surfacesModifier = Modifier.detentAnchor(sheet, AnchorSurfaces),
+            )
+        }
+    }
+}
+
+/**
+ * La portion affichee du parcours : la plage zoomee du profil, ou tout le parcours. Le kilometrage n'est
+ * jamais remis a zero, seules les stats sont recalculees sur la portion visible.
+ */
+@Composable
+private fun rememberShownPart(done: RouteState.Done, zoom: IntRange?): Pair<List<Sample>, TrackStats> =
+    remember(done.track, zoom) {
+        val all = done.track.samples
+        val shown = if (zoom != null && zoom.last < all.size) all.subList(zoom.first, zoom.last + 1) else all
+        shown to if (zoom != null) TrackMath.statsOf(shown) else done.track.stats
+    }
 
 /**
  * Les segments Profil | Details : un seul ouvert a la fois, toucher celui qui l'est le referme. L'etat

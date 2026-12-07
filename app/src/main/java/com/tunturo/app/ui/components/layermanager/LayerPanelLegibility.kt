@@ -60,9 +60,11 @@ internal object LayerPanelLegibility {
     /** De 100 % a 80 % d'opacite, l'ombre reste celle de 80 % : elle ne disparait jamais. */
     const val ThumbnailShadowFloor = 0.25f
 
-    /** Ombre des titres poses sur les miniatures. A reprendre apres essai sur des miniatures claires. */
-    const val OverlayTitleShadowAlpha = 0.8f
-    val OverlayTitleShadowBlur = 3.dp
+    /** Titres poses sur les miniatures : rayon et couleur du contour (le vert sombre du panneau), puis ombre. */
+    val OverlayTitleOutline = 2.dp
+    val OverlayTitleOutlineColor = Color(0xFF2F4A12)
+    const val OverlayTitleShadowAlpha = 0.6f
+    val OverlayTitleShadowBlur = 6.dp
 }
 
 /** La transparence du panneau : 0 a 100 % d'opacite, 1 a 20 %. */
@@ -225,20 +227,12 @@ internal fun blurRadiusForCss(cssBlurPx: Float): Float? {
     return (sigma - 0.5f) / 0.57735f
 }
 
-/**
- * Les deux ombres des titres poses sur les miniatures : `0 1 flou noir (a)` et `0 0 (2 x flou) noir (a / 2)`.
- * La premiere est celle du texte plein, la seconde celle d'une copie dessinee dessous.
- */
+/** L'ombre diffuse des titres poses sur les miniatures, portee par leur contour. */
 @Composable
-internal fun overlayTitleShadows(
-    alpha: Float = LayerPanelLegibility.OverlayTitleShadowAlpha,
-    blur: Dp = LayerPanelLegibility.OverlayTitleShadowBlur,
-): Pair<Shadow?, Shadow?> {
-    if (alpha < 0.01f) return null to null
+internal fun overlayTitleShadow(): Shadow {
     val density = LocalDensity.current
-    val offsetY = with(density) { 1.dp.toPx() }
-    val blurPx = with(density) { blur.toPx() }
+    val blurPx = with(density) { LayerPanelLegibility.OverlayTitleShadowBlur.toPx() }
     // Le flou d'une ombre de texte suit la meme loi que celui d'un BlurMaskFilter.
-    return Shadow(Color.Black.copy(alpha = alpha), Offset(0f, offsetY), blurRadiusForCss(blurPx) ?: 0f) to
-        Shadow(Color.Black.copy(alpha = alpha * 0.5f), Offset.Zero, blurRadiusForCss(blurPx * 2) ?: 0f)
+    return Shadow(Color.Black.copy(alpha = LayerPanelLegibility.OverlayTitleShadowAlpha),
+        Offset(0f, with(density) { 1.dp.toPx() }), blurRadiusForCss(blurPx) ?: 0f)
 }

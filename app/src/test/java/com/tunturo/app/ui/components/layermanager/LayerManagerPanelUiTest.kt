@@ -29,7 +29,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import com.tunturo.app.R
@@ -187,6 +193,32 @@ class LayerManagerPanelUiTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertTrue(exists(LayerManagerTags.Add))
+    }
+
+    private fun rowHeight(key: String) = shownNodes("layer_row_$key").single().size.height
+
+    private fun rowNameLineCount(name: String): Int {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(name) and !hasAnyAncestor(hasTestTag(LayerManagerTags.HiddenPage)), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single().lineCount
+    }
+
+    @Test fun `en liste, un nom long passe sur deux lignes sans agrandir sa ligne`() {
+        settings = settings.copy(mainGrid = false)
+        panel()
+        assertEquals(1, rowNameLineCount(osm.name))
+        assertEquals(2, rowNameLineCount(longName.name))
+        assertEquals(with(compose.density) { 54.dp.roundToPx() }, rowHeight("provider:osm"))
+        assertEquals(rowHeight("provider:osm"), rowHeight("provider:long"))
+    }
+
+    @Test fun `sur la liste d'une page de cartes aussi, le nom long garde la hauteur de ligne`() {
+        settings = settings.copy(catalogGrid = false, catalogWidthPct = 74)
+        panel()
+        openCatalog()
+        assertEquals(with(compose.density) { 58.dp.roundToPx() }, rowHeight("provider:osm"))
+        assertEquals(rowHeight("provider:osm"), rowHeight("provider:long"))
     }
 
     private fun panelBounds() = compose.onNodeWithTag(LayerManagerTags.Panel).fetchSemanticsNode().boundsInRoot

@@ -72,6 +72,10 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tunturo.app.R
@@ -283,21 +287,26 @@ internal fun reorderPlacementSpec(dragging: Boolean): FiniteAnimationSpec<IntOff
     else null
 
 /**
- * Le titre pose sur l'image : blanc, gras, en bas a gauche, sans fond. Deux ombres portees le detachent de
- * l'image (cf. [overlayTitleShadows]) : la plus large sur une copie dessinee dessous.
+ * Le titre pose sur l'image : blanc, gras, en bas a gauche, sans fond. Un contour sombre et net le cerne,
+ * comme les autres textes du panneau : une ombre seule se perdait dans les etiquettes des cartes claires.
+ * Une ombre diffuse, portee par le contour, calme l'image autour.
  */
 @Composable
-private fun OverlayTitle(name: String, modifier: Modifier = Modifier) {
-    val (mainShadow, wideShadow) = overlayTitleShadows()
+internal fun OverlayTitle(name: String, modifier: Modifier = Modifier, fontSize: TextUnit = OverlayTitleFontSize) {
+    val outlineWidthPx = with(LocalDensity.current) { (LayerPanelLegibility.OverlayTitleOutline * 2).toPx() }
     val style = MaterialTheme.typography.labelMedium.merge(
-        TextStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = OverlayTitleFontSize, lineHeight = OverlayTitleLineHeight),
+        TextStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * OverlayTitleLineHeightRatio),
     )
     Box(modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
-        if (wideShadow != null) {
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style.copy(shadow = wideShadow),
-                modifier = Modifier.clearAndSetSemantics { })
-        }
-        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style.copy(shadow = mainShadow))
+        Text(
+            name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = style.copy(
+                color = LayerPanelLegibility.OverlayTitleOutlineColor, shadow = overlayTitleShadow(),
+                drawStyle = Stroke(width = outlineWidthPx, join = StrokeJoin.Round),
+            ),
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style)
     }
 }
 
@@ -306,7 +315,24 @@ private fun OverlayTitle(name: String, modifier: Modifier = Modifier) {
  * mosaique, panneau a 70 % sur un ecran de 360 dp (deux colonnes de 112 dp).
  */
 internal val OverlayTitleFontSize = 13.sp
-private val OverlayTitleLineHeight = 15.sp
+
+/** Plus grande sur la page principale, dont l'unique colonne donne des tuiles de 160 dp. */
+internal val MainOverlayTitleFontSize = 15.sp
+private const val OverlayTitleLineHeightRatio = 1.15f
+
+/**
+ * Les hauteurs des lignes de liste. La marge de 10 dp est comprise dans la hauteur minimale, et non posee en
+ * padding : un nom sur deux lignes peut s'y etendre sans agrandir la ligne.
+ */
+private val MainRowMinHeight = ListThumbnailSize + 10.dp
+private val CatalogRowMinHeight = 58.dp
+
+/** Le nom d'une carte en mode liste, sur deux lignes au plus, a l'interligne serre. */
+@Composable
+private fun RowName(name: String, modifier: Modifier = Modifier) {
+    HaloText(name, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 17.sp), maxLines = 2,
+        overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
 
 private val TileCornerRadius = 12.dp
 private val TileShape = RoundedCornerShape(TileCornerRadius)
@@ -321,7 +347,7 @@ private fun MainTile(item: LayerItem, drawing: LayerDrawingContext, modifier: Mo
             .testTag("layer_tile_${item.key}"),
     ) {
         LayerThumbnail(item, drawing.providers, drawing.mbtilesDir, Modifier.fillMaxSize(), cornerRadius = 0.dp, showKindBadge = true)
-        OverlayTitle(item.name, Modifier.align(Alignment.BottomStart))
+        OverlayTitle(item.name, Modifier.align(Alignment.BottomStart), MainOverlayTitleFontSize)
         // Le contour est dessine par-dessus l'image, sinon elle le recouvrirait.
         if (active) Box(Modifier.matchParentSize().border(3.dp, MaterialTheme.colorScheme.primary, TileShape))
     }
@@ -331,19 +357,18 @@ private fun MainTile(item: LayerItem, drawing: LayerDrawingContext, modifier: Mo
 private fun MainRow(item: LayerItem, drawing: LayerDrawingContext, modifier: Modifier, onSelect: () -> Unit) {
     val active = item.basemapId == drawing.currentBasemapId
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        modifier.fillMaxWidth().heightIn(min = MainRowMinHeight).clip(RoundedCornerShape(10.dp))
             .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(role = Role.Button, onClick = onSelect)
             .semantics { if (active) selected = true }
-            .padding(5.dp)
+            .padding(horizontal = 5.dp)
             .testTag("layer_row_${item.key}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LayerThumbnail(item, drawing.providers, drawing.mbtilesDir, size = ListThumbnailSize, showKindBadge = true,
             modifier = Modifier.thumbnailShadow(LocalLayerPanelLook.current.thumbnailShadow, ListThumbnailCornerRadius))
-        HaloText(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f))
+        RowName(item.name, Modifier.weight(1f))
     }
 }
 
@@ -428,9 +453,9 @@ private fun CatalogTile(item: LayerItem, drawing: LayerDrawingContext, onToggle:
 private fun CatalogRow(item: LayerItem, drawing: LayerDrawingContext, onToggle: () -> Unit, onDetails: () -> Unit) {
     val context = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().heightIn(min = CatalogRowMinHeight).clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Switch, onClick = onToggle)
-            .padding(5.dp)
+            .padding(horizontal = 5.dp)
             .testTag("layer_row_${item.key}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -442,7 +467,7 @@ private fun CatalogRow(item: LayerItem, drawing: LayerDrawingContext, onToggle: 
                     onClick = onDetails).testTag("layer_thumbnail_button_${item.key}"),
         )
         Column(Modifier.weight(1f)) {
-            HaloText(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            RowName(item.name)
             // Une seule meta, et pour les seules cartes hors ligne : la place que prend le fichier.
             offlineSizeBytes(item, drawing.mbtilesDir)?.let { bytes ->
                 HaloText(Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.bodySmall,

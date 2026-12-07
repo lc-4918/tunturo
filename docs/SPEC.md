@@ -418,10 +418,14 @@ disparaît aussi si sa trace est masquée, ou si le réglage qui l'a fait naîtr
 Commandé lui aussi par un réglage désactivé par défaut, il ouvre une bande qui tient la liste des étapes -
 au moins deux, jusqu'à 25, au-delà desquelles le moteur refuse la requête. Chaque étape est un lieu
 cherché par son nom, ou **la position du porteur**, résolue au moment du calcul et non au moment du choix :
-on pose ses étapes, puis on part de là où l'on est. Le parcours qui en part **se refait tout seul** dès qu'on
-s'est éloigné de plus de 50 m de la position employée par le dernier calcul (et à la réouverture de la bande).
-Le bouton rond **Actualiser** n'apparaît qu'en cas de panne - ni réseau, ni zone hors ligne - et relance le
-calcul.
+on pose ses étapes, puis on part de là où l'on est. Le parcours qui en part **ne se refait jamais tout
+seul quand on avance ou qu'on s'en écarte** : il reste celui qu'on a choisi de suivre, et sa pastille reste au
+point de départ du calcul. Rouvrir la bande, toucher le tracé ou relancer l'application ne le refont pas non
+plus : **Actualiser**, dans le menu 3 points, le refait depuis la position du moment ; s'il échoue,
+le parcours affiché reste, et un message bref dit pourquoi. Modifier les étapes, la
+discipline ou les réglages de calcul le refait aussi. Sans parcours affiché, rouvrir la bande retente le calcul.
+En cas de panne - ni réseau, ni zone hors ligne -, un bouton rond **Actualiser** paraît dans l'en-tête et relance
+le calcul.
 
 Un **historique des lieux** est proposé au focus d'un champ d'étape vide, au même moment et au même
 endroit que la position du porteur : jusqu'à **huit** endroits, le plus récent en tête. Il s'efface dès la
@@ -631,7 +635,15 @@ prévenu si on le quitte. L'importer d'abord serait un détour, et laisserait de
 ne voulait pas. Il passe en tête hors classement, une trace de la bibliothèque qui passerait dix mètres
 plus près ne répondant pas à la question qu'on pose en touchant ce bouton. Le suivi s'arrête si le calcul
 d'itinéraire est fermé - le parcours quitte alors la carte, comme une couche qu'on masque ; un simple
-recalcul, lui, ne l'interrompt pas.
+recalcul, lui, ne l'interrompt pas tant qu'on est sur le nouveau tracé, qui remplace aussitôt l'ancien.
+
+**L'itinéraire calculé arme son alerte tout seul**, tableau de bord ouvert ou non, dès que la localisation
+tourne et qu'on est dessus (trois positions à moins de 30 m). Au départ, l'alerte s'arme aussitôt ; rejoint en
+plein milieu, après 100 m le long du trajet, pour ne pas sonner quand on ne fait que le croiser. Il passe avant
+les traces de la bibliothèque. Arrivé au bout, on le quitte sans alerte. La cloche du tableau de bord éteinte,
+ou « Arrêter » dans la notification, refuse l'alerte pour cet itinéraire-là. L'interrupteur *Alerte
+d'éloignement* des réglages la coupe ; **le son se règle aussi dans le menu 3 points de l'itinéraire** : c'est le
+même réglage que *Émettre un son*.
 
 Ensuite, chaque position est projetée sur la trace suivie, et au-delà de l'**écart réglé** (de 20 à 500 m,
 par pas de 10) une bannière rouge s'affiche en bas de l'écran, avec la distance et le nom de la trace. Elle

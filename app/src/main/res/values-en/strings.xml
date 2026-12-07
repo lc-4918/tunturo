@@ -162,6 +162,7 @@
     <string name="profile_road_short">Road</string>
     <string name="planner_action_save">Save</string>
     <string name="planner_action_export">Export</string>
+    <string name="planner_alert_sound">Off-track alert sound</string>
     <string name="planner_start">Start</string>
     <string name="planner_end">Finish</string>
     <string name="planner_via">Waypoint</string>

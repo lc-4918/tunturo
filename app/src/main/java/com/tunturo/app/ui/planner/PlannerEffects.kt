@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.planner
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.tunturo.app.R
 import com.tunturo.app.domain.geo.RouteDetails
 import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.SurfaceKind
@@ -143,6 +145,12 @@ fun PlannerEffects(
             return@LaunchedEffect
         }
         state.beginRecompute()
+        // Un echec d'Actualiser garde le parcours affiche : la raison se dit alors dans un message bref, la
+        // bande montrant toujours les totaux (cf. RoutePlannerState.publishFailure).
+        fun fail(failure: RouteState, message: Int) {
+            if (state.publishFailure(failure, inputs)) Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+            else routeFramed = false
+        }
         val pts = targets.map { t ->
             when (t) {
                 is StepTarget.Place -> t.place.lat to t.place.lon
@@ -151,7 +159,7 @@ fun PlannerEffects(
                 // Position introuvable : on le DIT comme tel, et non "aucun itineraire" - le moteur n'a
                 // meme pas ete interroge, et chercher la faute du cote du trajet ne menerait nulle part.
                 StepTarget.CurrentPosition -> (currentPosition() ?: run {
-                    state.publish(RouteState.NoPosition); routeFramed = false; return@LaunchedEffect
+                    fail(RouteState.NoPosition, R.string.planner_no_position); return@LaunchedEffect
                 }).also { state.rememberCurrentPosition(it) }
             }
         }
@@ -162,12 +170,12 @@ fun PlannerEffects(
         val r = when (issue) {
             is RouteOutcome.Done -> issue.result
             RouteOutcome.Unreachable -> {
-                state.publish(RouteState.NoNetwork); routeFramed = false; return@LaunchedEffect
+                fail(RouteState.NoNetwork, R.string.planner_no_network); return@LaunchedEffect
             }
             RouteOutcome.NoRoute -> null
         }
         if (r == null || r.points.size < 2) {
-            state.publish(RouteState.Failed); routeFramed = false; return@LaunchedEffect
+            fail(RouteState.Failed, R.string.geocode_no_route); return@LaunchedEffect
         }
         val track = withContext(Dispatchers.Default) {
             TrackMath.compute(r.points, smoothingM = smoothingM, maxPoints = 0, ignoreStops = false)

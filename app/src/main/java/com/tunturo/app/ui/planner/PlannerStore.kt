@@ -33,8 +33,12 @@ data class StepSnapshot(
         if (currentPosition) StepTarget.CurrentPosition else StepTarget.Place(GeocodePlace(lines, lon, lat))
 
     companion object {
-        fun of(t: StepTarget, mapPicked: Boolean = false): StepSnapshot = when (t) {
-            StepTarget.CurrentPosition -> StepSnapshot(currentPosition = true)
+        /** [positionUsed] : la position (lon, lat) que le calcul a prise pour l'etape "position actuelle". */
+        fun of(
+            t: StepTarget, mapPicked: Boolean = false, positionUsed: Pair<Double, Double>? = null,
+        ): StepSnapshot = when (t) {
+            StepTarget.CurrentPosition ->
+                StepSnapshot(lon = positionUsed?.first ?: 0.0, lat = positionUsed?.second ?: 0.0, currentPosition = true)
             is StepTarget.Place -> StepSnapshot(t.place.lines, t.place.lon, t.place.lat, mapPicked = mapPicked)
         }
     }

@@ -63,7 +63,9 @@ class RoutePlannerBandUiTest {
 
     private val grenoble = GeocodePlace(listOf("Grenoble", "Isere, France"), 5.72, 45.18)
 
-    private fun affiche(state: RoutePlannerState, settings: SettingsEntity = SettingsEntity()) = compose.setContent {
+    private fun affiche(
+        state: RoutePlannerState, settings: SettingsEntity = SettingsEntity(), onAlertSound: (Boolean) -> Unit = {},
+    ) = compose.setContent {
         MaterialTheme {
             // Dans une Box, en bas, comme sur la carte : Surface seule lui imposerait toute la hauteur.
             Surface(Modifier.fillMaxSize()) { androidx.compose.foundation.layout.Box {
@@ -82,6 +84,7 @@ class RoutePlannerBandUiTest {
                     onPlaceForgotten = {},
                     onImport = {},
                     onDownload = {},
+                    onAlertSound = onAlertSound,
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                 )
             } }
@@ -185,7 +188,7 @@ class RoutePlannerBandUiTest {
 
     /**
      * Le bouton Actualiser n'apparait qu'en cas de panne : le calcul n'a pu aboutir, ni reseau ni zone hors
-     * ligne. Une etape sur la position actuelle ne le fait plus paraitre : ce parcours se refait seul.
+     * ligne. Une etape sur la position actuelle ne le fait pas paraitre.
      */
     @Test fun `le bouton actualiser n'apparait qu'en cas de panne de reseau`() {
         val state = planificateurOuvert().apply { setStart(grenoble); choose(steps.last(), StepTarget.CurrentPosition) }
@@ -308,6 +311,40 @@ class RoutePlannerBandUiTest {
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsDisplayed()
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsDisplayed()
+    }
+
+    /** Actualiser est dans le menu quand une etape est sur la position actuelle, et relance le calcul. */
+    @Test fun `refresh from the menu recomputes a route from the current position`() {
+        val state = calcule()
+        affiche(state)
+        compose.onNodeWithTag("planner_more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("planner_menu_refresh").assertDoesNotExist()
+        compose.runOnIdle { state.choose(state.steps.first(), StepTarget.CurrentPosition) }
+        compose.waitForIdle()
+        val revisionBefore = state.revision
+        compose.onNodeWithTag("planner_menu_refresh").performClick()
+        compose.waitForIdle()
+        assertTrue(state.revision > revisionBefore)
+    }
+
+    /** Le son de l'alerte se regle dans le menu : un appui demande l'inverse de ce qui est regle. */
+    @Test fun `alert sound toggles from the menu`() {
+        var requested: Boolean? = null
+        affiche(calcule(), SettingsEntity(offTrackAlertSound = true)) { requested = it }
+        compose.onNodeWithTag("planner_more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("planner_alert_sound").performClick()
+        compose.waitForIdle()
+        assertEquals(false, requested)
+    }
+
+    /** L'alerte eteinte dans les reglages n'a pas de son a regler. */
+    @Test fun `alert sound hidden when the alert is off`() {
+        affiche(calcule(), SettingsEntity(offTrackAlertActive = false))
+        compose.onNodeWithTag("planner_more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("planner_alert_sound").assertDoesNotExist()
     }
 
     /** Reinitialiser demande confirmation avant d'effacer : la boite s'ouvre, rien n'est encore perdu. */

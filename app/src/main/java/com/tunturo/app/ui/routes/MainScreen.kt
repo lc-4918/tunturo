@@ -526,11 +526,6 @@ fun MainScreen(
      * La position actuelle est résolue ICI et non au moment où l'étape a été choisie : on pose souvent ses
      * étapes puis on se déplace avant de lancer, et c'est bien d'où l'on est alors qu'on veut partir.
      */
-    // Un parcours qui part de la position actuelle se refait tout seul des qu'on s'en est eloigne de plus
-    // de cinquante metres (cf. RoutePlannerState.refreshIfMoved) : sans cela, il montrerait le trajet
-    // depuis l'endroit d'ou l'on est parti.
-    val plannerPosition = location.lastUserLocation
-    LaunchedEffect(plannerPosition) { planner.refreshIfMoved(plannerPosition) }
     // La carte cadre le parcours ENTIER a son apparition, et seulement alors : une fois le trajet a
     // l'ecran, l'utilisateur le fait glisser et zoome a sa guise, et recadrer a chaque etape ajoutee
     // defairait son travail. Un parcours qui disparait (moins de deux etapes, ou echec) remet le drapeau,
@@ -663,7 +658,6 @@ fun MainScreen(
         edit = edit,
         layers = layers,
         vm = vm,
-        currentLatLon = { location.lastUserLocation },
         onReopenPlanner = { closeUnderPlanner({ vm.closeOnEmpty() }, mapPoint, screen.poi, geo) },
     )
     // cadrage sur les couches récemment importées à la fermeture du menu
@@ -699,14 +693,16 @@ fun MainScreen(
     // Geometrie commune aux quatre infobulles : ce qu'elles degagent, ou elles se posent, et le glissement
     // de carte qu'elles demandent pour tenir a l'ecran (cf. BubbleFrame).
     val bubbleFrame = rememberBubbleFrame(settings, markerPx, controller)
-    // Ou poser la pastille d'une etape "position actuelle" : le suivi quand il tourne, sinon ce que le dernier
-    // calcul en a pris, sinon ce que le telephone sait (suivi eteint, il ne dit rien de ou l'on est).
+    // Ou poser la pastille d'une etape "position actuelle" (cf. RoutePlannerState.currentPositionMark). Suivi
+    // eteint et rien de calcule, on demande au telephone ce qu'il sait.
     var knownPosition by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     LaunchedEffect(planner.usesCurrentPosition, planner.currentPositionUsed) {
         if (planner.usesCurrentPosition && planner.currentPositionUsed == null) knownPosition = location.knownPosition()
     }
-    val markerPosition = location.lastUserLocation?.let { (lat, lon) -> lon to lat }
-        ?: planner.currentPositionUsed ?: knownPosition
+    val markerPosition = planner.currentPositionMark(
+        livePosition = location.lastUserLocation?.let { (lat, lon) -> lon to lat },
+        knownPosition = knownPosition,
+    )
     MapOverlayEffects(
         controller = controller,
         styleTick = styleTick,
@@ -1345,6 +1341,11 @@ fun MainScreen(
                         onPlaceChosen = { lieu -> vm.rememberPlannerPlace(lieu) },
                         onPlaceForgotten = { lieu -> vm.forgetPlannerPlace(lieu.label) },
                         onImport = { planner.importDialog = true },
+                        onAlertSound = { on ->
+                            vm.setOffTrackAlertSound(on)
+                            // Demander le son, c'est redemander l'alerte qu'on avait refusee.
+                            if (on) TrackWatch.acceptRouteAlert()
+                        },
                         onDownload = {
                             if (settings.expertMode) routeFormatDialog = true
                             else {

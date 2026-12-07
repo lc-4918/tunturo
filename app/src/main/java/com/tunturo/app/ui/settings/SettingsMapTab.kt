@@ -1,6 +1,5 @@
 package com.tunturo.app.ui.settings
 
-import com.tunturo.app.ui.theme.brandedText
 import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -64,6 +62,7 @@ import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.domain.model.BubblePosition
 import com.tunturo.app.domain.model.GpsMarkerStyle
 import com.tunturo.app.location.AlertWakeScreen
+import com.tunturo.app.ui.alert.AlertWakeDialog
 import com.tunturo.app.location.alertSoundTitle
 import com.tunturo.app.ui.components.ColorPickerDialog
 import kotlinx.coroutines.launch
@@ -484,30 +483,7 @@ private fun mapButtonRows(
             info = stringResource(R.string.settings_off_track_vibrate_hint),
         ) { on -> vm.save(cur.copy(offTrackAlertVibrate = on)) }
     }
-    /*
-     * "Pour que l'ecran s'allume, il faut l'autoriser."
-     *
-     * Le son reste allume quoi qu'on reponde : l'autorisation ne conditionne pas la sonnerie mais le seul
-     * reveil de l'ecran, et refuser doit laisser une alerte qui sonne plutot qu'un reglage annule dans le
-     * dos de qui vient de l'allumer (cf. AlertWakeScreen).
-     */
-    if (demanderReveil) {
-        AlertDialog(
-            onDismissRequest = { demanderReveil = false },
-            title = { Text(stringResource(R.string.settings_off_track_wake_title)) },
-            text = { Text(brandedText(stringResource(R.string.settings_off_track_wake_text))) },
-            confirmButton = {
-                TextButton(onClick = { demanderReveil = false; AlertWakeScreen.openSettings(ctx) }) {
-                    Text(stringResource(R.string.settings_off_track_wake_open))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { demanderReveil = false }) {
-                    Text(stringResource(R.string.update_action_later))
-                }
-            },
-        )
-    }
+    if (demanderReveil) AlertWakeDialog(onDismiss = { demanderReveil = false })
 }
 
 /**

@@ -162,6 +162,7 @@
     <string name="profile_road_short">Estrada</string>
     <string name="planner_action_save">Guardar</string>
     <string name="planner_action_export">Exportar</string>
+    <string name="planner_alert_sound">Som do alerta de afastamento</string>
     <string name="planner_start">Partida</string>
     <string name="planner_end">Chegada</string>
     <string name="planner_via">Ponto intermédio</string>

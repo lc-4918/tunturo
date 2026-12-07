@@ -2,6 +2,8 @@ package com.tunturo.app.location
 
 import com.tunturo.app.domain.geo.AutoFollow
 import com.tunturo.app.domain.geo.OffTrack
+import com.tunturo.app.domain.geo.RouteAlert
+import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.geo.TrackMeasure
 import com.tunturo.app.domain.model.Sample
 import kotlinx.serialization.Serializable
@@ -101,6 +103,7 @@ object TrackWatch {
         _silenced.value = false
         _direction.value = 1
         horsSeuil = 0
+        resetRouteProgress()
     }
 
     /**
@@ -136,6 +139,7 @@ object TrackWatch {
         _armed.value = false
         _direction.value = 1
         horsSeuil = 0
+        resetRouteProgress()
         detection = AutoFollow.Detection()
         _followed.value = null
         _awayM.value = null
@@ -171,11 +175,17 @@ object TrackWatch {
 
     /**
      * Le tableau de bord est ouvert : c'est lui qui fait chercher une trace a suivre. Ferme, le suivi
-     * s'arrete - il n'aurait plus nulle part ou se dire.
+     * s'arrete - il n'aurait plus nulle part ou se dire. Sauf celui de l'itineraire calcule, que son alerte
+     * suit tableau ferme (cf. [routeAlertDeclined]).
      */
     val dashboard: StateFlow<Boolean> = _dashboard.asStateFlow()
 
     fun setDashboard(open: Boolean) {
+        if (!open && followsRoute && !routeAlertDeclined) {
+            closedFollow = null
+            _dashboard.value = false
+            return
+        }
         if (!open) closedFollow = _followed.value?.let { ClosedFollow(it, _direction.value, _startedAtMs.value, _armed.value) }
         _dashboard.value = open
         if (!open) stop()
@@ -279,7 +289,85 @@ object TrackWatch {
         if (keyOf(_followed.value) == key) _armed.value = true
     }
 
+    // ---------- L'alerte de l'itineraire calcule ----------
+
+    /** La trace suivie est l'itineraire du planificateur. */
+    val followsRoute: Boolean get() = _followed.value?.layerId == FollowCatalog.ROUTE_ID
+
+    /**
+     * L'alerte de l'itineraire calcule a ete refusee d'un geste : la cloche eteinte, ou "Arreter" dans la
+     * notification. Sans ce souvenir, elle se rearmerait trois positions plus loin. Un autre itineraire, la
+     * cloche rallumee ou le son rallume dans le menu de l'itineraire levent le refus.
+     */
+    @Volatile var routeAlertDeclined = false
+        private set
+
+    /** L'itineraire a ete fait jusqu'au bout : repasser pres de l'arrivee ne rearme pas l'alerte. */
+    @Volatile private var routeFinished = false
+
+    fun acceptRouteAlert() {
+        routeAlertDeclined = false
+        routeFinished = false
+    }
+
+    /** "Arreter", dans la notification : plus de suivi, et l'itineraire ne le relance pas de lui-meme. */
+    fun stopFromNotification() {
+        if (followsRoute) routeAlertDeclined = true
+        stop()
+    }
+
+    /** Ou l'on a rejoint l'itineraire, et si l'on est passe par son milieu (cf. [RouteAlert]). */
+    @Volatile private var routeEntryAlongM: Double? = null
+    @Volatile private var routePassedMiddle = false
+
+    private fun resetRouteProgress() {
+        routeEntryAlongM = null
+        routePassedMiddle = false
+    }
+
+    /**
+     * L'itineraire suivi vient d'etre recalcule : la veille passe au nouveau trace, sans quoi elle sonnerait
+     * sur l'ancien. Chronometre et cloche restent si l'on est dessus ; sinon le suivi s'arrete, et
+     * l'itineraire se reconnaitra quand on le rejoindra. Rend vrai quand le suivi continue.
+     */
+    fun replaceRoute(route: AutoFollow.Candidate, lat: Double, lon: Double): Boolean {
+        val projection = TrackMeasure.project(route.samples, lon, lat)
+        if (projection == null || projection.awayM > AutoFollow.ON_TRACK_M) { stop(); return false }
+        _followed.value = Followed(route.id, route.name, route.trackIndex, route.trackCount, route.samples)
+        _awayM.value = projection.awayM
+        _alongM.value = projection.alongM
+        _direction.value = 1
+        _alerting.value = false
+        _silenced.value = false
+        horsSeuil = 0
+        resetRouteProgress()
+        return true
+    }
+
+    /**
+     * Une position de plus sur l'itineraire : ou l'on en est, et l'alerte armee d'elle-meme si [autoArm] le
+     * permet. Rend vrai quand on le quitte parce qu'on est arrive.
+     */
+    private fun stepRoute(followed: Followed, away: Double, thresholdM: Double, alongM: Double, autoArm: Boolean): Boolean {
+        val totalM = followed.samples.lastOrNull()?.x ?: return false
+        val entryM = routeEntryAlongM ?: alongM.also { routeEntryAlongM = it }
+        if (away <= AutoFollow.ON_TRACK_M) {
+            if (RouteAlert.inMiddle(alongM, totalM)) routePassedMiddle = true
+            val first = followed.samples.first()
+            val last = followed.samples.last()
+            val loop = TrackMath.haversine(first.lon, first.lat, last.lon, last.lat) <= RouteAlert.COMMIT_M
+            if (autoArm && !routeAlertDeclined && !_armed.value &&
+                RouteAlert.arms(entryM, alongM, totalM, loop, routeFinished)
+            ) setArmed(true)
+        }
+        val arrived = away > thresholdM && !_alerting.value &&
+            RouteAlert.arrived(entryM, alongM, totalM, _direction.value, routePassedMiddle, thresholdM)
+        if (arrived) routeFinished = true
+        return arrived
+    }
+
     fun setArmed(on: Boolean) {
+        if (followsRoute) routeAlertDeclined = !on
         _armed.value = on
         _bellKey.value = if (on) keyOf(_followed.value) else null
         // Desarmee : l'alerte en cours se tait, et l'on recompte les ecarts depuis zero.
@@ -307,10 +395,16 @@ object TrackWatch {
      *
      * [accuracyM] est l'incertitude de la position : elle borne ce qu'on ose en conclure (cf.
      * [OffTrack.alerting]). Zero par defaut - c'est ce que valait le suivi quand il ne vivait que du GPS.
+     * [autoArmRoute] : l'itineraire calcule arme son alerte de lui-meme (cf. [RouteAlert]).
      */
-    fun step(away: Double, thresholdM: Double, alongM: Double, accuracyM: Double = 0.0): Step {
+    fun step(
+        away: Double, thresholdM: Double, alongM: Double, accuracyM: Double = 0.0, autoArmRoute: Boolean = false,
+    ): Step {
         _direction.value = AutoFollow.direction(_direction.value, _alongM.value, alongM, accuracyM)
-        if (_armed.value) return if (update(away, thresholdM, alongM, accuracyM)) Step.Alert else Step.Stay
+        val arrived = _followed.value?.takeIf { it.layerId == FollowCatalog.ROUTE_ID }
+            ?.let { stepRoute(it, away, thresholdM, alongM, autoArmRoute) } ?: false
+        // Arrive au bout de l'itineraire, on le lache en silence, comme une trace sans cloche.
+        if (_armed.value && !arrived) return if (update(away, thresholdM, alongM, accuracyM)) Step.Alert else Step.Stay
         _awayM.value = away
         _alongM.value = alongM
         // L'ecart dont on est SUR : une position floue - reseau, GPS sous couvert - ne fait pas lacher

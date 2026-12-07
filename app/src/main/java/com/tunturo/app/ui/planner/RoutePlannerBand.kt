@@ -157,6 +157,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import com.tunturo.app.location.AlertWakeScreen
+import com.tunturo.app.ui.alert.AlertWakeDialog
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -258,6 +264,8 @@ fun RoutePlannerBand(
     onPlaceForgotten: (GeocodePlace) -> Unit,
     onImport: () -> Unit,
     onDownload: () -> Unit,
+    /** Le son de l'alerte d'eloignement, allume ou eteint depuis le menu. */
+    onAlertSound: (Boolean) -> Unit = {},
     /** Libelle de la pastille de chaque etape, comme sur la carte (cf. [stepBadgeLabels]). */
     stepLabels: Map<Long, String> = emptyMap(),
     modifier: Modifier = Modifier,
@@ -500,14 +508,16 @@ fun RoutePlannerBand(
         BandHeader(
             state = state,
             // Seulement quand le calcul n'a pu aboutir faute de reseau et de zone hors ligne : c'est la
-            // seule panne qu'un nouvel essai peut lever. Le parcours parti de la position, lui, se refait
-            // seul des qu'on s'est eloigne de cinquante metres (cf. RoutePlannerState.refreshIfMoved).
+            // seule panne qu'un nouvel essai peut lever.
             canRefresh = state.route is RouteState.NoNetwork,
             // Un nouvel essai, depuis la position du moment si le parcours en part.
             onRefresh = { if (state.usesCurrentPosition) state.refreshCurrentPosition() else state.retryRoute() },
             onCollapse = collapseAnimated,
             onSave = onImport,
             onExport = onDownload,
+            // L'alerte eteinte dans les reglages n'a pas de son a regler.
+            alertSound = settings.offTrackAlertSound.takeIf { settings.offTrackAlertActive },
+            onAlertSound = onAlertSound,
             onReset = { confirmerReset = true },
             modifier = Modifier.detentAnchor(sheet, AnchorHeader),
         )
@@ -564,8 +574,8 @@ private const val QuickHighlightMs = 1000
  * change rarement apres : 60 dp de ligne pleine pour elle repoussaient les etapes. Elle reste visible a
  * cote du titre - elle conditionne tout le calcul.
  *
- * **Enregistrer reste visible**, c'est le geste attendu une fois le parcours calcule ; Exporter et
- * Reinitialiser, plus rares, passent dans le menu. Reinitialiser, seul geste qui efface, demande toujours
+ * **Enregistrer reste visible**, c'est le geste attendu une fois le parcours calcule ; Actualiser, Exporter, le
+ * son de l'alerte et Reinitialiser, plus rares, passent dans le menu. Reinitialiser, seul geste qui efface, demande toujours
  * confirmation.
  *
  * La poignee et la croix rangent la bande (cf. collapseOrClose) : toutes deux gardent le trajet.
@@ -578,10 +588,15 @@ private fun BandHeader(
     onCollapse: () -> Unit,
     onSave: () -> Unit,
     onExport: () -> Unit,
+    alertSound: Boolean?,
+    onAlertSound: (Boolean) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var askWakeScreen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    if (askWakeScreen) AlertWakeDialog(onDismiss = { askWakeScreen = false })
     val scheme = MaterialTheme.colorScheme
     val done = state.route is RouteState.Done
     SheetTop(onCollapse = onCollapse, onClose = onCollapse, edgeGap = Spacing.l, modifier = modifier,
@@ -618,10 +633,36 @@ private fun BandHeader(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = scheme.surfaceContainer,
                     ) {
+                        // Le parcours part d'ou l'on etait : le refaire d'ou l'on est ne se fait que d'ici.
+                        if (state.usesCurrentPosition) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_refresh)) },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, null, Modifier.size(20.dp)) },
+                            onClick = { menuOpen = false; onRefresh() },
+                            modifier = Modifier.testTag("planner_menu_refresh"),
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.planner_action_export)) },
                             leadingIcon = { Icon(Icons.Outlined.FileUpload, null, Modifier.size(20.dp)) },
                             onClick = { menuOpen = false; onExport() },
+                        )
+                        if (alertSound != null) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.planner_alert_sound)) },
+                            leadingIcon = {
+                                Icon(if (alertSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                                    null, Modifier.size(20.dp))
+                            },
+                            trailingIcon = if (alertSound) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
+                            // Le menu reste ouvert : la coche qui change dit ce qu'on vient de regler.
+                            onClick = {
+                                val turningOn = !alertSound
+                                onAlertSound(turningOn)
+                                if (AlertWakeScreen.shouldAsk(turningOn, AlertWakeScreen.granted(context))) {
+                                    menuOpen = false
+                                    askWakeScreen = true
+                                }
+                            },
+                            modifier = Modifier.testTag("planner_alert_sound")
+                                .semantics { toggleableState = ToggleableState(alertSound) },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.planner_reset)) },

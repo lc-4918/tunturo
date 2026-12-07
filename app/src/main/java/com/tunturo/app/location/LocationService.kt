@@ -170,9 +170,16 @@ class LocationService : Service() {
         applyPace(brut && !awaitingTrack())
     }
 
-    /** Une trace reste a reconnaitre : le tableau de bord est ouvert, et rien n'est encore suivi. */
+    /** Une trace reste a reconnaitre : rien n'est encore suivi, et le tableau de bord est ouvert ou un
+     *  itineraire calcule attend son alerte. */
     private fun awaitingTrack(): Boolean =
-        TrackWatch.dashboard.value && TrackWatch.followed.value == null
+        TrackWatch.followed.value == null &&
+            (TrackWatch.dashboard.value || (FollowCatalog.route.value != null && routeAlertWanted()))
+
+    /** L'itineraire calcule se surveille de lui-meme, tableau de bord ouvert ou non : l'alerte est allumee
+     *  dans les reglages, et personne ne l'a refusee pour cet itineraire. */
+    private fun routeAlertWanted(): Boolean =
+        settings?.offTrackAlertActive != false && !TrackWatch.routeAlertDeclined
 
     /** Passe a la cadence demandee, si ce n'est pas deja celle en cours. Sur le fil principal. */
     @SuppressLint("MissingPermission")
@@ -200,7 +207,7 @@ class LocationService : Service() {
      * positions en meme temps en laisseraient une demande derriere eux.
      */
     private fun watchDetectionPace() = scope.launch {
-        combine(TrackWatch.dashboard, TrackWatch.followed) { ouvert, suivie -> ouvert && suivie == null }
+        combine(TrackWatch.dashboard, TrackWatch.followed, FollowCatalog.route) { _, _, _ -> awaitingTrack() }
             .distinctUntilChanged()
             .collect { attente -> if (attente) mainHandler.post { applyPace(false) } }
     }
@@ -352,7 +359,7 @@ class LocationService : Service() {
             // notification reviendrait aussitot : la trace suivie cesse de l'etre, et un enregistrement en
             // cours se met en pause (il se range a sa fin, par "Terminer").
             recordingSession().pause()
-            TrackWatch.stop()
+            TrackWatch.stopFromNotification()
             when (LocationHub.stopAction(appVisible())) {
                 // L'application est a l'ecran : le suivi continue sans notification ("ecran seul").
                 LocationHub.StopAction.DEMOTE -> demoteToScreenOnly()
@@ -779,11 +786,21 @@ class LocationService : Service() {
             // tourne, tableau de bord ouvert ou non.
             TripWatch.add(fix)
             val reglages = settings
-            // Le reglage eteint, ou le tableau de bord ferme : aucune trace n'est plus suivie de personne.
-            if ((reglages != null && !reglages.offTrackAlertVisible) || !TrackWatch.dashboard.value) {
-                if (TrackWatch.followed.value != null) TrackWatch.stop()
-                notice.value = null
-                return@collect
+            val dashboardFollows = reglages?.offTrackAlertVisible != false && TrackWatch.dashboard.value
+            val routeWanted = routeAlertWanted()
+            val route = FollowCatalog.route.value
+            // Le reglage eteint, ou le tableau de bord ferme : aucune trace n'est plus suivie de personne,
+            // sauf l'itineraire calcule, que son alerte surveille seule.
+            if (!dashboardFollows) {
+                if (TrackWatch.followed.value != null && !(routeWanted && TrackWatch.followsRoute)) TrackWatch.stop()
+                if (!routeWanted || (route == null && !TrackWatch.followsRoute)) {
+                    notice.value = null
+                    return@collect
+                }
+            }
+            // Recalcule pendant qu'on le suit : c'est le nouveau trace qui compte.
+            if (route != null && TrackWatch.followsRoute && TrackWatch.followed.value?.samples != route.samples) {
+                TrackWatch.replaceRoute(route, fix.lat, fix.lon)
             }
             val seuil = (reglages?.offTrackAlertDistanceM ?: DEFAULT_ALERT_M).toDouble()
             val suivie = TrackWatch.followed.value
@@ -800,7 +817,12 @@ class LocationService : Service() {
                     }
                     return@collect
                 }
-                val candidates = listOfNotNull(FollowCatalog.route.value) + candidatesNear(fix.lat, fix.lon)
+                // L'itineraire calcule passe avant les traces de la bibliotheque : c'est lui qu'on a demande,
+                // et une trace voisine d'un metre plus proche le priverait de son alerte.
+                val onRoute = route != null && routeWanted &&
+                    (TrackMeasure.project(route.samples, fix.lon, fix.lat)?.awayM ?: Double.MAX_VALUE) <= AutoFollow.ON_TRACK_M
+                val candidates = if (onRoute || !dashboardFollows) listOfNotNull(route)
+                    else listOfNotNull(route) + candidatesNear(fix.lat, fix.lon)
                 if (TrackWatch.detect(fix.lat, fix.lon, candidates, seuil, SystemClock.elapsedRealtime())) {
                     FixLog.write(this@LocationService) {
                         "trace accrochee \"${TrackWatch.followed.value?.layerName}\" sens=${TrackWatch.direction.value} " +
@@ -818,7 +840,7 @@ class LocationService : Service() {
             // laquelle, d'ou elle venait, et ce qu'elle valait.
             val sensAvant = TrackWatch.direction.value
             val kmAvant = TrackWatch.alongM.value
-            val etape = TrackWatch.step(away, seuil, projete.alongM, fix.accuracyM.toDouble())
+            val etape = TrackWatch.step(away, seuil, projete.alongM, fix.accuracyM.toDouble(), autoArmRoute = routeWanted)
             if (TrackWatch.direction.value != sensAvant) {
                 FixLog.write(this@LocationService) {
                     "SENS $sensAvant -> ${TrackWatch.direction.value} sur ${fix.provider} prec=${fix.accuracyM.toInt()}m " +

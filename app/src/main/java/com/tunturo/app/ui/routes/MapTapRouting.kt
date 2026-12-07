@@ -44,8 +44,6 @@ internal fun MapTapRouting(
     edit: TrackEditState,
     layers: List<LayerEntity>,
     vm: MainViewModel,
-    /** La position du porteur, en (lat, lon), ou null : un tap sur le parcours la compare a celle du calcul. */
-    currentLatLon: () -> Pair<Double, Double>? = { null },
     /** La bande va se redeployer : fermer ce qu'elle recouvrirait (cf. closeUnderPlanner). */
     onReopenPlanner: () -> Unit = {},
 ) {
@@ -113,7 +111,7 @@ internal fun MapTapRouting(
                 controller.onPlannerRouteTap = {
                     if (planner.open) {
                         onReopenPlanner()
-                        planner.showWholeRoute(currentLatLon())
+                        planner.showWholeRoute()
                     }
                     planner.open
                 }

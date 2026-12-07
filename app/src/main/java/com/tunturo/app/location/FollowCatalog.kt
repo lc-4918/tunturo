@@ -35,6 +35,8 @@ object FollowCatalog {
     val route: StateFlow<AutoFollow.Candidate?> = _route.asStateFlow()
 
     fun setRoute(samples: List<Sample>?, label: String) {
+        // Un autre itineraire : le refus de l'alerte valait pour le precedent.
+        if (samples != _route.value?.samples) TrackWatch.acceptRouteAlert()
         _route.value = samples?.takeIf { it.size >= 2 }?.let { candidate(ROUTE_ID, label, 0, 1, it) }
     }
 

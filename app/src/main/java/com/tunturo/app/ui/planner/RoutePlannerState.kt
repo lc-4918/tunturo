@@ -16,13 +16,6 @@ import com.tunturo.app.geocode.GeocodePlace
 /** Nombre maximal d'etapes. Au-dela, le moteur d'itineraire refuse la requete et la liste devient illisible. */
 const val MaxPlannerSteps = 25
 
-/**
- * Deplacement, en metres, au-dela duquel un tap sur le parcours refait le trajet depuis la position
- * actuelle (cf. RoutePlannerState.showWholeRoute). En deca, le parcours affiche vaut encore : le recalcul
- * ne ferait qu'afficher un spinner pour un trajet identique.
- */
-const val CurrentPositionRefreshM = 50.0
-
 /** Ce qu'une etape designe : un lieu trouve par le geocodeur, ou la position du porteur. */
 sealed interface StepTarget {
     data class Place(val place: GeocodePlace) : StepTarget
@@ -413,6 +406,20 @@ class RoutePlannerState {
     }
 
     /**
+     * Ou poser la pastille d'une etape "position actuelle", en (lon, lat). Un parcours affiche la garde la ou
+     * il a ete calcule : il ne se refait pas quand le porteur avance, et la pastille ne doit pas quitter le
+     * trace pour le suivre. Sans parcours, la position du suivi ([livePosition]) d'abord, puis celle du
+     * dernier calcul, puis ce que le telephone sait ([knownPosition]).
+     */
+    fun currentPositionMark(
+        livePosition: Pair<Double, Double>?,
+        knownPosition: Pair<Double, Double>?,
+    ): Pair<Double, Double>? {
+        val routePosition = currentPositionUsed.takeIf { done != null }
+        return routePosition ?: livePosition ?: currentPositionUsed ?: knownPosition
+    }
+
+    /**
      * La position du porteur peut se poser sur [step] : elle est proposee la.
      *
      * La seule chose qu'on refuse est de la poser DEUX FOIS DE SUITE : le troncon entre les deux serait de
@@ -508,11 +515,11 @@ class RoutePlannerState {
      * depuis une infobulle, ne doit rien ecraser.
      */
     fun openPlanner(fromCurrentPosition: Boolean = false) {
-        // Rouvrir une bande rangee : la position du porteur a bouge depuis (cf. [refreshCurrentPosition]).
+        // Rouvrir une bande rangee sans parcours retente le calcul (cf. [refreshCurrentPosition]).
         val reopened = open && collapsed
         open = true
         collapsed = false
-        if (reopened) refreshCurrentPosition()
+        if (reopened && done == null) refreshCurrentPosition()
         if (fromCurrentPosition) startFromCurrentPosition()
     }
 
@@ -591,7 +598,6 @@ class RoutePlannerState {
         closeViewer()
         recomputing = false
         computedFrom = null
-        repriseDepuisPosition = false
         cursor = null
         resetZoom()
         revision++
@@ -606,9 +612,9 @@ class RoutePlannerState {
      * carte remplissait une etape que plus rien n'annoncait.
      */
     fun collapse(v: Boolean) {
-        // Redeployer la bande rend un parcours a jour, sauf au retour d'un choix sur la carte : annuler ne
-        // doit rien recalculer.
-        if (!v && collapsed && pickingStep == null) refreshCurrentPosition()
+        // Sans parcours, redeployer la bande retente le calcul, sauf au retour d'un choix sur la carte :
+        // annuler ne doit rien recalculer.
+        if (!v && collapsed && pickingStep == null && done == null) refreshCurrentPosition()
         collapsed = v
         // Rangee, la bande emporte le VIEWER : la redeployer rend la bande complete, pas un panneau oublie.
         if (v) closeViewer()
@@ -626,44 +632,14 @@ class RoutePlannerState {
      * Un tap sur le trace du parcours, sur le depart ou sur l'arrivee : la bande se redeploie si elle etait
      * rangee, et la carte se cadre sur tout le parcours, dans ce qui reste visible au-dessus d'elle.
      */
-    fun showWholeRoute(currentLatLon: Pair<Double, Double>? = null) {
+    fun showWholeRoute() {
         if (!open) return
-        // Redeployee SANS refaire le parcours : on vient le regarder, pas le recalculer. Passer par
-        // openPlanner relancait le calcul des qu'une etape est sur la position actuelle (cf.
-        // refreshCurrentPosition) - un spinner pour rien, le temps d'une reponse du reseau.
+        // Redeployee SANS refaire le parcours : on vient le regarder, pas le recalculer.
         if (collapsed) {
             collapsed = false
             pickingStep = null
         }
-        // Sauf si l'on s'est vraiment deplace depuis le calcul : le trajet partirait alors d'ailleurs.
-        if (movedSinceLastRoute(currentLatLon)) refreshCurrentPosition()
         frameRequest++
-    }
-
-    /**
-     * Le parcours part de la position actuelle et l'on s'en est eloigne de plus de [CurrentPositionRefreshM] :
-     * il se refait, tout seul, depuis la ou l'on est. Rend vrai quand le calcul est relance.
-     *
-     * Appele a chaque position recue (cf. MainScreen). Pas pendant un calcul en cours : la position qu'il
-     * emploie n'est pas encore retenue, et chaque position suivante le relancerait. Le planificateur ferme,
-     * il n'y a rien a refaire.
-     */
-    fun refreshIfMoved(currentLatLon: Pair<Double, Double>?): Boolean {
-        if (!open || recomputing || !movedSinceLastRoute(currentLatLon)) return false
-        refreshCurrentPosition()
-        return true
-    }
-
-    /**
-     * Le porteur s'est-il eloigne de plus de [CurrentPositionRefreshM] de la position employee par le
-     * dernier calcul ? Faux si aucune etape n'est sur la position actuelle, ou si l'une des deux positions
-     * manque. [currentLatLon] en (lat, lon), comme le capteur la rend.
-     */
-    fun movedSinceLastRoute(currentLatLon: Pair<Double, Double>?): Boolean {
-        if (!usesCurrentPosition) return false
-        val (usedLon, usedLat) = currentPositionUsed ?: return false
-        val (lat, lon) = currentLatLon ?: return false
-        return TrackMath.haversine(usedLon, usedLat, lon, lat) > CurrentPositionRefreshM
     }
 
     /** L'etape attend un point : la bande se range pour rendre la carte, la consigne prend le relais. */
@@ -1016,14 +992,41 @@ class RoutePlannerState {
      * Refait le parcours depuis la position ACTUELLE du porteur, si une etape (depart, arrivee ou point
      * intermediaire) est posee dessus ; sans effet sinon.
      *
-     * **Une etape "position actuelle" ne se fige jamais** (cf. [adopt]) : elle est resolue au lancement du
-     * calcul. Mais rien ne relancait le calcul quand le porteur se deplacait, et le parcours rouvert
-     * montrait donc toujours le trajet d'avant. Ce geste bouge l'empreinte des entrees, ce qui suffit.
+     * **Seul un geste le demande** : Actualiser, dans le menu. Rouvrir la bande, toucher le trace ou
+     * relancer l'application laissent le parcours tel quel - c'est lui qu'on suit, et que l'alerte
+     * d'eloignement surveille. Sans parcours affiche, rouvrir la bande retente le calcul : rien a perdre.
+     * Ce geste bouge l'empreinte des entrees, ce qui suffit.
      * Le parcours affiche reste en place jusqu'a l'arrivee du nouveau (cf. [recomputing]).
      */
     fun refreshCurrentPosition() {
         if (!usesCurrentPosition) return
+        // Deja en train d'actualiser : la position a retrouver est celle d'avant le premier essai.
+        val positionBefore = if (refreshing) positionBeforeRefresh else currentPositionUsed
         invalidate()
+        refreshing = done != null
+        positionBeforeRefresh = positionBefore
+    }
+
+    /** Le calcul en cours vient d'Actualiser : les etapes n'ont pas change, le parcours affiche vaut encore. */
+    private var refreshing = false
+    private var positionBeforeRefresh: Pair<Double, Double>? = null
+
+    /**
+     * Le calcul a echoue, pour la raison [failure]. Si c'etait Actualiser, le parcours affiche RESTE, sa
+     * pastille revenue a son depart : le perdre en pleine sortie, faute de reseau, emporterait aussi son
+     * alerte. Rend vrai dans ce cas. Apres un changement d'etape, il ne repond plus a la demande et s'efface.
+     *
+     * [from], l'empreinte du calcul rate, devient celle du parcours garde : une rotation ne retente rien.
+     */
+    fun publishFailure(failure: RouteState, from: RouteInputs): Boolean {
+        val kept = done?.takeIf { refreshing }
+        if (kept == null) {
+            publish(failure)
+            return false
+        }
+        currentPositionUsed = positionBeforeRefresh
+        publish(kept, from)
+        return true
     }
 
     fun beginRecompute() { recomputing = true }
@@ -1046,38 +1049,18 @@ class RoutePlannerState {
     fun adopt(inputs: RouteInputs): Boolean {
         if (route !is RouteState.Done) return false
         if (computedFrom == null) {
-            // Un parcours repris qui part "d'ou je suis" a ete calcule depuis un ailleurs : on ne l'adopte
-            // pas, on le refait (cf. [repriseDepuisPosition]). Il reste affiche le temps du calcul.
-            // Le drapeau ne tombe qu'a la publication du nouveau parcours, et non ici : une recomposition
-            // pendant le calcul repasserait sinon par une adoption, et reposerait le trace d'hier.
-            if (repriseDepuisPosition) return false
             computedFrom = inputs
             return true
         }
         return computedFrom == inputs
     }
 
-    /**
-     * Le parcours repris du disque part de LA POSITION DU PORTEUR, et doit etre refait avant d'etre cru.
-     *
-     * **Ce que l'adoption ne peut pas savoir.** Une etape "d'ou je suis" ne se fige jamais dans l'empreinte
-     * ([RouteInputs]) : elle est resolue au lancement du calcul, justement pour qu'on parte d'ou l'on est
-     * et non d'ou l'on etait en posant ses etapes. Un parcours repris arrive donc avec des etapes
-     * identiques a celles d'hier et un trace qui, lui, commence a l'autre bout du trajet.
-     *
-     * On le recalcule. S'il echoue - moteur muet, reseau absent, position introuvable -, l'echec se DIT et
-     * le parcours d'hier s'efface : montrer un trajet qui part de la maison a quelqu'un qui est au dixieme
-     * kilometre est pire que de ne rien montrer, parce que rien ne l'y detrompe.
-     */
-    private var repriseDepuisPosition = false
-
     /** @param from l'empreinte des entrees du calcul, pour un parcours abouti (cf. [adopt]). */
     fun publish(r: RouteState, from: RouteInputs? = null) {
         route = r
+        refreshing = false
         recomputing = false
         computedFrom = if (r is RouteState.Done) from else null
-        // Le parcours repris a vecu : ce qui est affiche vient de cette session, quelle qu'en soit l'issue.
-        repriseDepuisPosition = false
         if (r !is RouteState.Done) cursor = null
     }
 
@@ -1092,7 +1075,7 @@ class RoutePlannerState {
         val fait = done ?: return null
         if (!open) return null
         return PlannerSnapshot(
-            steps = steps.mapNotNull { s -> s.target?.let { StepSnapshot.of(it, s.pickedOnMap != null) } },
+            steps = steps.mapNotNull { s -> s.target?.let { StepSnapshot.of(it, s.pickedOnMap != null, currentPositionUsed) } },
             profile = profile.key,
             collapsed = collapsed,
             meters = fait.meters,
@@ -1122,6 +1105,8 @@ class RoutePlannerState {
             // L'epingle revient avec l'etape : le point designe sur la carte reste montre. Son adresse,
             // elle, est deja dans le libelle - rien a redemander au geocodeur (cf. PlannerStep.addressPending).
             if (s.mapPicked) etape.pickedOnMap = s.lon to s.lat
+            // La position d'ou le parcours a ete calcule : sa pastille reste au depart du trace.
+            if (s.currentPosition && (s.lon != 0.0 || s.lat != 0.0)) currentPositionUsed = s.lon to s.lat
             steps.add(etape)
         }
         profile = RoutingProfile.of(snapshot.profile)
@@ -1129,7 +1114,6 @@ class RoutePlannerState {
         collapsed = snapshot.collapsed
         route = RouteState.Done(snapshot.meters, snapshot.seconds, snapshot.track, segments = snapshot.segments)
         computedFrom = null
-        repriseDepuisPosition = steps.any { it.target == StepTarget.CurrentPosition }
         recomputing = false
     }
 
@@ -1148,6 +1132,7 @@ class RoutePlannerState {
     }
 
     private fun invalidate() {
+        refreshing = false
         // Le parcours affiche reste en place jusqu'a l'arrivee du nouveau (cf. recomputing). Seuls le
         // curseur et le zoom retombent : ils designaient un parcours qui n'aura plus la meme longueur.
         cursor = null

@@ -162,6 +162,7 @@
     <string name="profile_road_short">Errepidea</string>
     <string name="planner_action_save">Gorde</string>
     <string name="planner_action_export">Esportatu</string>
+    <string name="planner_alert_sound">Urruntze-alertaren soinua</string>
     <string name="planner_start">Irteera</string>
     <string name="planner_end">Helmuga</string>
     <string name="planner_via">Etapa</string>

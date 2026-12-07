@@ -124,36 +124,77 @@ class RouteReuseTest {
         assertTrue("et il la porte desormais", etat.adopt(entrees))
     }
 
-    /**
-     * ... mais un parcours repris qui part "d'ou je suis" ne s'adopte PAS : il a ete calcule depuis un
-     * ailleurs - la maison, le matin - et le reposer tel quel ferait partir de la-bas quelqu'un qui est
-     * au dixieme kilometre. Une etape "position actuelle" n'entre jamais dans l'empreinte, rien d'autre
-     * ne peut donc le signaler.
-     */
-    @Test fun `un parcours repris qui part d'ou je suis se recalcule`() {
-        val etat = RoutePlannerState()
-        etat.restore(instantane().copy(steps = listOf(
-            StepSnapshot(currentPosition = true),
+    /** Parti "d'ou je suis" ou non, un parcours repris reste celui qu'on suivait, pastille comprise. */
+    @Test fun `un parcours repris qui part d'ou je suis reste tel quel`() {
+        val state = RoutePlannerState()
+        val snapshot = instantane(collapsed = true).copy(steps = listOf(
+            StepSnapshot(lon = 5.70, lat = 45.20, currentPosition = true),
             StepSnapshot(listOf("Soreze"), 2.07, 43.45),
-        )))
-        assertEquals(StepTarget.CurrentPosition, etat.steps.first().target)
-        assertFalse("il doit repasser par le moteur", etat.adopt(entrees(etat)))
-        assertTrue("et le trajet d'hier reste affiche pendant le calcul", etat.done != null)
+        ))
+        state.restore(snapshot)
+        assertTrue("adopte", state.adopt(entrees(state)))
+        assertEquals(5.70 to 45.20, state.currentPositionUsed)
+        assertEquals(snapshot, state.snapshot())
     }
 
-    /** Le refus tient tant que le nouveau parcours n'est pas publie : une recomposition pendant le calcul
-     *  ne doit pas reposer le trace d'hier par une adoption. */
-    @Test fun `le refus d'adopter tient jusqu'au parcours suivant`() {
-        val etat = RoutePlannerState()
-        etat.restore(instantane().copy(steps = listOf(
-            StepSnapshot(currentPosition = true),
+    /** Rouvrir la bande ou toucher le trace ne remplace pas le parcours suivi ; seul Actualiser le refait. */
+    @Test fun `seul Actualiser refait un parcours parti d'ou je suis`() {
+        val state = RoutePlannerState()
+        state.restore(instantane(collapsed = true).copy(steps = listOf(
+            StepSnapshot(lon = 5.70, lat = 45.20, currentPosition = true),
             StepSnapshot(listOf("Soreze"), 2.07, 43.45),
         )))
-        assertFalse(etat.adopt(entrees(etat)))
-        assertFalse("toujours pas", etat.adopt(entrees(etat)))
-        val entrees = entrees(etat)
-        etat.publish(RouteState.Done(120.0, 600.0, parcours), entrees)
-        assertTrue("le parcours de cette session, lui, est a jour", etat.adopt(entrees))
+        val revisionBefore = state.revision
+        state.openPlanner()
+        state.collapse(true)
+        state.collapse(false)
+        state.collapse(true)
+        state.showWholeRoute()
+        assertEquals(revisionBefore, state.revision)
+        state.refreshCurrentPosition()
+        assertTrue(state.revision > revisionBefore)
+    }
+
+    private fun routeFromCurrentPosition() = RoutePlannerState().apply {
+        restore(instantane().copy(steps = listOf(
+            StepSnapshot(lon = 5.70, lat = 45.20, currentPosition = true),
+            StepSnapshot(listOf("Soreze"), 2.07, 43.45),
+        )))
+    }
+
+    /** Actualiser sans reseau : le parcours reste, sa pastille aussi, et une rotation ne retente rien. */
+    @Test fun `un Actualiser rate garde le parcours`() {
+        val state = routeFromCurrentPosition()
+        state.refreshCurrentPosition()
+        state.rememberCurrentPosition(45.30 to 5.80)
+        state.refreshCurrentPosition()
+        val inputs = entrees(state)
+        assertTrue(state.publishFailure(RouteState.NoNetwork, inputs))
+        assertEquals(parcours, state.done?.track)
+        assertEquals(5.70 to 45.20, state.currentPositionUsed)
+        assertTrue(state.adopt(inputs))
+        assertFalse("un reglage change recalcule toujours", state.adopt(entrees(state, smoothingM = 5.0)))
+    }
+
+    /** Une etape changee : l'ancien parcours ne repond plus a la demande, l'echec l'efface. */
+    @Test fun `un changement d'etape rate efface le parcours`() {
+        val state = routeFromCurrentPosition()
+        state.refreshCurrentPosition()
+        state.setEnd(GeocodePlace("Revel", 2.00, 43.46))
+        assertFalse(state.publishFailure(RouteState.NoNetwork, entrees(state)))
+        assertNull(state.done)
+    }
+
+    /** Sans parcours - position introuvable -, rouvrir la bande retente : il n'y a rien a perdre. */
+    @Test fun `sans parcours, rouvrir la bande retente le calcul`() {
+        val state = RoutePlannerState()
+        state.openPlanner()
+        state.choose(state.steps.first(), StepTarget.CurrentPosition)
+        state.publish(RouteState.NoPosition)
+        state.collapse(true)
+        val revisionBefore = state.revision
+        state.openPlanner()
+        assertTrue(state.revision > revisionBefore)
     }
 
     // ---------- Ce qu'on garde, et ce qu'on repose ----------

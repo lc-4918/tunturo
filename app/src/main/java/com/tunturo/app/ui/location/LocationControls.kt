@@ -41,6 +41,7 @@ import com.tunturo.app.domain.geo.FixAge
 import com.tunturo.app.location.LocationHub
 import com.tunturo.app.location.LocationService
 import com.tunturo.app.location.TrackRecorder
+import com.tunturo.app.location.TrackWatch
 import com.tunturo.app.domain.geo.RecordingPhase
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.routes.MapFollow
@@ -252,6 +253,8 @@ class LocationControls internal constructor(
         startedForFollow = false
         // Un enregistrement en cours garde le capteur : c'est lui qui le nourrit (cf. TrackRecorder).
         if (TrackRecorder.recording.value.phase == RecordingPhase.RECORDING) return
+        // L'itineraire calcule se suit sans tableau de bord : sans position, plus rien ne leverait son alerte.
+        if (TrackWatch.followsRoute) TrackWatch.stop()
         LocationHub.stopRequestedByUser()
         LocationService.stop(ctx)
     }

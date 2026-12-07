@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.planner
 
+import com.tunturo.app.domain.model.RoutingProfile
 import com.tunturo.app.domain.model.ComputedTrack
 import com.tunturo.app.domain.model.Sample
 import com.tunturo.app.domain.model.TrackStats
@@ -906,38 +907,37 @@ class PlannerStepsTest {
         assertFalse(etat.centerOnPositionRequest)
     }
 
-    // ---------- Le parcours parti de la position se refait tout seul ----------
+    // ---------- La pastille de la position actuelle, quand le porteur avance ----------
 
-    /** Parti de la position actuelle, le parcours se refait des qu'on s'en est eloigne de plus de 50 m. */
-    @Test fun `le parcours parti de la position se refait apres cinquante metres`() {
-        val etat = troisEtapes()
-        etat.choose(etat.steps.first(), StepTarget.CurrentPosition)
-        etat.rememberCurrentPosition(43.0 to 1.0)
-        val avant = etat.revision
-        assertFalse("trente metres", etat.refreshIfMoved(43.0 + 30 / 111_195.0 to 1.0))
-        assertEquals(avant, etat.revision)
-        assertTrue("soixante metres", etat.refreshIfMoved(43.0 + 60 / 111_195.0 to 1.0))
-        assertTrue(etat.revision > avant)
+    /** Le parcours ne se refait pas en avancant : sa pastille reste au point d'ou il a ete calcule. */
+    @Test fun `la pastille reste sur le parcours quand le porteur avance`() {
+        val state = RoutePlannerState()
+        state.restore(PlannerSnapshot(
+            steps = listOf(StepSnapshot(currentPosition = true), StepSnapshot(listOf("Soreze"), 2.07, 43.45)),
+            profile = RoutingProfile.GRAVEL.key,
+            collapsed = false,
+            meters = 120.0,
+            seconds = 600.0,
+            track = ComputedTrack(
+                samples = listOf(
+                    Sample(0.0, 210.0, 0.0, null, 1.0, 43.0),
+                    Sample(120.0, 224.0, 11.6, null, 2.07, 43.45),
+                ),
+                stats = TrackStats(120.0, 14.0, 0.0, 210.0, 224.0, 11.6, null, 2),
+                hasZ = true,
+                hasTime = false,
+            ),
+        ))
+        state.rememberCurrentPosition(43.0 to 1.0)
+        assertEquals(1.0 to 43.0, state.currentPositionMark(livePosition = 1.5 to 43.2, knownPosition = null))
     }
 
-    /** Un calcul deja en cours n'est pas relance a chaque position : sa position n'est pas encore retenue. */
-    @Test fun `pas de nouveau calcul pendant un calcul en cours`() {
-        val etat = troisEtapes()
-        etat.choose(etat.steps.first(), StepTarget.CurrentPosition)
-        etat.rememberCurrentPosition(43.0 to 1.0)
-        etat.beginRecompute()
-        assertFalse(etat.refreshIfMoved(43.01 to 1.0))
-    }
-
-    /** Un parcours fixe, ou un planificateur ferme, ne bouge pas avec le porteur. */
-    @Test fun `un parcours fixe ne se refait pas en marchant`() {
-        val etat = troisEtapes()
-        etat.rememberCurrentPosition(43.0 to 1.0)
-        assertFalse("sans etape en position actuelle", etat.refreshIfMoved(43.01 to 1.0))
-        val ferme = troisEtapes()
-        ferme.choose(ferme.steps.first(), StepTarget.CurrentPosition)
-        ferme.rememberCurrentPosition(43.0 to 1.0)
-        ferme.close()
-        assertFalse("planificateur ferme", ferme.refreshIfMoved(43.01 to 1.0))
+    /** Rien de calcule : la pastille dit ou l'on est, du plus frais au plus ancien. */
+    @Test fun `sans parcours, la pastille suit la position du porteur`() {
+        val state = RoutePlannerState()
+        assertEquals(1.2 to 43.1, state.currentPositionMark(livePosition = null, knownPosition = 1.2 to 43.1))
+        state.rememberCurrentPosition(43.0 to 1.0)
+        assertEquals(1.0 to 43.0, state.currentPositionMark(livePosition = null, knownPosition = 1.2 to 43.1))
+        assertEquals(1.5 to 43.2, state.currentPositionMark(livePosition = 1.5 to 43.2, knownPosition = 1.2 to 43.1))
     }
 }

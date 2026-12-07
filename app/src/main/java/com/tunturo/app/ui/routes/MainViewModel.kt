@@ -793,6 +793,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.settings.upsert(s.copy(mapFollowPosition = on))
     }
 
+    /** Le son de l'alerte d'eloignement, depuis le menu de l'itineraire : le MEME reglage que l'onglet Carte. */
+    fun setOffTrackAlertSound(on: Boolean) = viewModelScope.launch {
+        val s = repo.settings.get() ?: return@launch
+        if (s.offTrackAlertSound == on) return@launch
+        repo.settings.upsert(s.copy(offTrackAlertSound = on))
+    }
+
     /**
      * Les categories de points d'interet retenues, changees depuis la bulle de la carte.
      *

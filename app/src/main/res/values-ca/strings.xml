@@ -162,6 +162,7 @@
     <string name="profile_road_short">Carretera</string>
     <string name="planner_action_save">Desa</string>
     <string name="planner_action_export">Exporta</string>
+    <string name="planner_alert_sound">So de l\'alerta d\'allunyament</string>
     <string name="planner_start">Sortida</string>
     <string name="planner_end">Arribada</string>
     <string name="planner_via">Etapa</string>

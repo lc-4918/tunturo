@@ -90,6 +90,8 @@ open class TunturoApp : Application(), SingletonImageLoader.Factory {
             bundled = assets.list("flags").orEmpty().map { it.removeSuffix(".svg") }.toSet(),
             directory = java.io.File(filesDir, "flags"),
         )
+        // Les styles des fonds vectoriels, gardes pour s'afficher hors connexion.
+        com.tunturo.app.map.VectorStyleStore.directory = java.io.File(filesDir, "vector_styles")
         startBackgroundWork()
     }
 

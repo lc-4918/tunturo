@@ -50,7 +50,7 @@ class MainScreenSansReglagesTest {
     private object Surface : MapSurface {
         @Composable override fun Render(
             modifier: Modifier, controller: MapController,
-            styleJson: String?, styleUrl: String?, ambientCacheMb: Int,
+            styleJson: String?, ambientCacheMb: Int,
             onReady: () -> Unit,
         ) { }
     }

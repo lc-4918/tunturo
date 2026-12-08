@@ -1114,7 +1114,7 @@ fun MainScreen(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 map.Render(
                     modifier = Modifier.fillMaxSize(), controller = controller,
-                    styleJson = style?.styleJson, styleUrl = style?.styleUrl,
+                    styleJson = style?.styleJson,
                     // Le reglage de cache de tuiles, enfin branche : il vivait dans la base et s'affichait
                     // en reglages sans rien commander, MapLibre restant sur ses 50 Mo (cf. AmbientCache).
                     ambientCacheMb = settings.ambientCacheMb,
@@ -1786,7 +1786,6 @@ fun MainScreen(
                 vm = vm,
                 currentProvider = providers.firstOrNull { it.id == settings.defaultBasemapId },
                 styleJson = style?.styleJson,
-                styleUrl = style?.styleUrl,
                 // La case n'apparait que si la couche des points d'interet est allumee : proposer
                 // d'emporter ce qu'on ne peut pas afficher n'aurait aucun sens.
                 poiAvailable = settings.poiEnabled,

@@ -39,7 +39,7 @@ class OfflineDownloadConfigScreenTest {
     private fun ecran(corridor: List<Pair<Double, Double>>?, pois: Boolean = false) = compose.setContent {
         OfflineDownloadConfigScreen(
             bbox = Bbox.of(6.0, 45.0, 6.01, 45.1), providerMinZoom = 8, providerMaxZoom = 16, dark = false,
-            styleJson = null, styleUrl = null, onDismiss = {}, onDownload = {}, poiAvailable = pois,
+            styleJson = null, onDismiss = {}, onDownload = {}, poiAvailable = pois,
             corridorPoints = corridor, corridorName = "GR 9", overview = { _, _, _, _ -> },
         )
     }
@@ -71,7 +71,7 @@ class OfflineDownloadConfigScreenTest {
         compose.setContent {
             OfflineDownloadConfigScreen(
                 bbox = Bbox.of(6.0, 45.0, 6.01, 45.1), providerMinZoom = 8, providerMaxZoom = 16, dark = false,
-                styleJson = null, styleUrl = null, onDismiss = {}, onDownload = {},
+                styleJson = null, onDismiss = {}, onDownload = {},
                 corridorPoints = trace, corridorName = "GR 9",
                 overview = { _, _, _, _ ->
                     androidx.compose.foundation.layout.Box(
@@ -122,7 +122,7 @@ class OfflineDownloadConfigScreenTest {
         compose.setContent {
             OfflineDownloadConfigScreen(
                 bbox = emprise, providerMinZoom = 8, providerMaxZoom = 16, dark = false,
-                styleJson = null, styleUrl = null, onDismiss = {}, onDownload = {},
+                styleJson = null, onDismiss = {}, onDownload = {},
                 corridorPoints = trace, corridorName = "GR 9",
                 overview = { b, t, c, _ -> cadre = b; dessinee = t; tampon = c },
             )

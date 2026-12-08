@@ -28,7 +28,6 @@ interface MapSurface {
         modifier: Modifier,
         controller: MapController,
         styleJson: String?,
-        styleUrl: String?,
         /** Taille du cache de tuiles, en Mo, telle que les reglages la veulent. Zero = on ne touche a
          *  rien, ce que fait la carte bidon des tests. */
         ambientCacheMb: Int,
@@ -43,12 +42,11 @@ object MapLibreSurface : MapSurface {
         modifier: Modifier,
         controller: MapController,
         styleJson: String?,
-        styleUrl: String?,
         ambientCacheMb: Int,
         onReady: () -> Unit,
     ) = MapLibreView(
         modifier = modifier, controller = controller,
-        styleJson = styleJson, styleUrl = styleUrl,
+        styleJson = styleJson,
         ambientCacheMb = ambientCacheMb, onReady = onReady,
     )
 }

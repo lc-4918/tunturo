@@ -4,8 +4,6 @@ import com.tunturo.app.data.db.ProviderEntity
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,13 +19,12 @@ class StyleBuilderTest {
         ProviderEntity(id = id, name = id, groupName = "g", type = type, urlTemplate = url,
             apiKey = key, transparent = !opaque)
 
-    private fun style(json: String?) = JSONObject(json!!)
+    private fun style(json: String) = JSONObject(json)
     private fun layerIds(root: JSONObject) =
         (0 until root.getJSONArray("layers").length()).map { root.getJSONArray("layers").getJSONObject(it).getString("id") }
 
     @Test fun `un fond raster seul donne une source et une couche`() = runTest {
         val r = StyleBuilder.build(p("osm", "XYZ", "https://t/{z}/{x}/{y}.png"), emptyList(), null, dir)
-        assertNull("un raster n'a pas d'URL de style", r.styleUrl)
         val root = style(r.styleJson)
         assertEquals(8, root.getInt("version"))
         assertEquals(listOf("no-tile-background", "base"), layerIds(root))
@@ -58,24 +55,24 @@ class StyleBuilderTest {
         assertEquals("#E8E8E8", first.getJSONObject("paint").getString("background-color"))
     }
 
-    /** Un style vectoriel seul se delegue a MapLibre par URL : rien a construire. */
-    @Test fun `un fond vectoriel seul rend son URL de style`() = runTest {
-        val r = StyleBuilder.build(p("ofm", "VECTOR", "https://tiles/styles/liberty"), emptyList(), null, dir)
-        assertNull(r.styleJson)
-        assertEquals("https://tiles/styles/liberty", r.styleUrl)
-    }
-
-    @Test fun `la cle API est resolue dans l'URL de style`() = runTest {
-        val r = StyleBuilder.build(p("mt", "VECTOR", "https://api/style.json?key={KEY}", key = "abc"), emptyList(), null, dir)
-        assertEquals("https://api/style.json?key=abc", r.styleUrl)
-    }
-
-    /** Des qu'il y a une surcouche, le vectoriel ne peut plus etre delegue : il faut fusionner un style. */
-    @Test fun `un vectoriel avec surcouche construit un style au lieu de le deleguer`() = runTest {
-        val r = StyleBuilder.build(p("ofm", "VECTOR", "https://tiles/styles/liberty"),
-            listOf(p("way", "XYZ", "https://o/{z}/{x}/{y}.png", opaque = false)), null, dir)
-        assertNull(r.styleUrl)
-        assertNotNull(r.styleJson)
+    /** La carte garde un seul style : un fond vectoriel est fusionne comme les autres, cle comprise. */
+    @Test fun `un fond vectoriel est fusionne dans le style`() = runTest {
+        val realDownload = VectorStyleStore.download
+        val asked = mutableListOf<String>()
+        VectorStyleStore.download = { url ->
+            asked += url
+            """{"sources":{"omt":{"type":"vector","url":"https://t/planet"}},"sprite":"https://t/sprite",
+                "layers":[{"id":"water","type":"fill","source":"omt","source-layer":"water"}]}""".toByteArray()
+        }
+        try {
+            val r = StyleBuilder.build(p("mt", "VECTOR", "https://api/style.json?key={KEY}", key = "abc"), emptyList(), null, dir)
+            assertEquals(listOf("https://api/style.json?key=abc"), asked)
+            val root = style(r.styleJson)
+            assertEquals(listOf("no-tile-background", "base-water"), layerIds(root))
+            assertEquals("https://t/sprite", root.getString("sprite"))
+        } finally {
+            VectorStyleStore.download = realDownload
+        }
     }
 
     @Test fun `les surcouches se superposent au fond dans l'ordre`() = runTest {
@@ -131,6 +128,6 @@ class StyleBuilderTest {
         val r = StyleBuilder.build(p("osm", "XYZ", "https://t/{z}/{x}/{y}.png"),
             listOf(p("a", "XYZ", "https://a/{z}/{x}/{y}.png", opaque = false)),
             p("dem", "DEM", "https://d/{z}/{x}/{y}.png"), dir)
-        JSONObject(r.styleJson!!)   // leve si invalide
+        JSONObject(r.styleJson)   // leve si invalide
     }
 }

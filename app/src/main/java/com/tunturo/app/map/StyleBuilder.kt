@@ -1,18 +1,13 @@
 package com.tunturo.app.map
 
 import com.tunturo.app.data.db.ProviderEntity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URL
 
 /**
  * Construit un style MapLibre (JSON) à partir d'un fond + overlays + relief.
- * - Fond VECTOR seul (sans overlay ni relief) : on renvoie directement son URL de style
- *   (chargée nativement par MapLibre, plus efficace que la fusion manuelle).
- * - Sinon (composite, ou relief demandé) : on assemble un style JSON. Les fonds raster
+ * Les couches de ce JSON sont posées une à une dans le style de la carte (cf. [BasemapLayers]). Les fonds raster
  *   (XYZ/WMS/WMTS/MBTILES/PMTILES) deviennent une source+couche raster. Les fonds VECTOR sont
  *   récupérés (leur urlTemplate pointe vers un style.json complet) et leurs sources/couches sont
  *   fusionnées dans le style composite, avec ids préfixés pour éviter les collisions ; sprite/glyphs
@@ -23,7 +18,7 @@ import java.net.URL
  */
 object StyleBuilder {
 
-    data class Result(val styleJson: String?, val styleUrl: String?)
+    data class Result(val styleJson: String)
 
     suspend fun build(
         base: ProviderEntity,
@@ -32,15 +27,11 @@ object StyleBuilder {
         mbtilesDir: File,
         overlayOpacities: Map<String, Float> = emptyMap(),
     ): Result {
-        if (base.type == "VECTOR" && overlays.isEmpty() && dem == null) {
-            return Result(null, resolve(base.urlTemplate, base.apiKey))
-        }
-
         val sources = JSONObject()
         val layers = JSONArray()
         val styleRoot = JSONObject()
 
-        layers.put(backgroundLayer())
+        layers.put(BasemapLayers.noTileBackground())
         addLayer(sources, layers, styleRoot, base, "base", mbtilesDir, 1f, isBase = true)
         overlays.forEachIndexed { i, ov ->
             addLayer(sources, layers, styleRoot, ov, "ov_$i", mbtilesDir, overlayOpacities[ov.id] ?: 1f, isBase = false)
@@ -58,21 +49,8 @@ object StyleBuilder {
         }
 
         styleRoot.put("version", 8).put("sources", sources).put("layers", layers)
-        return Result(styleRoot.toString(), null)
+        return Result(styleRoot.toString())
     }
-
-    /**
-     * Sans couche de fond, MapLibre laisse son canevas nu, donc NOIR, partout où une tuile manque : hors
-     * zone téléchargée, au-delà des niveaux de zoom couverts, ou serveur muet. Les boutons de la carte,
-     * dessinés en noir, y devenaient alors introuvables. Ce gris clair est posé sous tout le reste : un
-     * fond vectoriel de base repose sa propre couche "background" par-dessus (cf. addLayer, isBase), il ne
-     * se voit donc que là où il n'y a effectivement rien à afficher.
-     */
-    private fun backgroundLayer() = JSONObject()
-        .put("id", "no-tile-background").put("type", "background")
-        .put("paint", JSONObject().put("background-color", NO_TILE_COLOR))
-
-    private const val NO_TILE_COLOR = "#E8E8E8"
 
     /** Ajoute un fond (raster -> source+couche unique ; vectoriel -> style distant fusionné) au style en cours. */
     private suspend fun addLayer(
@@ -84,7 +62,7 @@ object StyleBuilder {
             layers.put(rasterLayer(idPrefix, idPrefix, opacity))
             return
         }
-        val vectorStyle = fetchStyleJson(p) ?: return   // style distant inaccessible : couche ignorée silencieusement
+        val vectorStyle = VectorStyleStore.style(resolve(p.urlTemplate, p.apiKey)) ?: return   // style distant inaccessible : couche ignorée silencieusement
         val vSources = vectorStyle.optJSONObject("sources") ?: JSONObject()
         val vLayers = vectorStyle.optJSONArray("layers") ?: JSONArray()
 
@@ -109,14 +87,6 @@ object StyleBuilder {
         }
         if (!styleRoot.has("glyphs")) vectorStyle.optString("glyphs").takeIf { it.isNotBlank() }?.let { styleRoot.put("glyphs", it) }
         if (!styleRoot.has("sprite")) vectorStyle.optString("sprite").takeIf { it.isNotBlank() }?.let { styleRoot.put("sprite", it) }
-    }
-
-    /** Récupère et parse le style.json distant d'un fond VECTOR ; null si inaccessible. */
-    private suspend fun fetchStyleJson(p: ProviderEntity): JSONObject? = withContext(Dispatchers.IO) {
-        runCatching {
-            val text = URL(resolve(p.urlTemplate, p.apiKey)).openStream().use { it.bufferedReader().readText() }
-            JSONObject(text)
-        }.getOrNull()
     }
 
     /** Applique une transparence uniforme à une couche, quel que soit son type (raster/vecteur). Écrase

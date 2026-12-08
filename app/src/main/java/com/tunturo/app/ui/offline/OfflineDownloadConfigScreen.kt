@@ -91,7 +91,7 @@ import com.tunturo.app.ui.settings.settingsPalette
  * formulaire plein écran posé par-dessus la carte et non un panneau qui flotte au-dessus d'elle. Les
  * mesures et les briques viennent donc de `SettingsStyle`, sans rien redessiner ici.
  *
- * [dark] suit le thème choisi dans les réglages, [styleJson]/[styleUrl] sont ceux du fond de carte
+ * [dark] suit le thème choisi dans les réglages, [styleJson] est celui du fond de carte
  * courant, pour la vue d'ensemble de l'emprise : l'écran n'a accès ni aux préférences ni au style, mais
  * l'appelant les a déjà sous la main.
  */
@@ -133,7 +133,6 @@ fun OfflineDownloadConfigScreen(
     providerMaxZoom: Int,
     dark: Boolean,
     styleJson: String?,
-    styleUrl: String?,
     onDismiss: () -> Unit,
     onDownload: (OfflineDownloadRequest) -> Unit,
     /** La couche des points d'interet est allumee dans les reglages : sans elle, rien a proposer
@@ -147,7 +146,7 @@ fun OfflineDownloadConfigScreen(
      * pas sur la JVM des tests - ceux-ci la remplacent (cf. MainScreenUiTest, meme frontiere).
      */
     overview: @Composable (Bbox, List<Pair<Double, Double>>?, List<Pair<Double, Double>>?, Double) -> Unit =
-        { b, t, c, r -> BboxOverview(b, styleJson, styleUrl, t, c, r) },
+        { b, t, c, r -> BboxOverview(b, styleJson, t, c, r) },
 ) {
     val zoomBounds = providerMinZoom.toFloat()..providerMaxZoom.toFloat().coerceAtLeast(providerMinZoom.toFloat())
     // plage par défaut raisonnable : [min, min+6] bornée à la plage du provider (cf. SPEC section 3, "Détermination des niveaux").
@@ -396,7 +395,7 @@ fun OfflineDownloadConfigScreen(
  */
 @Composable
 private fun BboxOverview(
-    bbox: Bbox, styleJson: String?, styleUrl: String?,
+    bbox: Bbox, styleJson: String?,
     track: List<Pair<Double, Double>>? = null,
     corridor: List<Pair<Double, Double>>? = null, radiusM: Double = 0.0,
 ) {
@@ -405,7 +404,7 @@ private fun BboxOverview(
         Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.large)
             .background(settingsPalette.card),
     ) {
-        EmpriseMap(bbox, styleJson, styleUrl, track, corridor, radiusM, interactive = false)
+        EmpriseMap(bbox, styleJson, track, corridor, radiusM, interactive = false)
         // Le bouton pose sur une image, comme ceux des photos des bulles : un rond sombre, l'icone en blanc.
         OverlayIconButton(Icons.Filled.Fullscreen, R.string.offline_thumb_expand, onClick = { enGrand = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(OverlayInset))
@@ -416,7 +415,7 @@ private fun BboxOverview(
                 Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.88f).clip(MaterialTheme.shapes.large)
                     .background(settingsPalette.card),
             ) {
-                EmpriseMap(bbox, styleJson, styleUrl, track, corridor, radiusM, interactive = true)
+                EmpriseMap(bbox, styleJson, track, corridor, radiusM, interactive = true)
                 OverlayIconButton(Icons.Filled.Close, R.string.action_close, onClick = { enGrand = false },
                     modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.s))
             }
@@ -435,7 +434,7 @@ private fun BboxOverview(
  */
 @Composable
 private fun EmpriseMap(
-    bbox: Bbox, styleJson: String?, styleUrl: String?,
+    bbox: Bbox, styleJson: String?,
     track: List<Pair<Double, Double>>?,
     corridor: List<Pair<Double, Double>>?, radiusM: Double, interactive: Boolean,
 ) {
@@ -466,7 +465,7 @@ private fun EmpriseMap(
     }
     MapLibreView(
         modifier = Modifier.fillMaxSize(), controller = mini,
-        styleJson = styleJson, styleUrl = styleUrl,
+        styleJson = styleJson,
         gesturesEnabled = interactive, destroyOnDispose = true,
         onReady = { ready++ },
     )

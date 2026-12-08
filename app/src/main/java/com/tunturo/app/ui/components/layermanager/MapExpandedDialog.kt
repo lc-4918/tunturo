@@ -117,7 +117,7 @@ internal fun MapExpandedDialog(plan: ExpandedMapPlan, mbtilesDir: File, onDismis
                 }
                 MapLibreView(
                     modifier = Modifier.fillMaxSize(), controller = controller,
-                    styleJson = current.styleJson, styleUrl = current.styleUrl,
+                    styleJson = current.styleJson,
                     gesturesEnabled = true, destroyOnDispose = true,
                     onReady = { ready++ },
                 )

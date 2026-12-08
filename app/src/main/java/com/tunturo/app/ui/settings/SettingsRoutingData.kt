@@ -358,7 +358,7 @@ private fun ZoneMap(zone: BrouterZone, style: StyleBuilder.Result?) {
     ) {
         MapLibreView(
             modifier = Modifier.fillMaxSize(), controller = mini,
-            styleJson = style.styleJson, styleUrl = style.styleUrl,
+            styleJson = style.styleJson,
             gesturesEnabled = false, destroyOnDispose = true,
             onReady = { pret++ },
         )

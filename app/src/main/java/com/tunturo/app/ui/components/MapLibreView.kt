@@ -1,5 +1,7 @@
 package com.tunturo.app.ui.components
 
+import com.tunturo.app.map.VectorStyleStore
+import com.tunturo.app.map.BasemapLayers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.content.Context
@@ -201,11 +203,10 @@ class MapController {
     /** Description du symbole reellement pose sur la carte, pour ne le refaire que s'il change. */
     private var appliedUserMarker: String? = null
 
-    // style en attente / appliqué (évite le rechargement à chaque recomposition)
-    private var desiredJson: String? = null
-    private var desiredUrl: String? = null
-    private var desiredKey: String? = null
-    private var appliedKey: String? = null
+    // le fond demande, et le style socle, charge une seule fois par carte (cf. BasemapLayers)
+    private var desiredBasemap: PreparedBasemap? = null
+    private var styleRequested = false
+    private val basemapPlacer = BasemapPlacer()
 
     fun attachDensity(d: Float) { density = d }
     fun attachContext(c: Context) {
@@ -526,10 +527,11 @@ class MapController {
     }
 
     fun onMapReady(m: MapLibreMap) {
+        if (map !== m) { styleRequested = false; style = null }
         map = m
         m.uiSettings.isCompassEnabled = false  // remplacé par un bouton Compose (positionnement fiable)
         m.uiSettings.isRotateGesturesEnabled = rotateGesturesEnabled
-        applyStyleIfNeeded()
+        applyBasemap()
     }
 
     /** Cap actuel de la carte, en degrés (0 = nord en haut). */
@@ -538,36 +540,35 @@ class MapController {
     /** Réoriente la carte pour remettre le nord en haut. */
     fun resetNorth() { map?.easeCamera(CameraUpdateFactory.bearingTo(0.0)) }
 
-    /** Aucun style de repli : tant que json/url ne sont pas résolus (ex. fonds/réglages pas encore
-     *  chargés), on ne touche pas au style actuellement appliqué plutôt que d'afficher un style de
-     *  démonstration MapLibre (fond monde générique, un aplat de couleur par pays). */
-    fun requestStyle(json: String?, url: String?) {
-        if (json == null && url == null) return
-        desiredJson = json; desiredUrl = url; desiredKey = url ?: json
-        applyStyleIfNeeded()
+    /**
+     * Change le fond de plan sans toucher au reste : les traces, les points d'interet et les marqueurs
+     * restent en place et ne sont pas recalcules (demande de Luc, 2026-12-08).
+     *
+     * Rien n'est charge avant le premier fond : `onStyleApplied` dit aussi que les reglages sont lus.
+     */
+    fun requestBasemap(basemap: PreparedBasemap) {
+        desiredBasemap = basemap
+        applyBasemap()
     }
 
-    private fun applyStyleIfNeeded() {
+    private fun applyBasemap() {
         val m = map ?: return
-        val key = desiredKey ?: return
-        if (key == appliedKey) return
-        appliedKey = key
-        val b = if (desiredUrl != null) Style.Builder().fromUri(desiredUrl!!) else Style.Builder().fromJson(desiredJson!!)
-        m.setStyle(b) { st ->
+        val basemap = desiredBasemap ?: return
+        if (styleRequested) {
+            // Style encore en chargement : son rappel posera le dernier fond demande.
+            style?.let { basemapPlacer.place(it, basemap) }
+            return
+        }
+        styleRequested = true
+        m.setStyle(Style.Builder().fromJson(BasemapLayers.baseStyleJson())) { st ->
             style = st
-            /*
-             * Le nouveau style a vide sources, couches ET IMAGES : les caches qui retiennent ce qui y a
-             * ete pose doivent repartir a zero, TOUS.
-             *
-             * Deux y manquaient - celui des points d'interet et celui de l'ombre du marqueur selectionne -
-             * et l'oubli ne se voyait qu'en changeant de fond de carte : le cache disait l'image posee, le
-             * style ne la portait plus, et la couche renvoyait a une image absente. Les marqueurs
-             * disparaissaient sans que rien ne le signale, et aucun geste ne les ramenait.
-             */
+            // Un style neuf ne porte ni source, ni couche, ni image : TOUS les caches repartent a zero.
             layerKeys.clear(); applied.clear(); appliedSlope.clear(); chevronImages.clear()
             pinImages.clear(); gpsImages.clear(); poiImages.clear(); shadowImages.clear()
             appliedUserMarker = null
             widenedKeys.clear()
+            basemapPlacer.forget()
+            desiredBasemap?.let { basemapPlacer.place(st, it) }
             onStyleApplied?.invoke()
         }
     }
@@ -2282,7 +2283,6 @@ fun MapLibreView(
     modifier: Modifier = Modifier,
     controller: MapController,
     styleJson: String?,
-    styleUrl: String?,
     gesturesEnabled: Boolean = true,
     destroyOnDispose: Boolean = false,
     /** Taille du cache de tuiles, en Mo, telle que les reglages la veulent (cf. [AmbientCache]). */
@@ -2317,7 +2317,15 @@ fun MapLibreView(
     }
 
     LaunchedEffect(controller) { controller.onStyleApplied = onReady }
-    LaunchedEffect(styleJson, styleUrl) { controller.requestStyle(styleJson, styleUrl) }
+    // Lecture du fond et decoupe de ses icones hors du fil de l'interface ; un fond choisi entre-temps l'annule.
+    LaunchedEffect(controller, styleJson) {
+        if (styleJson == null) return@LaunchedEffect
+        val basemap = withContext(Dispatchers.Default) {
+            val layers = BasemapLayers.parse(styleJson)
+            PreparedBasemap(layers, layers.spriteUrl?.let { VectorStyleStore.icons(it) }.orEmpty())
+        }
+        controller.requestBasemap(basemap)
+    }
 
     AndroidView(modifier = modifier, factory = {
         mapView.also { mv ->
@@ -2355,5 +2363,5 @@ fun MapLibreView(
                 })
             }
         }
-    }) { /* pas de re-setStyle ici : géré par requestStyle */ }
+    }) { /* le fond change par requestBasemap */ }
 }

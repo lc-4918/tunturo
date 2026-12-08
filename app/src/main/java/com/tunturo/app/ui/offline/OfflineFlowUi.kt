@@ -39,7 +39,6 @@ internal fun BoxScope.OfflineFlowUi(
     vm: MainViewModel,
     currentProvider: ProviderEntity?,
     styleJson: String?,
-    styleUrl: String?,
     poiAvailable: Boolean,
 ) {
     offline.configBbox?.let { bbox ->
@@ -50,7 +49,7 @@ internal fun BoxScope.OfflineFlowUi(
             providerMinZoom = currentProvider?.minZoom ?: 0,
             providerMaxZoom = currentProvider?.maxZoom ?: 19,
             dark = chrome.dark,
-            styleJson = styleJson, styleUrl = styleUrl,
+            styleJson = styleJson,
             poiAvailable = poiAvailable,
             onDismiss = { offline.closeFlow() },
             onDownload = { request ->

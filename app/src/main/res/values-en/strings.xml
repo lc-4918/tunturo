@@ -248,7 +248,6 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_section_side_menu">Side menu</string>
-    <string name="side_menu_burger">Burger</string>
     <string name="side_menu_swipe">Swipe</string>
     <string name="side_menu_both">Both</string>
     <string name="basemap_control_mode_button">Button</string>

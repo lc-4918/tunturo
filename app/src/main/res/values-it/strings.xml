@@ -248,7 +248,6 @@
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
     <string name="settings_section_side_menu">Menu laterale</string>
-    <string name="side_menu_burger">Burger</string>
     <string name="side_menu_swipe">Scorrimento</string>
     <string name="side_menu_both">Entrambi</string>
     <string name="basemap_control_mode_button">Pulsante</string>

@@ -248,8 +248,7 @@
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>
     <string name="settings_section_side_menu">Menu latéral</string>
-    <string name="side_menu_burger">Burger</string>
-    <string name="side_menu_swipe">Swipe</string>
+    <string name="side_menu_swipe">Glissement</string>
     <string name="side_menu_both">Les deux</string>
     <string name="basemap_control_mode_button">Bouton</string>
     <string name="settings_section_basemap_control_open">Ouverture du gestionnaire de fonds de plan</string>

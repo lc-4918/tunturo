@@ -248,7 +248,6 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="settings_section_side_menu">Menú lateral</string>
-    <string name="side_menu_burger">Hamburguesa</string>
     <string name="side_menu_swipe">Deslizar</string>
     <string name="side_menu_both">Ambos</string>
     <string name="basemap_control_mode_button">Botón</string>

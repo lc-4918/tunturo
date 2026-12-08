@@ -149,7 +149,7 @@ import com.tunturo.app.ui.theme.TunturoIcons
                 stringResource(when (it) {
                     "swipe" -> R.string.side_menu_swipe
                     "both" -> R.string.side_menu_both
-                    else -> R.string.side_menu_burger
+                    else -> R.string.basemap_control_mode_button
                 })
             },
         ) { vm.save(cur.copy(sideMenuMode = it)) }

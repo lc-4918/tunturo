@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -737,6 +738,29 @@ class MainScreenUiTest {
         attend { affiche(R.string.content_desc_dashboard) }
         assertFalse(panneauDuTableauDeBord())
         assertFalse(TrackWatch.dashboard.value)
+    }
+
+    /**
+     * **La bulle des points d'interet passe au-dessus des boutons de la carte** : la ou elle recouvre le
+     * bouton du tableau de bord, c'est elle qui recoit le doigt.
+     */
+    @Test
+    @Config(qualifiers = "fr-w360dp-h480dp")
+    fun `the points of interest bubble covers the map buttons`() {
+        reglages { it.copy(offTrackAlertEnabled = true, poiEnabled = true) }
+        ecran()
+        attend { affiche(R.string.content_desc_dashboard) && affiche(R.string.poi_layer_title) }
+        val buttonCenter = compose.onNodeWithContentDescription(libelle(R.string.content_desc_dashboard))
+            .fetchSemanticsNode().boundsInRoot.center
+        compose.onNodeWithContentDescription(libelle(R.string.poi_layer_title)).performClick()
+        attend { present("poi_filter_bubble") }
+        compose.waitForIdle()
+        val bubbleBounds = compose.onNodeWithTag("poi_filter_bubble").fetchSemanticsNode().boundsInRoot
+        assertTrue("bubble $bubbleBounds over button $buttonCenter", bubbleBounds.contains(buttonCenter))
+
+        compose.onNodeWithTag("poi_filter_bubble").performTouchInput { click(buttonCenter - bubbleBounds.topLeft) }
+        compose.waitForIdle()
+        assertFalse("the covered button must not react", panneauDuTableauDeBord())
     }
 
     /** "Reinitialiser" est le seul geste qui efface : la feuille redevient vierge, et la bande reste

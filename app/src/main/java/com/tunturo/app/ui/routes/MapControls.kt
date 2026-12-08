@@ -82,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.tunturo.app.R
 import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.map.offline.OfflineDownloadState
@@ -334,11 +335,15 @@ internal fun BoxScope.MapTopLeftControls(
      * dessine hors des limites de son parent ne recoit pas les touchers.
      *
      * Deux marges la posent : son bord gauche contre le bord droit du bouton, son haut contre celui du
-     * bouton. Declaree APRES la colonne, donc par-dessus : sa pointe deborde vers le bouton.
+     * bouton.
+     *
+     * Au premier plan de la carte (demande de Luc) : le coin bas-droit, le tableau de bord, le profil et la
+     * bande du calcul sont declares apres elle et la recouvraient. Le gestionnaire de couches, pose hors de
+     * la carte, passe toujours au-dessus.
      */
     if (settings.poiEnabled && poiButtonHeightPx > 0) {
         Box(
-            Modifier.align(Alignment.TopStart).padding(
+            Modifier.align(Alignment.TopStart).zIndex(PoiFilterBubbleZIndex).padding(
                 start = with(density) { poiButtonRightPx.toDp() },
                 top = with(density) { poiButtonTopPx.toDp() },
             ),
@@ -356,6 +361,9 @@ internal fun BoxScope.MapTopLeftControls(
         }
     }
 }
+
+/** Au-dessus de tout ce que la carte porte, reste a zero. */
+private const val PoiFilterBubbleZIndex = 1f
 
 /**
  * La rangee du haut de la colonne de gauche est-elle posee : seulement si elle porte le burger ou un

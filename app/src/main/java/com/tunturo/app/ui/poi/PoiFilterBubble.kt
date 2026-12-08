@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -116,7 +117,7 @@ fun PoiFilterBubble(
     var groupeKey by rememberSaveable { mutableStateOf(PoiGroup.LODGING.key) }
     val groupe = PoiGroup.entries.firstOrNull { it.key == groupeKey } ?: PoiGroup.LODGING
     Card(
-        modifier = modifier.widthIn(max = BubbleMaxWidth).fillMaxWidth(),
+        modifier = modifier.widthIn(max = BubbleMaxWidth).fillMaxWidth().testTag("poi_filter_bubble"),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(

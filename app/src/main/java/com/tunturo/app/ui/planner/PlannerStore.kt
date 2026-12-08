@@ -28,6 +28,8 @@ data class StepSnapshot(
     val lat: Double = 0.0,
     val currentPosition: Boolean = false,
     val mapPicked: Boolean = false,
+    /** Un lieu fixe depuis "Position actuelle" (cf. PlannerStep.fromCurrentPosition). */
+    val fromPosition: Boolean = false,
 ) {
     fun target(): StepTarget =
         if (currentPosition) StepTarget.CurrentPosition else StepTarget.Place(GeocodePlace(lines, lon, lat))
@@ -36,10 +38,12 @@ data class StepSnapshot(
         /** [positionUsed] : la position (lon, lat) que le calcul a prise pour l'etape "position actuelle". */
         fun of(
             t: StepTarget, mapPicked: Boolean = false, positionUsed: Pair<Double, Double>? = null,
+            fromPosition: Boolean = false,
         ): StepSnapshot = when (t) {
             StepTarget.CurrentPosition ->
                 StepSnapshot(lon = positionUsed?.first ?: 0.0, lat = positionUsed?.second ?: 0.0, currentPosition = true)
-            is StepTarget.Place -> StepSnapshot(t.place.lines, t.place.lon, t.place.lat, mapPicked = mapPicked)
+            is StepTarget.Place -> StepSnapshot(t.place.lines, t.place.lon, t.place.lat, mapPicked = mapPicked,
+                fromPosition = fromPosition)
         }
     }
 }

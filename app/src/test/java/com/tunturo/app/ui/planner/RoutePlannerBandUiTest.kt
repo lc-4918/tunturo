@@ -366,19 +366,15 @@ class RoutePlannerBandUiTest {
         compose.onNodeWithText(ctx.getString(R.string.planner_reset)).assertIsDisplayed()
     }
 
-    /** Actualiser est dans le menu quand une etape est sur la position actuelle, et relance le calcul. */
-    @Test fun `refresh from the menu recomputes a route from the current position`() {
+    /** Actualiser est retire du menu, meme quand une etape est sur la position actuelle (cf. RefreshMenuShown). */
+    @Test fun `refresh is hidden from the menu`() {
         val state = calcule()
         affiche(state)
+        compose.runOnIdle { state.choose(state.steps.first(), StepTarget.CurrentPosition) }
         compose.onNodeWithTag("planner_more").performClick()
         compose.waitForIdle()
+        compose.onNodeWithText(ctx.getString(R.string.planner_action_export)).assertIsDisplayed()
         compose.onNodeWithTag("planner_menu_refresh").assertDoesNotExist()
-        compose.runOnIdle { state.choose(state.steps.first(), StepTarget.CurrentPosition) }
-        compose.waitForIdle()
-        val revisionBefore = state.revision
-        compose.onNodeWithTag("planner_menu_refresh").performClick()
-        compose.waitForIdle()
-        assertTrue(state.revision > revisionBefore)
     }
 
     /** Le son de l'alerte se regle dans le menu : un appui demande l'inverse de ce qui est regle. */

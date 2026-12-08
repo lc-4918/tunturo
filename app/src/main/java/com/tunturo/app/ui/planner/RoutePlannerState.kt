@@ -162,6 +162,13 @@ class PlannerStep(val id: Long) {
         internal set
 
     /**
+     * Ce lieu etait "Position actuelle" : le calcul l'a fixe la ou se tenait le porteur (cf.
+     * RoutePlannerState.fixCurrentPosition). Actualiser le ramene a la position du moment.
+     */
+    var fromCurrentPosition by mutableStateOf(false)
+        internal set
+
+    /**
      * L'utilisateur a-t-il touche au champ depuis qu'il a pris le focus ?
      *
      * Commande la proposition de position actuelle, offerte au focus tant que rien n'a ete tape. Un
@@ -374,11 +381,15 @@ class RoutePlannerState {
      * entiere. La bande ne propose pas ce doublon (cf. [canUseCurrentPosition]), mais un deplacement de
      * lignes peut toujours rapprocher deux poses qui ne l'etaient pas.
      */
-    val targets: List<StepTarget> get() = steps.mapNotNull { it.target }
-        .fold(mutableListOf<StepTarget>()) { acc, t ->
-            if (t != StepTarget.CurrentPosition || acc.lastOrNull() != StepTarget.CurrentPosition) acc += t
-            acc
-        }
+    val targets: List<StepTarget> get() = steps.filter { it.target != null }
+        .fold(mutableListOf<PlannerStep>()) { kept, step ->
+            // Vaut aussi une fois la position fixee en lieu (cf. [fixCurrentPosition]).
+            if (!step.isPosition || kept.lastOrNull()?.takeIf { it.isPosition }?.target != step.target) kept += step
+            kept
+        }.mapNotNull { it.target }
+
+    /** L'etape est la position du porteur, a resoudre ou deja fixee en lieu. */
+    private val PlannerStep.isPosition: Boolean get() = target == StepTarget.CurrentPosition || fromCurrentPosition
 
     val canAddStep: Boolean get() = steps.size < MaxPlannerSteps
 
@@ -390,6 +401,35 @@ class RoutePlannerState {
      * AUTOMATIQUES : pre-remplir un second champ avec ce qui est deja pose ne repond a aucune demande.
      */
     val usesCurrentPosition: Boolean get() = steps.any { it.target == StepTarget.CurrentPosition }
+
+    /** Actualiser a un sens : une etape est la position du porteur, ou l'etait quand le parcours a ete calcule. */
+    val canRefreshPosition: Boolean get() =
+        usesCurrentPosition || (done != null && steps.any { it.fromCurrentPosition })
+
+    /** Avance quand une position est fixee en lieu : le parcours garde sur le disque est a reecrire. */
+    var positionsFixed by mutableStateOf(0)
+        private set
+
+    /**
+     * Le parcours est calcule : "Position actuelle" devient le lieu d'ou il part, [point] en (lon, lat), sous
+     * son adresse [lines]. Des lors l'etape ne bouge plus : en ajouter une autre ne fait pas repartir le
+     * parcours d'ailleurs. Seul Actualiser relit la position (cf. [refreshCurrentPosition]).
+     *
+     * Sans adresse - ni reseau ni lieux hors ligne -, les coordonnees [coordinates], comme un point montre sur
+     * la carte. N'invalide PAS le parcours : il part deja de la.
+     */
+    fun fixCurrentPosition(point: Pair<Double, Double>, lines: List<String>?, coordinates: String) {
+        // Un autre calcul est parti, ou a abouti, pendant qu'on cherchait l'adresse : elle ne vaut plus.
+        if (done == null || recomputing || currentPositionUsed != point) return
+        val place = GeocodePlace(if (lines.isNullOrEmpty()) listOf(coordinates) else lines, point.first, point.second)
+        val positions = steps.filter { it.target == StepTarget.CurrentPosition }
+        if (positions.isEmpty()) return
+        positions.forEach {
+            it.target = StepTarget.Place(place)
+            it.fromCurrentPosition = true
+        }
+        positionsFixed++
+    }
 
     /**
      * La position que le dernier calcul a prise pour "position actuelle", en (lon, lat), ou null tant
@@ -543,7 +583,7 @@ class RoutePlannerState {
      * l'utilisateur, et un automatisme n'a pas a l'effacer sous ses doigts.
      */
     private fun useCurrentPosition(step: PlannerStep) {
-        if (usesCurrentPosition) return
+        if (steps.any { it.isPosition }) return
         if (step.target != null || !step.untouched) return
         choose(step, StepTarget.CurrentPosition)
     }
@@ -562,7 +602,7 @@ class RoutePlannerState {
      * bouton de la carte s'allumer pour lui.
      */
     val isEmpty: Boolean get() =
-        steps.all { (it.target == null && it.query.isBlank()) || it.target == StepTarget.CurrentPosition } &&
+        steps.all { (it.target == null && it.query.isBlank()) || it.isPosition } &&
             route == RouteState.Idle
 
     /**
@@ -800,6 +840,7 @@ class RoutePlannerState {
         // cherchait pour lui ne vaut plus. [pickOnMap] les repose juste apres, pour le point qu'il designe.
         step.pickedOnMap = null
         step.addressPending = false
+        step.fromCurrentPosition = false
         invalidate()
     }
 
@@ -830,6 +871,7 @@ class RoutePlannerState {
             steps.add(1, demoted)
             choose(demoted, oldStart!!)
             demoted.pickedOnMap = first.pickedOnMap
+            demoted.fromCurrentPosition = first.fromCurrentPosition
         }
         choose(first, StepTarget.Place(place))
         if (completeFromCurrentPosition) useCurrentPosition(steps.last())
@@ -852,6 +894,7 @@ class RoutePlannerState {
             steps.add(steps.size - 1, demoted)
             choose(demoted, oldEnd!!)
             demoted.pickedOnMap = last.pickedOnMap
+            demoted.fromCurrentPosition = last.fromCurrentPosition
         }
         choose(last, StepTarget.Place(place))
         if (completeFromCurrentPosition) useCurrentPosition(steps.first())
@@ -944,6 +987,7 @@ class RoutePlannerState {
             step.target = null
             step.pickedOnMap = null
             step.addressPending = false
+            step.fromCurrentPosition = false
             invalidate()
         }
     }
@@ -984,6 +1028,7 @@ class RoutePlannerState {
         step.target = null
         step.pickedOnMap = null
         step.addressPending = false
+        step.fromCurrentPosition = false
         step.untouched = true
         if (had) invalidate()
     }
@@ -999,17 +1044,29 @@ class RoutePlannerState {
      * Le parcours affiche reste en place jusqu'a l'arrivee du nouveau (cf. [recomputing]).
      */
     fun refreshCurrentPosition() {
-        if (!usesCurrentPosition) return
-        // Deja en train d'actualiser : la position a retrouver est celle d'avant le premier essai.
+        if (!canRefreshPosition) return
+        // Deja en train d'actualiser : ce qu'il faudra retrouver est ce qu'il y avait avant le premier essai.
         val positionBefore = if (refreshing) positionBeforeRefresh else currentPositionUsed
+        val placesBefore = if (refreshing) placesBeforeRefresh else emptyMap()
+        // Les lieux fixes par le calcul redeviennent la position a lire. Sans parcours, on ne fait que
+        // retenter le trajet demande : ils restent ou ils sont.
+        val fixed = if (done == null) emptyList() else steps.filter { it.fromCurrentPosition }
+        val fixedPlaces = fixed.associate { it.id to it.target }
+        fixed.forEach {
+            it.target = StepTarget.CurrentPosition
+            it.fromCurrentPosition = false
+        }
         invalidate()
         refreshing = done != null
         positionBeforeRefresh = positionBefore
+        placesBeforeRefresh = placesBefore + fixedPlaces
     }
 
     /** Le calcul en cours vient d'Actualiser : les etapes n'ont pas change, le parcours affiche vaut encore. */
     private var refreshing = false
     private var positionBeforeRefresh: Pair<Double, Double>? = null
+    /** Les lieux qu'Actualiser a rendus a la position, par etape : un echec les remet. */
+    private var placesBeforeRefresh: Map<Long, StepTarget?> = emptyMap()
 
     /**
      * Le calcul a echoue, pour la raison [failure]. Si c'etait Actualiser, le parcours affiche RESTE, sa
@@ -1025,6 +1082,12 @@ class RoutePlannerState {
             return false
         }
         currentPositionUsed = positionBeforeRefresh
+        steps.forEach { step ->
+            val place = placesBeforeRefresh[step.id] ?: return@forEach
+            if (step.target != StepTarget.CurrentPosition) return@forEach
+            step.target = place
+            step.fromCurrentPosition = true
+        }
         publish(kept, from)
         return true
     }
@@ -1075,7 +1138,7 @@ class RoutePlannerState {
         val fait = done ?: return null
         if (!open) return null
         return PlannerSnapshot(
-            steps = steps.mapNotNull { s -> s.target?.let { StepSnapshot.of(it, s.pickedOnMap != null, currentPositionUsed) } },
+            steps = steps.mapNotNull { s -> s.target?.let { StepSnapshot.of(it, s.pickedOnMap != null, currentPositionUsed, s.fromCurrentPosition) } },
             profile = profile.key,
             collapsed = collapsed,
             meters = fait.meters,
@@ -1105,6 +1168,7 @@ class RoutePlannerState {
             // L'epingle revient avec l'etape : le point designe sur la carte reste montre. Son adresse,
             // elle, est deja dans le libelle - rien a redemander au geocodeur (cf. PlannerStep.addressPending).
             if (s.mapPicked) etape.pickedOnMap = s.lon to s.lat
+            etape.fromCurrentPosition = s.fromPosition
             // La position d'ou le parcours a ete calcule : sa pastille reste au depart du trace.
             if (s.currentPosition && (s.lon != 0.0 || s.lat != 0.0)) currentPositionUsed = s.lon to s.lat
             steps.add(etape)

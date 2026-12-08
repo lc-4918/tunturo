@@ -176,6 +176,85 @@ class RouteReuseTest {
         assertFalse("un reglage change recalcule toujours", state.adopt(entrees(state, smoothingM = 5.0)))
     }
 
+    private val home = 5.70 to 45.20
+    private val address = GeocodePlace(listOf("12 rue des Alpes", "Grenoble"), 5.70, 45.20)
+
+    private fun routeFromFixedPosition() = routeFromCurrentPosition().apply {
+        fixCurrentPosition(home, address.lines, "45.20000, 5.70000")
+    }
+
+    /** Le parcours calcule, "Position actuelle" devient l'adresse d'ou il part, sans rien recalculer. */
+    @Test fun `la position actuelle devient une adresse une fois le parcours calcule`() {
+        val state = routeFromCurrentPosition()
+        val revisionBefore = state.revision
+        state.fixCurrentPosition(home, address.lines, "45.20000, 5.70000")
+        assertEquals(StepTarget.Place(address), state.steps.first().target)
+        assertEquals(revisionBefore, state.revision)
+        assertFalse(state.usesCurrentPosition)
+        assertTrue("Actualiser reste offert", state.canRefreshPosition)
+    }
+
+    @Test fun `sans adresse trouvee, la position prend ses coordonnees`() {
+        val state = routeFromCurrentPosition()
+        state.fixCurrentPosition(home, null, "45.20000, 5.70000")
+        assertEquals("45.20000, 5.70000", (state.steps.first().target as StepTarget.Place).place.label)
+    }
+
+    /** Un calcul reparti pendant la recherche d'adresse lira une autre position : l'adresse ne vaut plus. */
+    @Test fun `une adresse arrivee trop tard est ignoree`() {
+        val state = routeFromCurrentPosition()
+        state.beginRecompute()
+        state.fixCurrentPosition(home, address.lines, "")
+        assertTrue(state.usesCurrentPosition)
+        val moved = routeFromCurrentPosition().apply { rememberCurrentPosition(45.30 to 5.80) }
+        moved.fixCurrentPosition(home, address.lines, "")
+        assertTrue(moved.usesCurrentPosition)
+    }
+
+    @Test fun `ajouter une etape garde l'adresse de depart`() {
+        val state = routeFromFixedPosition()
+        state.addWaypoint(GeocodePlace("Revel", 2.00, 43.46))
+        assertEquals(StepTarget.Place(address), state.steps.first().target)
+    }
+
+    /** Actualiser relit la position ; rate, l'adresse d'avant revient avec le parcours. */
+    @Test fun `Actualiser relit la position, et un echec rend l'adresse`() {
+        val state = routeFromFixedPosition()
+        state.refreshCurrentPosition()
+        assertEquals(StepTarget.CurrentPosition, state.steps.first().target)
+        state.refreshCurrentPosition()
+        assertTrue(state.publishFailure(RouteState.NoNetwork, entrees(state)))
+        assertEquals(StepTarget.Place(address), state.steps.first().target)
+        assertTrue(state.canRefreshPosition)
+    }
+
+    /** Un lieu choisi a la place de l'adresse n'a plus rien de la position. */
+    @Test fun `choisir un autre depart retire Actualiser`() {
+        val state = routeFromFixedPosition()
+        state.choose(state.steps.first(), StepTarget.Place(GeocodePlace("Revel", 2.00, 43.46)))
+        assertFalse(state.canRefreshPosition)
+    }
+
+    /** Une boucle : les deux bouts fixes au meme endroit, rapproches, ne font jamais un troncon nul. */
+    @Test fun `deux positions fixees voisines ne comptent qu'une fois`() {
+        val state = RoutePlannerState()
+        state.restore(instantane().copy(steps = listOf(
+            StepSnapshot(lon = 5.70, lat = 45.20, currentPosition = true),
+            StepSnapshot(listOf("Soreze"), 2.07, 43.45),
+            StepSnapshot(lon = 5.70, lat = 45.20, currentPosition = true),
+        )))
+        state.fixCurrentPosition(home, address.lines, "")
+        assertEquals(3, state.targets.size)
+        state.moveStepTo(1, 2)
+        assertEquals(2, state.targets.size)
+    }
+
+    @Test fun `l'adresse et Actualiser reviennent du disque`() {
+        val restored = RoutePlannerState().apply { restore(routeFromFixedPosition().snapshot()) }
+        assertEquals(StepTarget.Place(address), restored.steps.first().target)
+        assertTrue(restored.canRefreshPosition)
+    }
+
     /** Une etape changee : l'ancien parcours ne repond plus a la demande, l'echec l'efface. */
     @Test fun `un changement d'etape rate efface le parcours`() {
         val state = routeFromCurrentPosition()

@@ -103,6 +103,21 @@ fun PlannerEffects(
             }
         }
     }
+    /*
+     * Le parcours calcule, "Position actuelle" devient l'adresse d'ou il part (cf. fixCurrentPosition).
+     *
+     * Le champ garde "Position actuelle" le temps de la trouver, plutot que de passer par des coordonnees.
+     * Un parcours repris du disque avant que son adresse n'arrive la recoit de la meme facon.
+     */
+    LaunchedEffect(state.route, state.recomputing, state.usesCurrentPosition, state.currentPositionUsed) {
+        val point = state.currentPositionUsed ?: return@LaunchedEffect
+        if (state.done == null || state.recomputing || !state.usesCurrentPosition) return@LaunchedEffect
+        val (lon, lat) = point
+        val lang = ctx.resources.configuration.locales[0].language
+        val found = PlaceSearch.reverse(ctx, geocodingBase, lon, lat, lang)
+            ?: PlaceSearch.reverse(ctx, geocodingBase, lon, lat, lang)
+        state.fixCurrentPosition(point, found?.firstOrNull()?.lines, "%.5f, %.5f".format(java.util.Locale.US, lat, lon))
+    }
     // Le parcours affiche a-t-il deja ete cadre. Un recalcul ne doit pas redeplacer la carte : on ne cadre
     // qu'a la premiere version d'un trajet, pas a chacune de ses retouches.
     var routeFramed by remember { mutableStateOf(false) }
@@ -127,7 +142,7 @@ fun PlannerEffects(
     }
     // Le parcours calcule survit a la mort du processus, et disparait avec le trajet qu'on abandonne :
     // la meme ecriture dit les deux (cf. RoutePlannerState.snapshot).
-    LaunchedEffect(reprise, state.route, state.open, state.collapsed) {
+    LaunchedEffect(reprise, state.route, state.open, state.collapsed, state.positionsFixed) {
         if (reprise) PlannerStore.save(ctx, state.snapshot())
     }
 

@@ -519,7 +519,7 @@ fun RoutePlannerBand(
             // seule panne qu'un nouvel essai peut lever.
             canRefresh = state.route is RouteState.NoNetwork,
             // Un nouvel essai, depuis la position du moment si le parcours en part.
-            onRefresh = { if (state.usesCurrentPosition) state.refreshCurrentPosition() else state.retryRoute() },
+            onRefresh = { if (state.canRefreshPosition) state.refreshCurrentPosition() else state.retryRoute() },
             onCollapse = collapseAnimated,
             onSave = onImport,
             onExport = onDownload,
@@ -556,6 +556,16 @@ fun RoutePlannerBand(
         )
     }
 }
+
+/**
+ * "Actualiser" (refaire le parcours depuis la position du moment) n'est plus dans le menu : Luc l'a retire le
+ * 2026-12-08. Son code reste en place - l'entree du menu, [RoutePlannerState.canRefreshPosition],
+ * [RoutePlannerState.refreshCurrentPosition], [PlannerStep.fromCurrentPosition] - au cas ou les testeurs le
+ * redemanderaient : il suffira de repasser a vrai.
+ *
+ * A TRANCHER debut janvier 2027 : le restaurer, ou supprimer ce code.
+ */
+private const val RefreshMenuShown = false
 
 /** Les reperes des crans de la bande (cf. [detentAnchor]), et les zones qui defilent. */
 private const val AnchorHeader = "header"
@@ -642,7 +652,7 @@ private fun BandHeader(
                         containerColor = scheme.surfaceContainer,
                     ) {
                         // Le parcours part d'ou l'on etait : le refaire d'ou l'on est ne se fait que d'ici.
-                        if (state.usesCurrentPosition) DropdownMenuItem(
+                        if (RefreshMenuShown && state.canRefreshPosition) DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_refresh)) },
                             leadingIcon = { Icon(Icons.Filled.Refresh, null, Modifier.size(20.dp)) },
                             onClick = { menuOpen = false; onRefresh() },

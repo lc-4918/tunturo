@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -135,6 +138,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.toSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
@@ -254,6 +259,8 @@ fun RoutePlannerBand(
     settings: SettingsEntity,
     lastLabelInsetPx: Float,
     maxHeight: Dp,
+    /** La hauteur que le doigt peut donner a la bande au-dessus de [maxHeight] (cf. DetentSheet). */
+    stretchMaxHeight: Dp = maxHeight,
     onPickCurrentPosition: (PlannerStep) -> Unit,
     onPickOnMap: (PlannerStep) -> Unit,
     sensorEnabled: Boolean,
@@ -463,6 +470,8 @@ fun RoutePlannerBand(
     DetentSheet(
         state = sheet,
         maxHeight = maxHeight,
+        stretchMaxHeight = stretchMaxHeight,
+        hiddenContentPx = { bodyScroll.maxValue },
         marks = marks,
         onCollapse = { state.collapseOrClose() },
         modifier = modifier,
@@ -981,7 +990,7 @@ private fun Modifier.stepRail(
 private class StepFieldAreas {
     val bounds = mutableMapOf<Long, Rect>()
     /** Bas de la bande, en coordonnees de fenetre : les propositions flottantes ne descendent pas plus bas. */
-    var bandBottom: Float? = null
+    var bandBottom by mutableStateOf<Float?>(null)
     fun contains(point: Offset): Boolean = bounds.values.any { it.contains(point) }
 }
 
@@ -1040,7 +1049,7 @@ private fun StepRow(
     // Mise en page du libelle replie : elle dit quel caractere se trouve sous le doigt.
     var labelLayout by remember(step.id) { mutableStateOf<TextLayoutResult?>(null) }
     // La ligne de l'etape a l'ecran : les propositions flottent sous elle, a sa largeur.
-    var rowCoordinates by remember(step.id) { mutableStateOf<LayoutCoordinates?>(null) }
+    var rowBounds by remember(step.id) { mutableStateOf<Rect?>(null) }
     // Une etape retiree ne laisse pas sa zone derriere elle (cf. StepFieldAreas).
     DisposableEffect(step.id) { onDispose { stepFieldAreas?.bounds?.remove(step.id) } }
     // La liste des etapes defile sur elle-meme : un champ situe en bas peut voir ses propositions naitre
@@ -1096,7 +1105,12 @@ private fun StepRow(
     val fieldShape = MaterialTheme.shapes.small
     val fieldStyle = MaterialTheme.typography.bodyMedium
     Column(
-        modifier.bringIntoViewRequester(bringIntoView).onGloballyPositioned { rowCoordinates = it; onPositioned(it) }.stepRail(
+        modifier.bringIntoViewRequester(bringIntoView).onGloballyPositioned {
+            // La place ENTIERE de la ligne, meme en partie defilee hors de la bande : c'est elle que suit la
+            // fenetre des propositions.
+            rowBounds = Rect(it.positionInWindow(), it.size.toSize())
+            onPositioned(it)
+        }.stepRail(
             index, state.steps.size,
             line = scheme.outlineVariant, mark = scheme.primary, hole = scheme.surface, via = scheme.onSurfaceVariant,
             label = railLabel, onMark = scheme.onPrimary, markScale = markPop.value,
@@ -1233,20 +1247,28 @@ private fun StepRow(
         //
         // Elles FLOTTENT par-dessus ce qui suit - les autres etapes, les totaux, le profil, les details -
         // au lieu de les repousser : une fenetre sans focus, qui laisse le clavier et le curseur au champ.
-        // Elles ne descendent pas sous le bas de la bande (donc jamais sous le clavier) et defilent au-dela.
+        // Elles ne passent jamais sur le clavier : trop pres de lui, elles s'ouvrent au-dessus du champ
+        // (cf. suggestionsSpace). Elles defilent au-dela de leur hauteur.
         if (vierge || rappels.isNotEmpty() || step.failed || step.results.isNotEmpty()) {
             val density = LocalDensity.current
             val startPx = with(density) { (RailWidth + Spacing.s).roundToPx() }
             val endPx = with(density) { 64.dp.roundToPx() }
-            val rowBounds = rowCoordinates?.boundsInWindow()
             val widthDp = with(density) { ((rowBounds?.width ?: 0f) - startPx - endPx).coerceAtLeast(0f).toDp() }
-            val bandBottom = stepFieldAreas?.bandBottom
-            val maxHeightDp = with(density) {
-                if (rowBounds == null || bandBottom == null) SuggestionsMinHeight
-                else maxOf((bandBottom - rowBounds.bottom).toDp() - Spacing.xs, SuggestionsMinHeight)
+            // Tiree vers le bas pendant la saisie, la bande passe derriere le clavier : son bas ne suffit pas.
+            val keyboardTop = (LocalView.current.rootView.height - WindowInsets.ime.getBottom(density)).toFloat()
+            val statusBottom = WindowInsets.statusBars.getTop(density).toFloat()
+            val space = with(density) {
+                val row = rowBounds ?: Rect.Zero
+                suggestionsSpace(
+                    rowTopPx = row.top, rowBottomPx = row.bottom, topLimitPx = statusBottom,
+                    bottomLimitPx = minOf(stepFieldAreas?.bandBottom ?: keyboardTop, keyboardTop),
+                    gapPx = Spacing.xs.toPx(), enoughPx = SuggestionsEnoughHeight.toPx(),
+                    maxAbovePx = SuggestionsMaxHeightAbove.toPx(),
+                )
             }
+            val maxHeightDp = with(density) { space.maxHeightPx.toDp() }
             Popup(
-                popupPositionProvider = remember(startPx) { BelowFieldPositionProvider(startPx) },
+                popupPositionProvider = remember(startPx, space.above) { FieldSuggestionsPosition(startPx, space.above) },
                 properties = PopupProperties(focusable = false),
             ) {
             Surface(
@@ -1254,7 +1276,7 @@ private fun StepRow(
                 color = scheme.surfaceContainerLowest,
                 border = BorderStroke(1.dp, scheme.outlineVariant),
                 shadowElevation = 2.dp,
-                modifier = Modifier.width(widthDp).heightIn(max = maxHeightDp),
+                modifier = Modifier.width(widthDp).heightIn(max = maxHeightDp).testTag("planner_suggestions"),
             ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = Spacing.xs)) {
             // Position actuelle : proposee au focus tant que rien n'a ete tape, et non offerte par un bouton
@@ -1342,14 +1364,40 @@ private fun StepRow(
     }
 }
 
-/** Hauteur minimale des propositions flottantes, meme si la bande laisse moins de place sous le champ. */
-private val SuggestionsMinHeight = 120.dp
+/** Place sous le champ a partir de laquelle les propositions s'y tiennent : deux lignes se lisent. */
+private val SuggestionsEnoughHeight = 96.dp
 
-/** Place les propositions juste sous la ligne de l'etape, decalees du rail comme le champ. */
-private class BelowFieldPositionProvider(private val startPx: Int) : PopupPositionProvider {
+/** Au-dessus du champ, les propositions ne montent pas plus haut : la carte reste visible. */
+private val SuggestionsMaxHeightAbove = 240.dp
+
+/** Le cote du champ ou s'ouvrent les propositions, et la hauteur dont elles disposent. */
+internal data class SuggestionsSpace(val above: Boolean, val maxHeightPx: Float)
+
+/**
+ * Ou ouvrir les propositions d'un champ : dessous s'il y reste [enoughPx], sinon du cote le plus large.
+ *
+ * La place decide, et non le nombre de propositions : la liste ne change pas de cote pendant qu'on tape. Elle
+ * ne depasse jamais la place du cote retenu - une hauteur minimale la faisait passer sur le clavier.
+ *
+ * @param topLimitPx le bas de la barre de statut ; [bottomLimitPx] le bas de la bande, ou le haut du clavier.
+ */
+internal fun suggestionsSpace(
+    rowTopPx: Float, rowBottomPx: Float, topLimitPx: Float, bottomLimitPx: Float,
+    gapPx: Float, enoughPx: Float, maxAbovePx: Float,
+): SuggestionsSpace {
+    val below = (bottomLimitPx - rowBottomPx - gapPx).coerceAtLeast(0f)
+    val above = (rowTopPx - topLimitPx - gapPx).coerceIn(0f, maxAbovePx)
+    return if (below >= enoughPx || below >= above) SuggestionsSpace(false, below) else SuggestionsSpace(true, above)
+}
+
+/** Place les propositions contre la ligne de l'etape, dessous ou dessus, decalees du rail comme le champ. */
+private class FieldSuggestionsPosition(private val startPx: Int, private val above: Boolean) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize,
-    ): IntOffset = IntOffset(anchorBounds.left + startPx, anchorBounds.bottom)
+    ): IntOffset = IntOffset(
+        anchorBounds.left + startPx,
+        if (above) anchorBounds.top - popupContentSize.height else anchorBounds.bottom,
+    )
 }
 
 /** Une proposition sous un champ : la position actuelle, ou un lieu rendu par le geocodeur. */

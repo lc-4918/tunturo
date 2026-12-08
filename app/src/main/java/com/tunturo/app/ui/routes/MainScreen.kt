@@ -555,7 +555,7 @@ fun MainScreen(
         styleTick = styleTick,
         enabled = settings.routePlannerEnabled,
         topPaddingPx = statusBarTopPx,
-        bandHeightPx = insets.plannerBandPx,
+        bandHeightPx = insets.plannerFramingPx,
         routeTracks = mapPoint.measures.routeTracks + poiMeasures.routeTracks,
         routeRevision = mapPoint.measures.revision + poiMeasures.revision,
         geocodingBase = geocodingBase,
@@ -588,7 +588,7 @@ fun MainScreen(
     // plus. Sans cette remise à zéro, le cadrage d'un parcours dégagerait un bas d'écran désormais vide -
     // `onGloballyPositioned` ne se rappelle pas d'un composable qui a disparu.
     LaunchedEffect(planner.open, planner.collapsed) {
-        if (!planner.open || planner.collapsed) insets.plannerBandPx = 0
+        if (!planner.open || planner.collapsed) insets.plannerShown(0)
     }
 
     /** Octets GPX du parcours calculé, sous [name] : servent au téléchargement comme à l'import. */
@@ -1303,7 +1303,7 @@ fun MainScreen(
                     )
                 }
                 /*
-                 * Hauteur maximale de la bande : 60 % de l'écran, MAIS jamais plus que ce qui reste
+                 * Hauteur maximale de la bande : 70 % de l'écran, MAIS jamais plus que ce qui reste
                  * réellement visible entre la barre de statut et le bas occupé (clavier, ou barre de
                  * navigation à défaut).
                  *
@@ -1315,9 +1315,12 @@ fun MainScreen(
                 val imeBottomPx = WindowInsets.ime.getBottom(density)
                 val navInsetPx = WindowInsets.navigationBars.getBottom(density)
                 val statusTopPx = WindowInsets.statusBars.getTop(density)
+                // Le doigt, lui, peut l'agrandir jusque sous la barre de statut, une fois la bande pleine.
+                val plannerVisiblePx =
+                    (constraints.maxHeight - statusTopPx - maxOf(imeBottomPx, navInsetPx)).coerceAtLeast(0)
+                val plannerStretchMaxHeight = with(density) { plannerVisiblePx.toDp() }
                 val plannerMaxHeight = with(density) {
-                    val visible = constraints.maxHeight - statusTopPx - maxOf(imeBottomPx, navInsetPx)
-                    minOf((constraints.maxHeight * PlannerMaxHeightRatio).toInt(), visible.coerceAtLeast(0)).toDp()
+                    minOf((constraints.maxHeight * PlannerMaxHeightRatio).toInt(), plannerVisiblePx).toDp()
                 }
                 // Bande du planificateur, sur toute la largeur du bas. Réduite, elle ne pose plus rien :
                 // c'est le bouton du coin bas-droit qui la redéploie (cf. MapBottomRightControls).
@@ -1332,7 +1335,7 @@ fun MainScreen(
                         imperial = imperialUnits,
                         settings = settings,
                         lastLabelInsetPx = 0f,
-                        onHeightChange = { insets.plannerBandPx = it },
+                        onHeightChange = { insets.plannerShown(it) },
                     )
                 } else if (planner.open) {
                     RoutePlannerBand(
@@ -1341,6 +1344,7 @@ fun MainScreen(
                         settings = settings,
                         lastLabelInsetPx = 0f,
                         maxHeight = plannerMaxHeight,
+                        stretchMaxHeight = plannerStretchMaxHeight,
                         onPickCurrentPosition = { step ->
                             location.withLocationPermission { planner.chooseCurrentPosition(step) }
                         },
@@ -1381,7 +1385,7 @@ fun MainScreen(
                             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
                         // La hauteur MONTREE de la feuille a crans, une fois posee : la carte se cadre au-dessus
                         // d'elle, sans relancer ses effets de cadrage a chaque image d'un geste.
-                        onVisibleHeight = { insets.plannerBandPx = it },
+                        onVisibleHeight = { insets.plannerShown(it, with(density) { plannerMaxHeight.roundToPx() }) },
                         onCoverTop = { insets.plannerCoverTopPx = it },
                     )
                 }

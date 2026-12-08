@@ -45,6 +45,18 @@ class MapInsetsState {
     var plannerBandPx by mutableIntStateOf(0)
 
     /**
+     * La meme, bornee au plafond de la bande : c'est elle que le cadrage du parcours degage. Agrandie au doigt
+     * presque jusqu'en haut, la bande ne laisserait qu'un filet de carte ou cadrer le parcours.
+     */
+    var plannerFramingPx by mutableIntStateOf(0)
+
+    /** La bande montre [heightPx], dont [framingMaxPx] au plus comptent pour le cadrage. */
+    fun plannerShown(heightPx: Int, framingMaxPx: Int = heightPx) {
+        plannerBandPx = heightPx
+        plannerFramingPx = minOf(heightPx, framingMaxPx)
+    }
+
+    /**
      * Le haut de la bande du planificateur en pixels de la racine, suivi a chaque image de ses mouvements ;
      * null sans bande. [plannerBandPx], lui, ne change qu'une fois la bande posee : le cadrage de la carte
      * ne doit pas se relancer a chaque image. Les boutons du coin, eux, doivent reparaitre au moment exact

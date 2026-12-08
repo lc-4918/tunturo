@@ -64,7 +64,9 @@ class RoutePlannerBandUiTest {
     private val grenoble = GeocodePlace(listOf("Grenoble", "Isere, France"), 5.72, 45.18)
 
     private fun affiche(
-        state: RoutePlannerState, settings: SettingsEntity = SettingsEntity(), onAlertSound: (Boolean) -> Unit = {},
+        state: RoutePlannerState, settings: SettingsEntity = SettingsEntity(),
+        maxHeight: androidx.compose.ui.unit.Dp = 600.dp, stretchMaxHeight: androidx.compose.ui.unit.Dp = maxHeight,
+        onAlertSound: (Boolean) -> Unit = {},
     ) = compose.setContent {
         MaterialTheme {
             // Dans une Box, en bas, comme sur la carte : Surface seule lui imposerait toute la hauteur.
@@ -74,7 +76,8 @@ class RoutePlannerBandUiTest {
                     imperial = false,
                     settings = settings,
                     lastLabelInsetPx = 0f,
-                    maxHeight = 600.dp,
+                    maxHeight = maxHeight,
+                    stretchMaxHeight = stretchMaxHeight,
                     onPickCurrentPosition = {},
                     onPickOnMap = { state.startPickingOnMap(it) },
                     sensorEnabled = false,
@@ -264,6 +267,56 @@ class RoutePlannerBandUiTest {
         compose.waitForIdle()
         compose.onNodeWithText(ctx.getString(R.string.planner_pick_on_map)).assertIsDisplayed()
         assertEquals(topBefore, arrivee.getUnclippedBoundsInRoot().top)
+    }
+
+    /** L'arrivee est tout pres du clavier : ses propositions s'ouvrent au-dessus d'elle, jamais sur lui. */
+    @Test fun `les propositions de l'arrivee s'ouvrent au-dessus du champ`() {
+        affiche(planificateurOuvert())
+        val field = compose.onNodeWithText(ctx.getString(R.string.planner_end))
+        field.performClick()
+        compose.waitForIdle()
+        val suggestions = compose.onNodeWithTag("planner_suggestions").fetchSemanticsNode()
+        val suggestionsBottom = suggestions.positionOnScreen.y + suggestions.size.height
+        val fieldTop = compose.onNode(hasSetTextAction() and androidx.compose.ui.test.isFocused())
+            .fetchSemanticsNode().positionOnScreen.y
+        assertTrue("$suggestionsBottom <= $fieldTop", suggestionsBottom <= fieldTop)
+    }
+
+    private fun space(rowTop: Float, bottomLimit: Float) = suggestionsSpace(
+        rowTopPx = rowTop, rowBottomPx = rowTop + 48f, topLimitPx = 24f, bottomLimitPx = bottomLimit,
+        gapPx = 4f, enoughPx = 96f, maxAbovePx = 240f,
+    )
+
+    @Test fun `les propositions ne depassent jamais la place du cote retenu`() {
+        assertEquals(SuggestionsSpace(false, 148f), space(rowTop = 300f, bottomLimit = 500f))
+        assertEquals("trop pres du clavier, au-dessus", SuggestionsSpace(true, 240f), space(rowTop = 400f, bottomLimit = 500f))
+        assertEquals("rien au-dessus, dessous meme a l'etroit", SuggestionsSpace(false, 48f), space(rowTop = 40f, bottomLimit = 140f))
+    }
+
+    /** Au plafond et contenu cache, l'en-tete tire vers le haut agrandit la bande, et elle seule y mene. */
+    @Test fun `le doigt agrandit la bande pleine au-dessus du plafond`() {
+        val state = planificateurOuvert().apply { repeat(14) { addStep() } }
+        affiche(state, maxHeight = 250.dp, stretchMaxHeight = 400.dp)
+        compose.waitForIdle()
+        val title = compose.onNodeWithText(ctx.getString(R.string.planner_title))
+        fun pull(distanceDp: Int) {
+            title.performTouchInput {
+                down(center)
+                repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -distanceDp.dp.toPx() / 10)); advanceEventTime(50) }
+                advanceEventTime(500)
+                up()
+            }
+            compose.waitForIdle()
+        }
+        // D'ou qu'il parte, le premier geste s'arrete au plafond.
+        pull(300)
+        val capped = title.getUnclippedBoundsInRoot().top
+        pull(100)
+        val extended = title.getUnclippedBoundsInRoot().top
+        assertTrue("agrandie : $capped puis $extended", capped - extended > 60.dp && capped - extended < 110.dp)
+        compose.runOnIdle { state.addStep() }
+        compose.waitForIdle()
+        assertEquals("une etape ajoutee ne la bouge pas", extended.value, title.getUnclippedBoundsInRoot().top.value, 1f)
     }
 
     /** Le choisir range la bande et passe la main a la carte (cf. RoutePlannerState.startPickingOnMap). */

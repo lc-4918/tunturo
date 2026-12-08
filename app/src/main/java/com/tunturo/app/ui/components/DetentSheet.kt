@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -84,6 +85,16 @@ class DetentSheetState(pinned: Boolean = true) {
     var fullPx by mutableIntStateOf(0)
     var pinned by mutableStateOf(pinned)
     var heightPx by mutableFloatStateOf(0f)
+    /** Le plafond que la feuille ne depasse jamais d'elle-meme. */
+    internal var capPx by mutableFloatStateOf(Float.MAX_VALUE)
+    /** La hauteur que le doigt, lui, peut lui faire atteindre (cf. `stretchMaxHeight` de [DetentSheet]). */
+    internal var stretchMaxPx by mutableFloatStateOf(0f)
+    /** Ce que le doigt a ajoute au-dessus du plafond. */
+    internal var extraPx by mutableFloatStateOf(0f)
+    /** Ce que le contenu a encore a montrer, en pixels : sans rien de cache, la feuille ne s'agrandit pas. */
+    internal var hiddenContentPx: () -> Int = { 0 }
+    /** Ce que le geste en cours peut ajouter au-dessus du plafond, fixe a son debut. */
+    internal var dragRoomPx = 0f
     /** Un doigt tire la feuille. */
     var dragging by mutableStateOf(false)
     /** La feuille glisse vers une hauteur demandee (cran, ouverture, revelation). */
@@ -102,6 +113,9 @@ class DetentSheetState(pinned: Boolean = true) {
 
     /** Ni geste ni mouvement : la hauteur montree est celle ou la feuille s'est posee. */
     val settled: Boolean get() = !dragging && !animating
+
+    /** La hauteur pleine sans ce que le doigt a ajoute au-dessus du plafond. */
+    internal val basePx: Float get() = minOf(fullPx.toFloat(), capPx)
 
     fun visible(): Float = if (pinned) fullPx.toFloat() else heightPx.coerceAtMost(fullPx.toFloat())
 
@@ -123,23 +137,45 @@ class DetentSheetState(pinned: Boolean = true) {
 
     /**
      * Les crans, en hauteur montree : les reperes que [marks] retient (en bas de repere, dans la feuille),
-     * plus [extraPx] (la marge, et la barre de navigation), puis la hauteur pleine.
+     * plus [marginPx] (la marge, et la barre de navigation), puis la hauteur pleine.
+     *
+     * Agrandie au doigt au-dessus du plafond, la feuille y a un cran de plus, la ou elle est : un parcours
+     * qui arrive ou une etape ajoutee ne la font pas redescendre. Le lacher d'un geste s'en passe
+     * ([withExtension] faux).
      */
-    fun detents(marks: (Map<String, Float>) -> List<Float>, extraPx: Float, minGapPx: Float): List<Float> {
-        val full = fullPx.toFloat()
-        if (panel?.isAttached != true) return listOf(full)
-        return SheetDetents.of(marks(anchorBottoms()).map { it + extraPx }, full, minGapPx)
+    fun detents(
+        marks: (Map<String, Float>) -> List<Float>, marginPx: Float, minGapPx: Float, withExtension: Boolean = true,
+    ): List<Float> {
+        if (panel?.isAttached != true) return listOf(basePx)
+        val detents = SheetDetents.of(marks(anchorBottoms()).map { it + marginPx }, basePx, minGapPx)
+        return if (withExtension && visible() > basePx + 1f) detents + visible() else detents
+    }
+
+    /** La feuille a ete mise en page a [heightPx]. */
+    internal fun measured(heightPx: Int) {
+        fullPx = heightPx
+        // Le contenu ne remplit plus ce que le doigt avait ajoute : s'il regrandit, la feuille ne remonte pas
+        // d'elle-meme au-dessus du plafond.
+        if (settled) extraPx = minOf(extraPx, (heightPx - capPx).coerceAtLeast(0f))
     }
 
     /** Fait glisser la feuille jusqu'a [target], au rythme des crans. */
-    suspend fun animateTo(target: Float, followContentGrowth: Boolean = true, durationMs: Int = SheetAnimationMs) {
+    suspend fun animateTo(target: Float, followContentGrowth: Boolean = true, durationMs: Int = SheetAnimationMs) =
+        animateTo(target, followContentGrowth, durationMs, maxExtraPx = null)
+
+    /** [maxExtraPx] : ce que le mouvement peut ajouter au-dessus du plafond ; null, pas plus que ce qui y est deja. */
+    internal suspend fun animateTo(target: Float, followContentGrowth: Boolean, durationMs: Int, maxExtraPx: Float?) {
         motion.mutate {
             val start = visible()
+            val extraLimit = maxExtraPx ?: extraPx
             pinned = false
             heightPx = start
             animating = true
             try {
-                animate(start, target, animationSpec = tween(durationMs, easing = SheetEasing)) { value, _ -> heightPx = value }
+                animate(start, target, animationSpec = tween(durationMs, easing = SheetEasing)) { value, _ ->
+                    heightPx = value
+                    extraPx = (value - capPx).coerceIn(0f, extraLimit)
+                }
             } finally {
                 animating = false
             }
@@ -154,9 +190,22 @@ class DetentSheetState(pinned: Boolean = true) {
         if (dragging) return
         dragging = true
         dragStartPx = visible()
+        dragRoomPx = roomAboveCap()
         rawPx = dragStartPx
         heightPx = dragStartPx
         pinned = false
+    }
+
+    /**
+     * Ce que le geste qui commence peut ajouter au-dessus du plafond : la feuille doit deja y etre, avec du
+     * contenu encore cache. Un geste parti de plus bas s'arrete au plafond ; un geste parti d'une liste
+     * arrivee au bout ne fait que redescendre la feuille, sans quoi defiler jusqu'en bas l'agrandirait.
+     */
+    private fun roomAboveCap(): Float {
+        if (fullPx < capPx - 1f || dragStartPx < basePx - 1f) return 0f
+        val shownAboveCap = (fullPx - capPx).coerceAtLeast(0f)
+        if (draggedFromScroll) return shownAboveCap
+        return minOf(stretchMaxPx - capPx, shownAboveCap + hiddenContentPx()).coerceAtLeast(0f)
     }
 
     /** Arrete le mouvement en cours : sans cela il disputait la feuille au doigt. */
@@ -170,7 +219,8 @@ class DetentSheetState(pinned: Boolean = true) {
     internal fun dragBy(delta: Float) {
         startDrag()
         rawPx -= delta
-        heightPx = SheetDetents.rubber(rawPx, fullPx.toFloat())
+        extraPx = (rawPx - capPx).coerceIn(0f, dragRoomPx)
+        heightPx = SheetDetents.rubber(rawPx, basePx + dragRoomPx)
     }
 }
 
@@ -187,6 +237,9 @@ fun Modifier.detentAnchor(sheet: DetentSheetState, key: String): Modifier =
  * le cran le plus bas, elle se range : [onCollapse].
  *
  * @param maxHeight le plafond de la feuille.
+ * @param stretchMaxHeight la hauteur que le doigt peut atteindre au-dessus du plafond, quand la feuille y est
+ *   deja et que son contenu deborde. Rien d'autre que le doigt ne l'y mene. Null : le plafond vaut pour tous.
+ * @param hiddenContentPx ce que le contenu defilant a encore a montrer, en pixels.
  * @param followContentGrowth depliee en entier, la feuille suit son contenu qui grandit (tableau de bord) ;
  *   faux, elle ne monte jamais seule (calcul d'itineraire).
  * @param resnapKey un contenu qui change sous cette cle recale la feuille sur le cran le plus proche,
@@ -206,6 +259,8 @@ fun DetentSheet(
     marks: (Map<String, Float>) -> List<Float>,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    stretchMaxHeight: Dp? = null,
+    hiddenContentPx: () -> Int = { 0 },
     backgroundAlpha: Float = 0.96f,
     followContentGrowth: Boolean = true,
     resnapKey: Any? = null,
@@ -230,6 +285,13 @@ fun DetentSheet(
     val currentMarks by rememberUpdatedState(marks)
     val currentOpenTarget by rememberUpdatedState(openTarget)
     val scope = rememberCoroutineScope()
+    val capPx = with(density) { maxHeight.roundToPx() }
+    val stretchMaxPx = with(density) { (stretchMaxHeight ?: maxHeight).roundToPx() }.coerceAtLeast(capPx)
+    SideEffect {
+        state.capPx = capPx.toFloat()
+        state.stretchMaxPx = stretchMaxPx.toFloat()
+        state.hiddenContentPx = hiddenContentPx
+    }
 
     LaunchedEffect(state, reportWhileMoving) {
         snapshotFlow { if (reportWhileMoving || state.settled) state.visible().roundToInt() else null }
@@ -262,18 +324,28 @@ fun DetentSheet(
 
     // Le doigt quitte la feuille : elle se range, ou se pose sur un cran.
     val release: suspend (Float) -> Unit = { velocity ->
-        val detents = state.detents(currentMarks, extraPx, minGapPx)
-        val shown = state.heightPx.coerceAtMost(state.fullPx.toFloat())
-        if (SheetDetents.collapses(detents, shown, velocity, collapsePx)) {
+        val detents = state.detents(currentMarks, extraPx, minGapPx, withExtension = false)
+        val base = state.basePx
+        val extended = if (state.dragRoomPx <= 0f) null else SheetDetents.settleExtended(
+            state.heightPx.coerceAtMost(base + state.dragRoomPx), velocity, base, base + state.dragRoomPx, minGapPx,
+        )
+        // Sous le plafond, les crans : la part du geste faite au-dessus ne compte pas comme un cran descendu.
+        val shown = state.heightPx.coerceAtMost(base)
+        if (extended != null) {
+            state.animating = true
+            state.dragging = false
+            state.animateTo(extended, followContentGrowth, SheetAnimationMs, maxExtraPx = state.dragRoomPx)
+        } else if (SheetDetents.collapses(detents, shown, velocity, collapsePx)) {
             state.dragging = false
             // Rangee : elle reviendra par son ouverture.
             state.pinned = currentOpenTarget == null
             state.heightPx = 0f
+            state.extraPx = 0f
             currentOnCollapse()
         } else {
             state.animating = true
             state.dragging = false
-            state.animateTo(SheetDetents.settleFrom(detents, state.dragStartPx, shown, velocity, stepPx), followContentGrowth)
+            state.animateTo(SheetDetents.settleFrom(detents, state.dragStartPx.coerceAtMost(base), shown, velocity, stepPx), followContentGrowth)
         }
     }
     val currentRelease by rememberUpdatedState(release)
@@ -311,14 +383,21 @@ fun DetentSheet(
     Column(
         modifier
             .offset { IntOffset(0, (state.fullPx - state.visible()).roundToInt().coerceAtLeast(0)) }
-            .onSizeChanged { state.fullPx = it.height }
+            .onSizeChanged { state.measured(it.height) }
             // Pose apres le decalage : la position relevee est celle du haut REELLEMENT montre.
             .onGloballyPositioned {
                 state.panel = it
                 currentOnTopInRoot(it.positionInRoot().y.roundToInt())
             }
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            // Lu a la mise en page et non a la composition : le doigt agrandit la feuille sans la recomposer.
+            .layout { measurable, constraints ->
+                val limit = (capPx + state.extraPx.roundToInt()).coerceAtMost(stretchMaxPx)
+                val placeable = measurable.measure(constraints.copy(
+                    minHeight = minOf(constraints.minHeight, limit), maxHeight = minOf(constraints.maxHeight, limit),
+                ))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
             .shadow(8.dp, shape, clip = false)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = backgroundAlpha), shape)
             .pointerInput(state) {

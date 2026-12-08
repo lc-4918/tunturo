@@ -70,6 +70,22 @@ object SheetDetents {
         return projected(heightPx, velocityPxPerS) < lowest - collapseDistancePx
     }
 
+    /**
+     * Ou se pose une feuille lachee AU-DESSUS de son plafond [basePx], ou seul le doigt la mene : la ou il
+     * l'a laissee. Trop pres du plafond ou du maximum [ceilingPx] (moins de [snapPx]), elle s'y cale. Null :
+     * elle redescend sous le plafond, et les crans decident.
+     *
+     * Un geste vif vers le haut ne l'emporte pas plus loin que le doigt ; vers le bas, il la fait descendre.
+     */
+    fun settleExtended(heightPx: Float, velocityPxPerS: Float, basePx: Float, ceilingPx: Float, snapPx: Float): Float? {
+        val target = if (velocityPxPerS > 0f) projected(heightPx, velocityPxPerS) else heightPx
+        return when {
+            target <= basePx + snapPx -> null
+            target >= ceilingPx - snapPx -> ceilingPx
+            else -> target
+        }
+    }
+
     /** La hauteur montree pour un doigt qui tire a [rawPx] : au-dessus de [full], elle resiste. */
     fun rubber(rawPx: Float, full: Float): Float =
         if (rawPx > full) full + (rawPx - full) * RUBBER_RATE else rawPx.coerceAtLeast(0f)

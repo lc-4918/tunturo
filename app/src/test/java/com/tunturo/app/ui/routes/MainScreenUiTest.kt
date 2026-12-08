@@ -4,8 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.tunturo.app.R
 import com.tunturo.app.data.db.BasemapControlMode
@@ -133,8 +136,13 @@ class MainScreenUiTest {
         TrackWatch.setDashboard(false)
     }
 
-    private fun ecran() {
-        compose.setContent { MaterialTheme { MainScreen(onSettings = {}, map = surface) } }
+    /** @param fontScale les polices simulees sont basses : les grossir rend aux panneaux une hauteur reelle. */
+    private fun ecran(fontScale: Float = 1f) {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                MaterialTheme { MainScreen(onSettings = {}, map = surface) }
+            }
+        }
         compose.waitForIdle()
     }
 
@@ -723,6 +731,7 @@ class MainScreenUiTest {
 
         compose.onNodeWithContentDescription(libelle(R.string.content_desc_dashboard)).performClick()
         attend { panneauDuTableauDeBord() }
+        compose.waitForIdle()
         assertFalse("le bouton s'efface sous le panneau", affiche(R.string.content_desc_dashboard))
 
         // Range par sa poignee : le bouton revient, et le ramene.
@@ -731,6 +740,7 @@ class MainScreenUiTest {
         assertFalse(panneauDuTableauDeBord())
         compose.onNodeWithContentDescription(libelle(R.string.content_desc_dashboard)).performClick()
         attend { panneauDuTableauDeBord() }
+        compose.waitForIdle()
         assertFalse(affiche(R.string.content_desc_dashboard))
 
         // Ferme par sa croix : le bouton revient aussi.
@@ -738,6 +748,57 @@ class MainScreenUiTest {
         attend { affiche(R.string.content_desc_dashboard) }
         assertFalse(panneauDuTableauDeBord())
         assertFalse(TrackWatch.dashboard.value)
+    }
+
+    /**
+     * **Le bouton d'enregistrement ne bouge pas quand le tableau de bord se ferme** : decouvert par le panneau
+     * qui descend, il est deja a sa place, et ne disparait plus. Par la croix comme par la poignee.
+     */
+    @Test
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    fun `the record button is uncovered once, already in place`() {
+        reglages { it.copy(offTrackAlertEnabled = true, recordingButtonEnabled = true) }
+        TrackRecorder.resetForTest()
+        ecran(fontScale = 6f)
+        compose.runOnUiThread { LocationHub.setTracking(true) }
+        attend { affiche(R.string.content_desc_dashboard) && affiche(R.string.recording_action_record) }
+        fun recordTop(): Float? = compose.onAllNodesWithContentDescription(libelle(R.string.recording_action_record))
+            .fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+        val restingTop = recordTop()
+
+        for (closingTag in listOf("dashboard_handle", "dashboard_close")) {
+            compose.onNodeWithContentDescription(libelle(R.string.content_desc_dashboard)).performClick()
+            attend { panneauDuTableauDeBord() && recordTop() == null }
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithTag(closingTag).performClick()
+            val tops = List(40) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle(); recordTop() }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            val afterUncovering = tops.dropWhile { it == null }
+            assertTrue("$closingTag: covered first, then shown: $tops", tops.first() == null && afterUncovering.isNotEmpty())
+            assertEquals("$closingTag: $tops", setOf(restingTop), afterUncovering.toSet())
+        }
+    }
+
+    /** Le bouton de suivi, remonte seul au-dessus du tableau de bord, hors de sa colonne, repond au doigt. */
+    @Test
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    fun `the follow button lifted above the dashboard still answers`() {
+        reglages { it.copy(offTrackAlertEnabled = true, mapFollowPosition = false) }
+        ecran(fontScale = 6f)
+        compose.runOnUiThread { LocationHub.setTracking(true) }
+        attend { affiche(R.string.content_desc_dashboard) && affiche(R.string.action_follow_position_on) }
+        fun followTop() = compose.onNodeWithContentDescription(libelle(R.string.action_follow_position_on))
+            .fetchSemanticsNode().boundsInRoot.top
+        val restingTop = followTop()
+        compose.onNodeWithContentDescription(libelle(R.string.content_desc_dashboard)).performClick()
+        attend { panneauDuTableauDeBord() }
+        compose.waitForIdle()
+        assertTrue("lifted: ${followTop()} above $restingTop", followTop() < restingTop)
+
+        compose.onNodeWithContentDescription(libelle(R.string.action_follow_position_on)).performClick()
+        attend { texte(R.string.position_notice_auto_on) }
     }
 
     /**

@@ -606,6 +606,13 @@ class RoutePlannerState {
             route == RouteState.Idle
 
     /**
+     * Un trajet a retrouver, ou un point en cours de choix sur la carte : ce qui allume le bouton de la carte.
+     * Un calcul vide ne l'allume pas, meme deploye : la bande recouvre alors le bouton, et il doit deja
+     * etre eteint quand elle le decouvre en descendant.
+     */
+    val hasTripInProgress: Boolean get() = open && (!isEmpty || pickingOnMap)
+
+    /**
      * Le bouton "Reinitialiser" : la feuille redevient vierge, la bande reste ouverte.
      *
      * **C'est la seule facon de perdre un trajet, et elle se demande.** Le trajet en cours ne s'efface plus

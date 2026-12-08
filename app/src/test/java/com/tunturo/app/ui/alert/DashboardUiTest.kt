@@ -59,6 +59,7 @@ class DashboardUiTest {
         onReset: () -> Unit = {},
         onCollapse: () -> Unit = {},
         onClose: () -> Unit = {},
+        onClosing: (Boolean) -> Unit = {},
         onReverse: () -> Unit = {},
         tripProfile: List<Sample> = emptyList(),
         trackSamples: List<Sample> = emptyList(),
@@ -69,7 +70,7 @@ class DashboardUiTest {
         Dashboard(
             trip = tripShown, speedMps = 2.5f, progress = progress, trackName = trackName, armed = armed,
             alerting = false, hidden = hidden, imperial = false,
-            onBell = onBell, onReset = onReset, onCollapse = onCollapse, onClose = onClose,
+            onBell = onBell, onReset = onReset, onCollapse = onCollapse, onClose = onClose, onClosing = onClosing,
             tripProfile = tripProfile, trackSamples = trackSamples, trackPositionM = 1_000.0,
             onReverse = onReverse, direction = direction, onTrackCursor = onTrackCursor,
         )
@@ -152,12 +153,53 @@ class DashboardUiTest {
         assertEquals(0, closeCount)
     }
 
-    /** Tiree vers le bas, la poignee range le panneau aussitot : il a deja fait le chemin sous le doigt. */
+    /** Le bouton de la carte s'eteint des l'appui sur la croix, pas une fois le panneau parti. */
+    @Test fun `closing is announced as soon as the cross is tapped`() {
+        val announced = mutableListOf<Boolean>()
+        var closeCount = 0
+        tableau(onClose = { closeCount++ }, onClosing = { announced += it })
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("dashboard_close").performClick()
+        compose.mainClock.advanceTimeBy(SheetAnimationMs / 2L)
+        assertEquals(listOf(true), announced)
+        assertEquals(0, closeCount)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(1, closeCount)
+        assertEquals("the button must not light up again", listOf(true), announced)
+    }
+
+    /** Range, le tableau de bord reste ouvert : son bouton reste allume. */
+    @Test fun `collapsing with the handle does not announce a closing`() {
+        val announced = mutableListOf<Boolean>()
+        tableau(onClosing = { announced += it })
+        compose.onNodeWithTag("dashboard_handle").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Boolean>(), announced)
+    }
+
+    /** Lache sous son cran le plus bas, le panneau finit de descendre avant de se ranger, comme par la croix. */
+    @Test fun `a dragged panel slides all the way down before collapsing`() {
+        var collapseCount = 0
+        tableau(onCollapse = { collapseCount++ })
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        // De quoi passer sous le cran le plus bas sans sortir le panneau de l'ecran.
+        compose.onNodeWithTag("dashboard_handle").performTouchInput { swipeDown(startY = top, endY = top + 120f) }
+        compose.mainClock.advanceTimeBy(SheetAnimationMs / 2L)
+        assertEquals("still sliding down", 0, collapseCount)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(1, collapseCount)
+    }
+
+    /** Tiree vers le bas, la poignee range le panneau. */
     @Test fun `la poignee tiree vers le bas range le panneau`() {
         var collapseCount = 0
         var closeCount = 0
         tableau(onCollapse = { collapseCount++ }, onClose = { closeCount++ })
         compose.onNodeWithTag("dashboard_handle").performTouchInput { swipeDown(startY = top, endY = top + 300f) }
+        compose.waitForIdle()
         assertEquals(1, collapseCount)
         assertEquals(0, closeCount)
     }
@@ -167,6 +209,7 @@ class DashboardUiTest {
         var ranges = 0
         tableau(onCollapse = { ranges++ })
         compose.onNodeWithText(texte(R.string.dash_counter_title)).performTouchInput { swipeDown(startY = top, endY = top + 300f) }
+        compose.waitForIdle()
         assertEquals(1, ranges)
     }
 

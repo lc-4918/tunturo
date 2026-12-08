@@ -437,12 +437,13 @@ internal const val GeocodeMinZoom = 12.0
  * Posees AVANT ce qui occupe le bas, donc DESSOUS : la bande du planificateur, les consignes de saisie et
  * le profil les recouvrent au lieu de les pousser.
  *
- * @param dashboardOpen le tableau de bord est ouvert : son bouton passe au bleu.
- * @param dashboardPanelShown le panneau du tableau de bord est a l'ecran : son bouton s'efface, le
- *   panneau porte de quoi se ranger et se fermer. Il revient des que le panneau part.
+ * Aucun bouton ne quitte la colonne pendant qu'un panneau est la : elle changerait de hauteur, et les boutons
+ * sauteraient d'un cran au moment ou le panneau les decouvre.
+ *
+ * @param dashboardOpen le tableau de bord est ouvert, et sa croix n'a pas ete touchee : son bouton est allume.
  * @param alerting la trace suivie est perdue de vue : le bouton passe au rouge.
- * @param dashboardPx la hauteur du tableau de bord affiche. La colonne ne remonte que de quoi garder le
- *   bouton de suivi au-dessus de lui (cf. [followLiftPx]) ; les autres s'effacent dessous.
+ * @param dashboardPx la hauteur du tableau de bord affiche. Seul le bouton de suivi remonte, de quoi rester
+ *   au-dessus de lui (cf. [followLiftPx]) ; les autres s'effacent dessous, sans bouger.
  */
 @Composable
 internal fun BoxScope.MapBottomRightControls(
@@ -455,7 +456,6 @@ internal fun BoxScope.MapBottomRightControls(
     routingUrl: String,
     dashboardEnabled: Boolean,
     dashboardOpen: Boolean,
-    dashboardPanelShown: Boolean,
     alerting: Boolean,
     dashboardPx: Int,
     /** L'enregistrement de trace : son bouton, et le bandeau qui dit ce qu'il vient de faire. */
@@ -541,8 +541,8 @@ internal fun BoxScope.MapBottomRightControls(
      * sur une carte deja degagee depuis longtemps sous les boutons du haut.
      */
     val columnBottomPadding = maxOf(MapControlSpacing, navBottomDp)
-    // Le bas du bouton de suivi, mesure depuis le bas de la colonne : ce que la colonne doit remonter
-    // pour le poser au-dessus du tableau de bord ne depend pas du decalage deja applique.
+    // Le bas du bouton de suivi a sa place habituelle, mesure depuis le bas de la colonne : ce dont il doit
+    // remonter pour se poser au-dessus du tableau de bord ne depend pas du decalage deja applique.
     var followFromColumnBottomPx by remember { mutableIntStateOf(0) }
     var columnCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val followLift = if (!location.gpsActive) 0 else with(density) {
@@ -558,12 +558,9 @@ internal fun BoxScope.MapBottomRightControls(
             /*
              * A sa place, que le tableau de bord soit la ou non : il ne pousse plus les boutons, qui se
              * cherchaient a chaque ouverture. Ceux qu'il recouvre s'effacent, sauf le suivi de la position
-             * - c'est lui qui ramene la carte au-dessus du panneau -, pour lequel la colonne remonte juste
-             * ce qu'il faut. Un decalage de placement : il suit le panneau a chaque image sans remettre la
-             * colonne en page.
+             * - c'est lui qui ramene la carte au-dessus du panneau -, qui remonte seul, juste ce qu'il faut.
              */
             .padding(end = 8.dp, bottom = columnBottomPadding)
-            .offset { IntOffset(0, -followLift) }
             .onGloballyPositioned { columnCoordinates = it },
         verticalArrangement = Arrangement.spacedBy(MapControlSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -609,7 +606,10 @@ internal fun BoxScope.MapBottomRightControls(
                 val column = columnCoordinates?.takeIf { it.isAttached } ?: return@onGloballyPositioned
                 followFromColumnBottomPx =
                     (column.size.height - column.localBoundingBoxOf(follow, clipBounds = false).bottom).roundToInt()
-            },
+            }
+                // Apres la mesure, qui reste celle de sa place habituelle. Un decalage de placement : il suit
+                // le panneau a chaque image sans remettre la colonne en page.
+                .offset { IntOffset(0, -followLift) },
         ) {
             val suit = settings.mapFollowPosition
             val geste = MapFollow.tapAction(following = suit, positionCentered = positionCentered)
@@ -705,7 +705,7 @@ internal fun BoxScope.MapBottomRightControls(
                 },
             ) { RecordButtonIcon(recording.phase, chrome) }
         }
-        if (dashboardEnabled && !dashboardPanelShown) CoverableButton(coverTopPx) {
+        if (dashboardEnabled) CoverableButton(coverTopPx) {
             IconButton(onClick = { onDashboardTap() }, modifier = chrome.buttonBackground(dashboardOpen)) {
                 MapButtonIcon(
                     chrome, Icons.Filled.Speed, MapGlyphs.Gauge,
@@ -745,13 +745,13 @@ internal fun BoxScope.MapBottomRightControls(
                         planner.chooseProfile(RoutingProfile.of(settings.routingProfile))
                     }
                 }
-            }, modifier = chrome.buttonBackground(planner.open)) {
+            }, modifier = chrome.buttonBackground(planner.hasTripInProgress)) {
                 // Bleu tant qu'un trajet est en cours, comme le suivi de position et la couche
                 // des points d'intérêt : le bouton ne dit plus seulement "calculer un
                 // itinéraire", il dit aussi "il y en a un rangé là-dessous".
                 MapButtonIcon(
                     chrome, Icons.Outlined.Directions, MapGlyphs.Route, stringResource(R.string.planner_title),
-                    lit = planner.open,
+                    lit = planner.hasTripInProgress,
                 )
             }
         }
@@ -850,9 +850,9 @@ internal fun coveredBy(buttonBottomPx: Float, coverTopPx: Int?): Boolean =
     coverTopPx != null && buttonBottomPx > coverTopPx
 
 /**
- * De combien la colonne du coin doit remonter pour que le bouton de suivi - son bouton du haut - reste au-dessus
- * du tableau de bord, a l'ecart des autres boutons. Zero tant qu'il y est deja : la colonne ne bouge que si
- * le panneau monte jusqu'a lui.
+ * De combien le bouton de suivi - celui du haut de la colonne - doit remonter pour rester au-dessus du tableau de
+ * bord, a l'ecart habituel des boutons. Zero tant qu'il y est deja : il ne bouge que si le panneau monte
+ * jusqu'a lui.
  *
  * @param dashboardPx la hauteur montree du tableau de bord, barre de navigation comprise ; 0 sans lui.
  * @param columnBottomPaddingPx la marge sous la colonne, a sa place habituelle.

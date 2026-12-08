@@ -354,6 +354,8 @@ fun MainScreen(
      */
     var dashboardCollapsed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(dashboardOpen) { if (!dashboardOpen) dashboardCollapsed = false }
+    // La croix a ete touchee et le panneau descend : son bouton est deja eteint quand il le decouvre.
+    var dashboardClosing by remember { mutableStateOf(false) }
     val armed by TrackWatch.armed.collectAsState()
     val direction by TrackWatch.direction.collectAsState()
     val trip by TripWatch.trip.collectAsState()
@@ -1254,9 +1256,8 @@ fun MainScreen(
                     vm = vm,
                     routingUrl = routingUrl,
                     dashboardEnabled = alertEnabled,
-                    dashboardPanelShown = dashboardPanelShown,
-                    dashboardOpen = dashboardOpen,
-                    alerting = alerting && settings.offTrackAlertActive,
+                    dashboardOpen = dashboardOpen && !dashboardClosing,
+                    alerting = alerting && settings.offTrackAlertActive && !dashboardClosing,
                     dashboardPx = insets.dashboardPx,
                     recording = recording,
                     moveTick = moveTick,
@@ -1522,6 +1523,7 @@ fun MainScreen(
                         },
                         onCollapse = { dashboardCollapsed = true },
                         onClose = { TrackWatch.setDashboard(false) },
+                        onClosing = { dashboardClosing = it },
                         modifier = Modifier.align(Alignment.BottomCenter),
                         tripProfile = remember(trip.profile) {
                             trip.profile.map { Sample(it.distanceM, it.altitudeM, 0.0, null, 0.0, 0.0) }
@@ -1546,7 +1548,13 @@ fun MainScreen(
                         profileVerticalScale = settings.profileVerticalScale,
                         onTrackCursor = { followCursorM = it },
                     )
-                    DisposableEffect(Unit) { onDispose { insets.dashboardPx = 0; insets.dashboardCoverTopPx = null } }
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            insets.dashboardPx = 0
+                            insets.dashboardCoverTopPx = null
+                            dashboardClosing = false
+                        }
+                    }
                 }
                 TrackProfileLayer(
                     activeLayerId = activeLayerId,

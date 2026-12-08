@@ -415,6 +415,8 @@ fun Dashboard(
     onReset: () -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit,
+    /** Vrai des l'appui sur la croix, avant la descente ; faux si le doigt rattrape le panneau en chemin. */
+    onClosing: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     tripProfile: List<Sample> = emptyList(),
     trackSamples: List<Sample> = emptyList(),
@@ -467,19 +469,23 @@ fun Dashboard(
     /*
      * La poignee et la croix font DESCENDRE le panneau avant de le ranger ou de fermer le tableau de bord :
      * disparu d'un coup, il laissait reparaitre d'un coup tous les boutons du coin qu'il recouvrait, au
-     * lieu de les rendre un a un a mesure qu'il les degage. Tire vers le bas, il a deja fait ce chemin
-     * sous le doigt, et se range aussitot (cf. DetentSheet).
+     * lieu de les rendre un a un a mesure qu'il les degage. Tire vers le bas, il finit de descendre de
+     * meme (cf. DetentSheet).
      */
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
-    val slideDownThen: (() -> Unit) -> Unit = { done ->
+    val slideDownThen: (Boolean, () -> Unit) -> Unit = { forGood, done ->
         if (!closing) {
             closing = true
+            if (forGood) onClosing(true)
             scope.launch {
+                var arrived = false
                 try {
                     sheet.animateTo(0f, followContentGrowth = false)
+                    arrived = true
                     done()
                 } finally {
+                    if (forGood && !arrived) onClosing(false)
                     // Rattrape par le doigt en pleine descente, le panneau reste : il doit pouvoir se refermer.
                     closing = false
                 }
@@ -513,7 +519,7 @@ fun Dashboard(
                 .padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.l)
                 .testTag("dashboard"),
         ) {
-            SheetTop(onCollapse = { slideDownThen(onCollapse) }, onClose = { slideDownThen(onClose) }, edgeGap = Spacing.m,
+            SheetTop(onCollapse = { slideDownThen(false, onCollapse) }, onClose = { slideDownThen(true, onClose) }, edgeGap = Spacing.m,
                 handleModifier = Modifier.testTag("dashboard_handle"),
                 closeModifier = Modifier.testTag("dashboard_close"),
                 // Le panneau entier se tire, poignee comprise : elle ne range plus d'un glisser a elle seule.

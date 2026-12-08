@@ -537,6 +537,31 @@ class PlannerStepsTest {
         assertFalse(etat.isEmpty)
     }
 
+    /** Le bouton de la carte est eteint sous un calcul vide : la bande qui descend le decouvre deja eteint. */
+    @Test fun `an empty planner has no trip in progress, even open`() {
+        val state = RoutePlannerState()
+        assertFalse(state.hasTripInProgress)
+        state.openPlanner(fromCurrentPosition = true)
+        assertFalse(state.hasTripInProgress)
+    }
+
+    /** Choisir un point sur la carte est un mode en cours, meme sans aucune etape posee. */
+    @Test fun `picking a point on the map counts as a trip in progress`() {
+        val state = RoutePlannerState()
+        state.openPlanner(fromCurrentPosition = false)
+        state.startPickingOnMap(state.steps.first())
+        assertTrue(state.hasTripInProgress)
+    }
+
+    @Test fun `a collapsed trip stays in progress`() {
+        val state = RoutePlannerState()
+        state.openPlanner(fromCurrentPosition = false)
+        state.choose(state.steps.first(), StepTarget.Place(lieu("Mirepoix")))
+        assertTrue(state.hasTripInProgress)
+        state.collapseOrClose()
+        assertTrue(state.hasTripInProgress)
+    }
+
     /** La croix sur un planificateur vide FERME au lieu de ranger : il n'y a rien a retrouver plus tard,
      *  et le laisser "ouvert-reduit" allumerait pour rien le bouton de la carte. */
     @Test fun `la croix sur un planificateur vide ferme`() {

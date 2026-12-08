@@ -336,7 +336,11 @@ fun DetentSheet(
             state.dragging = false
             state.animateTo(extended, followContentGrowth, SheetAnimationMs, maxExtraPx = state.dragRoomPx)
         } else if (SheetDetents.collapses(detents, shown, velocity, collapsePx)) {
+            // Elle finit de descendre avant de se ranger, comme par sa croix : disparue d'un coup, elle rendait
+            // d'un coup tous les boutons qu'elle recouvrait. Reprise au doigt en chemin, elle reste.
+            state.animating = true
             state.dragging = false
+            state.animateTo(0f, followContentGrowth = false)
             // Rangee : elle reviendra par son ouverture.
             state.pinned = currentOpenTarget == null
             state.heightPx = 0f

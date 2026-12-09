@@ -1,5 +1,7 @@
 package com.tunturo.app.ui.routes
 
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -266,5 +268,33 @@ class LayerWaysUiTest {
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         assertEquals(root.width, panel.width, 1f)
         compose.onNodeWithTag("track_viewer_select").assertExists()
+    }
+
+    /** Abaisse, le panneau garde sa fleche sans le choix de la vue ; un geste vif le referme. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `abaisse, le panneau garde sa fleche, et un geste vif le referme`() {
+        val s = LayerWaysViewerState().apply { open(couche, voies, listOf(profil), PlannerViewer.SURFACES, SurfaceKind.GRAVEL) }
+        compose.setContent {
+            MaterialTheme { Surface(Modifier.fillMaxSize()) {
+                LayerWaysViewerPanel(s, imperial = false, settings = SettingsEntity())
+            } }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Soreze - Arfons").performTouchInput {
+            swipeDown(startY = center.y, endY = center.y + 60f, durationMillis = 800)
+        }
+        compose.waitForIdle()
+        assertEquals(true, s.isOpen)
+        assertTrue(compose.onAllNodesWithTag("track_viewer_select").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("layer_viewer_back").assertIsDisplayed()
+        // Gestes vifs jusqu'a la fermeture : le premier peut ne descendre qu'au cran du titre.
+        repeat(3) {
+            if (compose.onAllNodesWithTag("layer_viewer_back").fetchSemanticsNodes().isEmpty()) return@repeat
+            compose.onNodeWithTag("layer_viewer_back").performTouchInput {
+                swipeDown(startY = center.y, endY = center.y + 70f, durationMillis = 80)
+            }
+            compose.waitForIdle()
+        }
+        assertEquals(false, s.isOpen)
     }
 }

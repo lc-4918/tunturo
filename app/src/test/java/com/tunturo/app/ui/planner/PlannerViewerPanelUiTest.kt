@@ -1,5 +1,8 @@
 package com.tunturo.app.ui.planner
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,5 +89,32 @@ class PlannerViewerPanelUiTest {
             assertTrue("pas de statistiques sur $viewer",
                 compose.onAllNodesWithTag(com.tunturo.app.ui.routes.PROFILE_TITLE_INFOS_TAG).fetchSemanticsNodes().isEmpty())
         }
+    }
+
+    /**
+     * Comme le panneau du profil d'une trace : abaisse d'un cran, il perd le choix de la vue mais garde sa
+     * fleche de retour ; un geste vif sous le titre rend la bande.
+     */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @Test fun `abaisse, le panneau garde sa fleche, et un geste vif rend la bande`() {
+        val state = computed()
+        show(state)
+        compose.onNodeWithTag("planner_viewer_back").assertIsDisplayed()
+        val titleNode = compose.onNodeWithTag(com.tunturo.app.ui.routes.PROFILE_TITLE_INFOS_TAG)
+        titleNode.performTouchInput { swipeDown(startY = center.y, endY = center.y + 60f, durationMillis = 800) }
+        compose.waitForIdle()
+        assertTrue("toujours ouvert", state.viewer != null)
+        assertTrue("plus de choix de la vue",
+            compose.onAllNodesWithTag("track_viewer_select").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("planner_viewer_back").assertIsDisplayed()
+        // Gestes vifs jusqu'a la fermeture : le premier peut ne descendre qu'au cran du titre.
+        repeat(3) {
+            if (compose.onAllNodesWithTag("planner_viewer_back").fetchSemanticsNodes().isEmpty()) return@repeat
+            compose.onNodeWithTag("planner_viewer_back").performTouchInput {
+                swipeDown(startY = center.y, endY = center.y + 70f, durationMillis = 80)
+            }
+            compose.waitForIdle()
+        }
+        assertEquals("la bande est rendue", null, state.viewer)
     }
 }

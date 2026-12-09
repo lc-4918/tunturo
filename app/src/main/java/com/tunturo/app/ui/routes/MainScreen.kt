@@ -1606,6 +1606,7 @@ fun MainScreen(
                     imperial = imperialUnits,
                     settings = settings,
                 )
+                    onCollapse = { vm.closeProfile() },
                 MapNoticeLayer(
                     location = location,
                     followed = followed,

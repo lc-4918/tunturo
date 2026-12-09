@@ -493,9 +493,10 @@ fun PlannerViewerPanel(
                     stringResource(R.string.chip_duration), stringResource(R.string.info_name_duration),
                     "~" + Format.duration(secondsTo(point.x)))
             },
-            waysContent = {
+            waysContent = { kindModifier ->
                 Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
-                    Column { WaysShareContent(viewer, done.segments, state.highlight, imperial, MaterialTheme.colorScheme.primary) {
+                    Column { WaysShareContent(viewer, done.segments, state.highlight, imperial, MaterialTheme.colorScheme.primary,
+                        kindModifier) {
                         state.select(it)
                     } }
                 }
@@ -513,6 +514,8 @@ fun PlannerViewerPanel(
                     }
                 }
             },
+            // Tire franchement sous son cran le plus bas, il rend la bande, comme par sa fleche.
+            onCollapse = { state.closeViewer() },
             panelTestTag = "planner_viewer",
             chartTestTag = "planner_viewer_profile",
         )
@@ -533,6 +536,7 @@ private fun <K> ShareViewer(
     selected: K?,
     imperial: Boolean,
     cursorColor: Color,
+    kindModifier: Modifier,
     onSelect: (K) -> Unit,
 ) {
     if (shares.isEmpty()) return
@@ -547,7 +551,7 @@ private fun <K> ShareViewer(
         doigt = f
         RouteDetails.kindAt(shares, f.toDouble())?.let(onSelect)
     }
-    Box {
+    Box(kindModifier) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
                 .clickable { menu = true }.padding(horizontal = Spacing.s).testTag("planner_viewer_kind"),
@@ -665,13 +669,15 @@ internal fun WaysShareContent(
     highlight: Any?,
     imperial: Boolean,
     cursorColor: Color,
+    /** Pose sur la ligne du choix de la categorie : le panneau en fait un repere de cran. */
+    kindModifier: Modifier = Modifier,
     onSelect: (Any?) -> Unit,
 ) {
     if (viewer == PlannerViewer.WAYS) {
         val shares = remember(segments) { RouteDetails.ways(segments) }
-        ShareViewer(shares, highlight as? WayKind, imperial, cursorColor) { onSelect(it) }
+        ShareViewer(shares, highlight as? WayKind, imperial, cursorColor, kindModifier) { onSelect(it) }
     } else {
         val shares = remember(segments) { RouteDetails.surfaces(segments) }
-        ShareViewer(shares, highlight as? SurfaceKind, imperial, cursorColor) { onSelect(it) }
+        ShareViewer(shares, highlight as? SurfaceKind, imperial, cursorColor, kindModifier) { onSelect(it) }
     }
 }

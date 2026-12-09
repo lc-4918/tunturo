@@ -284,10 +284,11 @@ internal fun LayerWaysViewerPanel(
                 titleInfos(stats, settings.titleInfos, imperial, tobler)
             },
             pointInfos = { point -> cursorInfos(point, settings.cursorInfos, imperial) },
-            waysContent = {
+            waysContent = { kindModifier ->
                 Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.CenterStart) {
                     Column {
-                        WaysShareContent(state.viewer, state.ways?.all.orEmpty(), state.highlight, imperial, couleur) {
+                        WaysShareContent(state.viewer, state.ways?.all.orEmpty(), state.highlight, imperial, couleur,
+                            kindModifier) {
                             state.select(it)
                         }
                     }
@@ -306,6 +307,8 @@ internal fun LayerWaysViewerPanel(
                     }
                 }
             },
+            // Tire franchement sous son cran le plus bas, il se referme, comme par sa fleche.
+            onCollapse = { state.close() },
             panelTestTag = "layer_viewer",
             chartTestTag = "layer_viewer_profile",
         )

@@ -393,7 +393,7 @@ class TunturoRepository(private val ctx: Context) {
     suspend fun importLayer(
         bytes: ByteArray, fileName: String, folderId: Long?, routingProfile: String? = null,
         onElevation: (Boolean) -> Unit = {},
-    ): DoubleArray =
+    ): ImportedLayer =
         withContext(Dispatchers.IO) {
             val parsedRaw = LayerImporter.parse(bytes, fileName)
             // Rien à importer : une couche vide n'apparaîtrait nulle part sur la carte et polluerait
@@ -408,7 +408,7 @@ class TunturoRepository(private val ctx: Context) {
             val written = writeGeometry(parsed.points, parsed.lines)
             val color = Palette.pick(db.layers().colorsInFolder(folderId))
             val order = db.layers().maxSort(folderId) + 1
-            db.layers().insert(
+            val layerId = db.layers().insert(
                 LayerEntity(
                     name = parsed.name, folderId = folderId, link = parsed.link,
                     description = parsed.description, source = "import",
@@ -416,8 +416,11 @@ class TunturoRepository(private val ctx: Context) {
                     routingProfile = routingProfile,
                 ).describedBy(written)
             )
-            written.computed.bounds
+            ImportedLayer(layerId, written.computed.bounds)
         }
+
+    /** Une couche importee : son id, et son emprise [ouest, sud, est, nord] pour cadrer la carte. */
+    class ImportedLayer(val layerId: Long, val bounds: DoubleArray)
 
     /** Un parcours enregistre, range dans la bibliotheque : sa couche, et le nom qu'elle porte. */
     data class SavedRecording(val layerId: Long, val name: String)

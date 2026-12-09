@@ -55,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -330,6 +331,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        openLayerProfile(layer, tap = lon to lat)
+    }
+
+    /**
+     * Ouvre le profil de [layer] : sur la ligne la plus proche de [tap], curseur pose au point tape ; sans
+     * tap, sur sa premiere ligne et sans curseur (une trace qu'on vient d'enregistrer, cf. [savePlannedRoute]).
+     */
+    private fun openLayerProfile(layer: LayerEntity, tap: Pair<Double, Double>?) {
+        val id = layer.id
         // Affichage immédiat du panneau (titre + spinner) : on remet le profil à zéro et on marque le chargement.
         _activeLayerId.value = id
         _computed.value = null
@@ -344,11 +354,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Profils précalculés (lecture du .prof, pas de parse DOM au tap). Une couche peut avoir
                 // plusieurs segments : on retient celui le plus proche du tap (pas de concaténation).
                 val profiles = repo.loadProfiles(layer)
-                val index = profiles.indices.minByOrNull { i ->
-                    profiles[i].samples.minOfOrNull { s -> TrackMath.haversine(lon, lat, s.lon, s.lat) } ?: Double.MAX_VALUE
-                } ?: return@withContext null
+                val index = if (tap == null) profiles.indices.firstOrNull() else profiles.indices.minByOrNull { i ->
+                    profiles[i].samples.minOfOrNull { s -> TrackMath.haversine(tap.first, tap.second, s.lon, s.lat) }
+                        ?: Double.MAX_VALUE
+                }
+                index ?: return@withContext null
                 val nearest = profiles[index]
-                Triple(nearest, TrackMeasure.project(nearest.samples, lon, lat)?.alongM, index)
+                Triple(nearest, tap?.let { (lon, lat) -> TrackMeasure.project(nearest.samples, lon, lat)?.alongM }, index)
             }
             // Ne pas écraser si l'utilisateur a retapé une autre trace pendant le calcul.
             if (_activeLayerId.value == id) {
@@ -356,7 +368,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _cursor.value = result?.second
                 _activeTrackIndex.value = result?.third ?: 0
                 _profileLoading.value = false
-                loadHighlightSamples(layer, id, _activeTrackIndex.value, tap = lon to lat, roughCursor = result?.second)
+                loadHighlightSamples(layer, id, _activeTrackIndex.value, tap = tap, roughCursor = result?.second)
             }
         }
     }
@@ -932,7 +944,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 unionPendingFit(repo.importLayer(bytes, fileName, folderId, routingProfile) { active ->
                     bumpElevating(folderId, if (active) +1 else -1)
-                })
+                }.bounds)
             } catch (e: EmptyLayerException) {
                 _importFailures.update { it + ImportFailure(fileName, ImportError.EMPTY) }
             } catch (e: CancellationException) {
@@ -946,6 +958,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 bumpImporting(folderId, -1)
             }
         }
+
+    /**
+     * Range le parcours du planificateur dans la bibliotheque, puis ouvre le profil de la trace creee.
+     *
+     * Ne passe pas par le cadrage differe des imports (cf. [consumePendingFit]) : c'est [onSaved] qui
+     * cadre la carte tout de suite, et la fermeture suivante du menu ne doit pas y revenir.
+     * [onSaved] recoit l'id de la couche et son emprise, une fois son profil en cours d'ouverture.
+     */
+    fun savePlannedRoute(
+        bytes: ByteArray, fileName: String, folderId: Long?, routingProfile: String?,
+        onSaved: (layerId: Long, bounds: DoubleArray) -> Unit,
+    ) = viewModelScope.launch {
+        bumpImporting(folderId, +1)
+        try {
+            val imported = repo.importLayer(bytes, fileName, folderId, routingProfile) { active ->
+                bumpElevating(folderId, if (active) +1 else -1)
+            }
+            // La couche n'est montrable qu'une fois arrivee dans la liste observee : le profil y lit son nom.
+            val layer = layers.first { list -> list.any { it.id == imported.layerId } }
+                .first { it.id == imported.layerId }
+            closeMarker()
+            openLayerProfile(layer, tap = null)
+            onSaved(imported.layerId, imported.bounds)
+        } catch (e: EmptyLayerException) {
+            _importFailures.update { it + ImportFailure(fileName, ImportError.EMPTY) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            _importFailures.update { it + ImportFailure(fileName, ImportError.INVALID) }
+        } finally {
+            bumpImporting(folderId, -1)
+        }
+    }
 
     /** Échecs accumulés depuis le dernier [consumeImportFailures] : l'écran les présente en une fois,
      *  une fois tous les imports du lot terminés. */

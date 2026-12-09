@@ -612,6 +612,8 @@ fun MainScreen(
     // Le format se demande en mode expert seulement, comme pour l'export d'une couche ou d'un dossier.
     var routeExportGeoJson by remember { mutableStateOf(false) }
     var routeFormatDialog by remember { mutableStateOf(false) }
+    // Le parcours qu'on vient de ranger dans la bibliotheque, en attente d'etre cadre (cf. plus bas).
+    var savedRouteFrame by remember { mutableStateOf<SavedRouteFrame?>(null) }
     val gpxSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("*/*")
     ) { uri ->
@@ -675,6 +677,19 @@ fun MainScreen(
         vm = vm,
         onReopenPlanner = { closeUnderPlanner({ vm.closeOnEmpty() }, mapPoint, screen.poi, geo) },
     )
+    // Le parcours du planificateur qu'on vient de ranger : cadre au-dessus de son profil, une fois celui-ci
+    // pose (sa hauteur n'est connue qu'apres sa premiere mesure). Une autre trace ouverte entre-temps l'annule.
+    LaunchedEffect(savedRouteFrame, activeLayerId, insets.profilePanelPx) {
+        val frame = savedRouteFrame ?: return@LaunchedEffect
+        if (activeLayerId != frame.layerId) {
+            if (activeLayerId != null) savedRouteFrame = null
+            return@LaunchedEffect
+        }
+        if (insets.profilePanelPx <= 0) return@LaunchedEffect
+        val b = frame.bounds
+        controller.fitTo(b[0], b[1], b[2], b[3], topPaddingPx = statusBarTopPx, bottomPaddingPx = insets.profilePanelPx)
+        savedRouteFrame = null
+    }
     // cadrage sur les couches récemment importées à la fermeture du menu
     LaunchedEffect(drawerState.currentValue) {
         if (drawerState.currentValue == DrawerValue.Closed) {
@@ -1860,6 +1875,10 @@ fun MainScreen(
         currentPositionLabel = currentPositionLabel,
         onPickImage = { onImported -> dialogs.awaitImage(onImported); imagePicker.launch("image/*") },
         routeGpx = { name -> routeGpx(name) },
+        onPlannedRouteSaved = { layerId, bounds ->
+            controller.bringLayerToFront("ly$layerId")
+            savedRouteFrame = SavedRouteFrame(layerId, bounds)
+        },
     )
     if (recording.finishDialogOpen) RecordingFinishDialog(
         dark = isDarkTheme(settings.theme),
@@ -1885,3 +1904,6 @@ private const val CorridorMaxPoints = 1_000
 /** Part de la hauteur d'ecran que la bande du planificateur ne depasse jamais : comme le tableau de bord.
  *  Elle s'ouvre bien plus bas, sur le cran des etapes ; ce plafond ne sert qu'a lire profil et details. */
 private const val PlannerMaxHeightRatio = 0.7f
+
+/** Une trace qu'on vient de ranger depuis le planificateur, et l'emprise [ouest, sud, est, nord] ou la cadrer. */
+private class SavedRouteFrame(val layerId: Long, val bounds: DoubleArray)

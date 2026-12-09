@@ -49,7 +49,7 @@ class TunturoRepositoryTest {
 
     @Test fun `un gpx 3D importe cree une couche avec ses stats`() = runTest {
         val bounds = repo.importLayer(bytes("wikiloc_soreze-fontbruno-arfons-berniquaut.gpx"),
-            "wikiloc.gpx", folderId = null)
+            "wikiloc.gpx", folderId = null).bounds
         val l = derniereCouche()
         assertTrue("la trace doit etre marquee", l.hasLine)
         assertTrue("les waypoints doivent etre marques", l.hasPoints)

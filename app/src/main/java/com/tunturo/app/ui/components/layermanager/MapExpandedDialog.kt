@@ -108,6 +108,8 @@ internal fun MapExpandedDialog(plan: ExpandedMapPlan, mbtilesDir: File, onDismis
                     if (ready == 0) return@LaunchedEffect
                     val bounds = offlineBounds
                     if (bounds != null) {
+                        // L'emprise de la carte hors ligne, dessinee ici seulement : la miniature n'en a plus.
+                        controller.setFootprint(bounds)
                         controller.fitTo(bounds.west, bounds.south, bounds.east, bounds.north)
                     } else {
                         val (lat, lon) = BasemapPreview.spot(plan.base)

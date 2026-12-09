@@ -202,8 +202,8 @@
     <string name="profile_foot">On foot</string>
 
     <!-- Dialogs -->
-    <string name="dialog_composite_title">New composite basemap</string>
-    <string name="dialog_composite_edit_title">Edit composite basemap</string>
+    <string name="dialog_composite_title">Create a hybrid map</string>
+    <string name="dialog_composite_edit_title">Edit the hybrid map</string>
     <string name="dialog_import_into_title">Import into...</string>
     <string name="dialog_import_track_title">Import routes</string>
     <string name="action_select_files">Select files</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Delete point</string>
     <string name="dialog_delete_point_title">Delete point?</string>
     <string name="dialog_delete_point_text">This marker and its properties will be deleted.</string>
-    <string name="field_composite_name">Composite name</string>
+    <string name="field_composite_name">Map name</string>
     <string name="field_foreground_opacity">Foreground layer opacity: %1$d%%</string>
     <string name="label_foreground_layer">Foreground layer</string>
     <string name="label_background_layer">Background layer</string>
@@ -393,7 +393,7 @@
     <!-- Reset -->
     <string name="settings_section_reset">Reset</string>
     <string name="action_reset_all_settings">Reset all settings</string>
-    <string name="dialog_reset_all_settings_text">This restores all settings (language, theme, map settings...). Provider URLs and API keys, user-created composite basemaps, and imported MBTiles files are kept.</string>
+    <string name="dialog_reset_all_settings_text">This restores all settings (language, theme, map settings...). Provider URLs and API keys, user-created hybrid maps, and imported MBTiles files are kept.</string>
 
     <!-- Provider import/export -->
     <string name="dialog_import_providers_title">Import providers?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Reset the route?</string>
     <string name="planner_reset_confirm_text">The stops and the computed route will be cleared.</string>
     <string name="action_download_map">Download the map</string>
-    <string name="offline_unavailable">This basemap cannot be downloaded: choose an online basemap (not a composite, MBTiles or OpenStreetMap).</string>
+    <string name="offline_unavailable">This basemap cannot be downloaded: choose an online basemap (not a hybrid map, MBTiles or OpenStreetMap).</string>
     <string name="dash_speed">Speed</string>
     <string name="dash_distance">Distance</string>
     <string name="dash_duration">Time</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Tiles seen once are kept for faster display, within the configured limit. Clearing them makes them download again. Offline maps are not affected.</string>
     <string name="settings_vertical_scale_absolute">Metres per centimetre</string>
     <string name="settings_label_vertical_scale_value">Scale</string>
-    <string name="offline_unavailable_named">The basemap \u0022%1$s\u0022 does not allow downloading. Choose an online basemap: neither composite, nor MBTiles, nor OpenStreetMap.</string>
-    <string name="offline_download_area_info">Downloads a RECTANGULAR AREA of the basemap currently displayed, which you frame on the map. Some basemaps do not allow it: composites, MBTiles files already on the phone, and OpenStreetMap, whose usage policy forbids bulk downloading.</string>
+    <string name="offline_unavailable_named">The basemap \u0022%1$s\u0022 does not allow downloading. Choose an online basemap: neither hybrid map, nor MBTiles, nor OpenStreetMap.</string>
+    <string name="offline_download_area_info">Downloads a RECTANGULAR AREA of the basemap currently displayed, which you frame on the map. Some basemaps do not allow it: hybrid maps, MBTiles files already on the phone, and OpenStreetMap, whose usage policy forbids bulk downloading.</string>
     <string name="about_title">About</string>
     <string name="help_title">Help</string>
     <string name="about_version">Version %1$s</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Show as list</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
-    <string name="layer_tab_composite">Composite</string>
+    <string name="layer_tab_composite">Hybrid</string>
     <string name="layer_scope_world">World</string>
     <string name="layer_scope_country">Countries</string>
-    <string name="layer_action_create_composite">Create a composite map</string>
+    <string name="layer_action_create_composite">Create a hybrid map</string>
     <string name="layer_offline_empty">No offline maps: import an MBTiles file, or download an area of the displayed map.</string>
-    <string name="layer_composites_empty">No composite maps: create one to overlay two base maps.</string>
+    <string name="layer_composites_empty">No hybrid maps: create one to overlay two base maps.</string>
     <string name="map_desc_online_world">Online map. Worldwide coverage.</string>
     <string name="map_desc_online_country">Online map. National coverage.</string>
     <string name="map_desc_online_transparent">Transparent online map. To lay over a base map.</string>
     <string name="map_desc_offline">Offline map. %1$s.</string>
     <string name="map_desc_offline_no_size">Offline map.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Composite map: %d layer.</item>
-        <item quantity="other">Composite map: %d layers.</item>
+        <item quantity="one">Hybrid map: %d layer.</item>
+        <item quantity="other">Hybrid map: %d layers.</item>
     </plurals>
     <string name="layer_state_enabled">Enabled</string>
     <string name="layer_state_disabled">Disabled</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">This file is neither a Tunturo backup nor a list of maps. Nothing was changed.</string>
     <string name="basemap_key_missing">%1$s needs an API key, which is missing: enter it in its editor.</string>
     <string name="basemap_key_refused">The %1$s service refuses the API key (invalid, expired or quota used up).</string>
-    <string name="layer_new_online_map">New online map</string>
+    <string name="layer_new_online_map">Add an online map</string>
     <string name="layer_new_map_extent">Extent</string>
     <string name="layer_new_map_choose_country">Choose a country</string>
     <string name="action_check">Check</string>

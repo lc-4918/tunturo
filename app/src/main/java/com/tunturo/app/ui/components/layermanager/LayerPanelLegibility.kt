@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -101,8 +103,15 @@ internal data class LayerPanelPalette(
     val inactiveContent: Color,
     val halo: Color,
     val chipFill: Color,
-    val chipSelectedFill: Color,
     val chipBorder: Color,
+    /**
+     * Le fond de ce qui est choisi : la puce Monde ou Pays retenue et l'onglet actif de la barre du bas, une
+     * meme couleur, la secondaire claire du theme (secondaryContainer, la secondaire pleine etait trop sombre,
+     * choix de Luc, 2026-12-10), qui est aussi celle de leur onde (cf. [layerPanelRipple]).
+     */
+    val activeFill: Color = Color.Unspecified,
+    /** Le texte et l'icone poses sur [activeFill]. */
+    val onActive: Color = Color.Unspecified,
 )
 
 internal val LightLayerPanelPalette = LayerPanelPalette(
@@ -110,23 +119,27 @@ internal val LightLayerPanelPalette = LayerPanelPalette(
     inactiveContent = Color(0xFF44541F).copy(alpha = 0.9f),
     halo = Color(0xFFFBFAF0),
     chipFill = Color(250, 249, 238).copy(alpha = 0.88f),
-    chipSelectedFill = Color(210, 215, 175).copy(alpha = 0.9f),
     chipBorder = Color(0xFF2F4A12),
 )
 
 @Composable
 internal fun layerPanelPalette(): LayerPanelPalette {
     val colors = MaterialTheme.colorScheme
-    if (colors.surface.luminance() >= 0.5f) return LightLayerPanelPalette
-    return LayerPanelPalette(
+    // Le choix et son contour suivent le theme, en clair comme en sombre : la puce retenue, l'onglet actif et
+    // le bouton secondaire de l'application parlent la meme langue.
+    val base = if (colors.surface.luminance() >= 0.5f) LightLayerPanelPalette else LayerPanelPalette(
         content = colors.onSurface,
         inactiveContent = colors.onSurfaceVariant.copy(alpha = 0.9f),
         halo = colors.surface,
         chipFill = colors.surface.copy(alpha = 0.88f),
-        chipSelectedFill = colors.primaryContainer.copy(alpha = 0.9f),
         chipBorder = colors.onSurface,
     )
+    return base.copy(chipBorder = colors.primary, activeFill = colors.secondaryContainer, onActive = colors.onSecondaryContainer)
 }
+
+/** L'onde des puces et des onglets du panneau : la couleur du choix (cf. [LayerPanelPalette.activeFill]). */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun layerPanelRipple(palette: LayerPanelPalette) = RippleConfiguration(color = palette.activeFill)
 
 internal val LocalLayerPanelPalette = compositionLocalOf { LightLayerPanelPalette }
 

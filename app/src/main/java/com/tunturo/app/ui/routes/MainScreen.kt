@@ -1597,6 +1597,7 @@ fun MainScreen(
                     onSelect = { vm.selectPanel(it) },
                     onRetryWays = { vm.retryPanelWays() },
                     onRightCoverTop = { insets.bottomRightCoverTopPx = it },
+                    onCollapse = { vm.closeProfile() },
                 )
                 LayerWaysViewerLayer(
                     state = layerViewer,
@@ -1606,7 +1607,6 @@ fun MainScreen(
                     imperial = imperialUnits,
                     settings = settings,
                 )
-                    onCollapse = { vm.closeProfile() },
                 MapNoticeLayer(
                     location = location,
                     followed = followed,

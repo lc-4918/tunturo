@@ -9,24 +9,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,16 +41,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tunturo.app.R
 import com.tunturo.app.data.db.MbtilesSortOrder
 import com.tunturo.app.data.db.ProviderEntity
 import com.tunturo.app.map.CountryBounds
 import com.tunturo.app.map.NewOnlineMap
-import com.tunturo.app.ui.settings.ColumnScopeMarker
 import com.tunturo.app.ui.settings.FieldRow
 import com.tunturo.app.ui.settings.RangeBubbleValueRow
+import com.tunturo.app.ui.settings.RowDivider
+import com.tunturo.app.ui.settings.SettingsCard
+import com.tunturo.app.ui.settings.SettingsPopup
+import com.tunturo.app.ui.theme.secondaryButtonBorder
+import com.tunturo.app.ui.theme.secondaryButtonColors
 import com.tunturo.app.ui.settings.SettingsTextField
 import com.tunturo.app.ui.settings.fieldBoxModifier
 import com.tunturo.app.ui.settings.settingsPalette
@@ -126,87 +121,85 @@ internal fun NewOnlineMapDialog(
     val canCheck = NewOnlineMap.isUsableTemplate(url) && countryChosen && !checking
     val canSave = connectionValid == true && name.isNotBlank() && countryChosen
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Card(
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            modifier = Modifier.fillMaxWidth(0.9f).widthIn(max = 420.dp).testTag(NewOnlineMapTags.Dialog),
-        ) {
-            WithSettingsPalette {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.layer_new_online_map), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp))
-                    Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                        with(ColumnScopeMarker) {
-                            FieldRow(stringResource(R.string.settings_field_name)) {
-                                Box(Modifier.testTag(NewOnlineMapTags.Name)) { SettingsTextField(name, "") { name = it } }
-                            }
-                            FieldRow(stringResource(R.string.settings_field_url)) {
-                                Box(Modifier.testTag(NewOnlineMapTags.Url)) {
-                                    SettingsTextField(url, "https://.../{z}/{x}/{y}.png") { url = it }
-                                }
-                            }
-                            FieldRow(stringResource(R.string.settings_field_api_key)) {
-                                Box(Modifier.testTag(NewOnlineMapTags.Key)) { SettingsTextField(key, "") { key = it } }
-                            }
-                            RangeBubbleValueRow(
-                                label = stringResource(R.string.offline_config_zoom_label),
-                                value = "${zoom.start.toInt()} - ${zoom.endInclusive.toInt()}",
-                                range = zoom, bounds = 0f..22f, steps = 21,
-                                onRange = { zoom = it }, tag = NewOnlineMapTags.Zoom,
-                            )
-                            FieldRow(stringResource(R.string.layer_new_map_extent)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    ExtentChip(stringResource(R.string.layer_scope_world), !country,
-                                        Modifier.testTag(NewOnlineMapTags.ScopeWorld)) { country = false }
-                                    ExtentChip(stringResource(R.string.layer_scope_country), country,
-                                        Modifier.testTag(NewOnlineMapTags.ScopeCountry)) { country = true }
-                                }
-                            }
-                            if (country) {
-                                FieldRow(stringResource(R.string.layer_scope_country)) {
-                                    CountrySelect(countryCode) { countryCode = it }
-                                }
-                            }
+    WithSettingsPalette {
+        // La fenetre commune des creations de carte (cf. SettingsPopup) : titre, croix, cartes de champs. La
+        // verification, action secondaire, est en contour vert a cote de l'enregistrement plein.
+        SettingsPopup(
+            title = stringResource(R.string.layer_new_online_map),
+            onDismiss = onDismiss,
+            modifier = Modifier.testTag(NewOnlineMapTags.Dialog),
+            actions = {
+                OutlinedButton(
+                    enabled = canCheck,
+                    colors = secondaryButtonColors(),
+                    border = secondaryButtonBorder(),
+                    onClick = {
+                        checking = true
+                        connectionValid = null
+                        coroutineScope.launch {
+                            val result = runCatching { check(candidate) }.getOrDefault(false)
+                            checking = false
+                            connectionValid = result
                         }
+                    },
+                    modifier = Modifier.testTag(NewOnlineMapTags.Check),
+                ) { Text(stringResource(R.string.action_check)) }
+                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        checking -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        connectionValid == true -> Icon(Icons.Filled.CheckCircle,
+                            stringResource(R.string.layer_new_map_check_ok), tint = CheckOkColor,
+                            modifier = Modifier.size(26.dp).testTag(NewOnlineMapTags.CheckOk))
+                        connectionValid == false -> Icon(Icons.Filled.Cancel,
+                            stringResource(R.string.layer_new_map_check_failed), tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(26.dp).testTag(NewOnlineMapTags.CheckFailed))
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            enabled = canCheck,
-                            onClick = {
-                                checking = true
-                                connectionValid = null
-                                coroutineScope.launch {
-                                    val result = runCatching { check(candidate) }.getOrDefault(false)
-                                    checking = false
-                                    connectionValid = result
-                                }
-                            },
-                            modifier = Modifier.testTag(NewOnlineMapTags.Check),
-                        ) { Text(stringResource(R.string.action_check)) }
-                        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                checking -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                connectionValid == true -> Icon(Icons.Filled.CheckCircle,
-                                    stringResource(R.string.layer_new_map_check_ok), tint = CheckOkColor,
-                                    modifier = Modifier.size(26.dp).testTag(NewOnlineMapTags.CheckOk))
-                                connectionValid == false -> Icon(Icons.Filled.Cancel,
-                                    stringResource(R.string.layer_new_map_check_failed), tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(26.dp).testTag(NewOnlineMapTags.CheckFailed))
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Button(
-                            enabled = canSave,
-                            onClick = { onSave(candidate); onDismiss() },
-                            modifier = Modifier.testTag(NewOnlineMapTags.Save),
-                        ) { Text(stringResource(R.string.action_save)) }
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    enabled = canSave,
+                    onClick = { onSave(candidate); onDismiss() },
+                    modifier = Modifier.testTag(NewOnlineMapTags.Save),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+        ) {
+            // Ce qui designe la carte, puis ce qu'elle couvre : deux cartes, comme le nom et les reglages de
+            // « Telecharger une carte ».
+            SettingsCard {
+                FieldRow(stringResource(R.string.settings_field_name)) {
+                    Box(Modifier.testTag(NewOnlineMapTags.Name)) { SettingsTextField(name, "") { name = it } }
+                }
+                RowDivider()
+                FieldRow(stringResource(R.string.settings_field_url)) {
+                    Box(Modifier.testTag(NewOnlineMapTags.Url)) {
+                        SettingsTextField(url, "https://.../{z}/{x}/{y}.png") { url = it }
+                    }
+                }
+                RowDivider()
+                FieldRow(stringResource(R.string.settings_field_api_key)) {
+                    Box(Modifier.testTag(NewOnlineMapTags.Key)) { SettingsTextField(key, "") { key = it } }
+                }
+            }
+            SettingsCard {
+                RangeBubbleValueRow(
+                    label = stringResource(R.string.offline_config_zoom_label),
+                    value = "${zoom.start.toInt()} - ${zoom.endInclusive.toInt()}",
+                    range = zoom, bounds = 0f..22f, steps = 21,
+                    onRange = { zoom = it }, tag = NewOnlineMapTags.Zoom,
+                )
+                RowDivider()
+                FieldRow(stringResource(R.string.layer_new_map_extent)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ExtentChip(stringResource(R.string.layer_scope_world), !country,
+                            Modifier.testTag(NewOnlineMapTags.ScopeWorld)) { country = false }
+                        ExtentChip(stringResource(R.string.layer_scope_country), country,
+                            Modifier.testTag(NewOnlineMapTags.ScopeCountry)) { country = true }
+                    }
+                }
+                if (country) {
+                    RowDivider()
+                    FieldRow(stringResource(R.string.layer_scope_country)) {
+                        CountrySelect(countryCode) { countryCode = it }
                     }
                 }
             }

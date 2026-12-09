@@ -50,6 +50,8 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.IconButton
@@ -137,6 +139,8 @@ internal object LayerManagerTags {
     const val BottomBar = "layer_bottom_bar"
     fun tab(tab: CatalogTab) = "layer_tab_${tab.name.lowercase()}"
     fun tabLabel(tab: CatalogTab) = "layer_tab_label_${tab.name.lowercase()}"
+    /** Le fond de l'onglet actif de la barre du bas. */
+    const val ActiveTabFill = "layer_tab_active_fill"
     fun tabIndicator(tab: CatalogTab) = "layer_tab_indicator_${tab.name.lowercase()}"
     const val EmptyMessage = "layer_empty_message"
     fun scope(scope: OnlineScope) = "layer_scope_${scope.name.lowercase()}"
@@ -586,24 +590,32 @@ private val ChipShape = RoundedCornerShape(12.dp)
 
 /**
  * Une puce du panneau (Monde, Pays) : un fond opaque qui suit exactement son contour arrondi, une
- * bordure, sans halo exterieur. La puce choisie prend un fond vert clair, et son libelle n'a pas de halo.
+ * bordure fine, sans halo exterieur. La puce choisie prend le fond de l'onglet actif de la barre du bas
+ * (cf. [LayerPanelPalette.activeFill]), son libelle n'a pas de halo ; les graisses sont celles de la barre.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LayerChip(label: String, selected: Boolean, role: Role, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalLayerPanelPalette.current
-    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    Box(
-        modifier.clip(ChipShape)
-            .background(if (selected) palette.chipSelectedFill else palette.chipFill, ChipShape)
-            .border(2.dp, palette.chipBorder, ChipShape)
-            .selectable(selected = selected, role = role, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) Text(label, style = style, color = palette.content, maxLines = 1)
-        else HaloText(label, style = style, color = palette.content, maxLines = 1)
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp,
+        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold)
+    CompositionLocalProvider(LocalRippleConfiguration provides layerPanelRipple(palette)) {
+        Box(
+            modifier.clip(ChipShape)
+                .background(if (selected) palette.activeFill else palette.chipFill, ChipShape)
+                .border(ChipBorderWidth, palette.chipBorder, ChipShape)
+                .selectable(selected = selected, role = role, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) Text(label, style = style, color = palette.onActive, maxLines = 1)
+            else HaloText(label, style = style, color = palette.content, maxLines = 1)
+        }
     }
 }
+
+/** Le contour d'une puce : le trait fin des boutons secondaires de l'application (cf. secondaryButtonBorder). */
+internal val ChipBorderWidth = 1.dp
 
 /** Hauteur fixe de la barre du bas, libelles ou non. */
 private val BottomBarHeight = 56.dp
@@ -656,33 +668,42 @@ private fun CatalogBottomBar(selected: CatalogTab, onSelect: (CatalogTab) -> Uni
 private val BottomItemPaddingH = 4.dp
 
 /**
- * Un element de la barre du bas : ni fond inactif, ni fond actif. L'actif est plus fonce et en gras ; icone
- * et libelle portent un halo.
+ * Un element de la barre du bas. L'actif prend un fond, celui de la puce Monde ou Pays retenue, sur toute sa
+ * case : exactement l'etendue de l'onde qu'un appui y dessine, de la meme couleur. Sur ce fond, icone et
+ * libelle se lisent sans halo ; les autres, sans fond, gardent leur halo.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BottomBarItem(
     icon: Painter, label: String, showLabel: Boolean, selected: Boolean, onClick: () -> Unit,
     modifier: Modifier, labelTag: String, indicatorTag: String,
 ) {
     val palette = LocalLayerPanelPalette.current
-    val content = if (selected) palette.content else palette.inactiveContent
-    Box(
-        modifier.fillMaxHeight().selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier.padding(horizontal = BottomItemPaddingH, vertical = 4.dp).testTag(indicatorTag),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val content = if (selected) palette.onActive else palette.inactiveContent
+    val look = LocalLayerPanelLook.current
+    val textHalo = if (selected) 0.dp else look.textHalo
+    val iconHalo = if (selected) 0.dp else look.iconHalo
+    CompositionLocalProvider(LocalRippleConfiguration provides layerPanelRipple(palette)) {
+        Box(
+            modifier.fillMaxHeight().selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            HaloIcon(icon, if (showLabel) null else label, Modifier.size(24.dp), tint = content)
-            if (showLabel) {
-                HaloText(
-                    label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = content,
-                    modifier = Modifier.padding(top = 2.dp).testTag(labelTag),
-                )
+            // Le fond epouse la case, comme l'onde dessinee par-dessus a l'appui.
+            if (selected) Box(Modifier.matchParentSize().background(palette.activeFill).testTag(LayerManagerTags.ActiveTabFill))
+            Column(
+                Modifier.padding(horizontal = BottomItemPaddingH, vertical = 4.dp).testTag(indicatorTag),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                HaloIcon(icon, if (showLabel) null else label, Modifier.size(24.dp), tint = content, haloRadius = iconHalo)
+                if (showLabel) {
+                    HaloText(
+                        label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = content, haloRadius = textHalo,
+                        modifier = Modifier.padding(top = 2.dp).testTag(labelTag),
+                    )
+                }
             }
         }
     }

@@ -78,6 +78,9 @@ Lisibilité : tout texte se lit à 4,5:1 au moins sur son fond, et un contour à
 | Boutons des boîtes de dialogue (Annuler compris) | texte seul primary, sans fond ni contour |
 | Onglet retenu | primary et onPrimary |
 | Puce retenue | tertiaryContainer et onTertiaryContainer |
+| Gestionnaire de cartes : puce Monde/Pays retenue et onglet actif de la barre du bas | aplat secondaryContainer, texte et icône onSecondaryContainer, onde secondaryContainer ; l'onglet est couvert sur toute sa case ; contour des puces 1 dp primary |
+| Fenêtres de création de carte (hybride, en ligne) | fond des réglages, titre et croix au coin comme « Télécharger une carte », champs en cartes, pas d'Annuler |
+| Détails d'une carte (gestionnaire) | sur une ligne écartée : poubelle rouge seule à gauche, Éditer en contour vert, Activer/Désactiver plein |
 | Menu latéral | fond surfaceContainerLow |
 | Réglages | fond surfaceContainerHigh, cartes surfaceContainerLow (sombre : fond surface, cartes surfaceContainerHigh) |
 | En-têtes de panneau et de réglages | fond des cartes, jamais un aplat de couleur |

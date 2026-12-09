@@ -202,8 +202,8 @@
     <string name="profile_foot">A peu</string>
 
     <!-- Diàlegs -->
-    <string name="dialog_composite_title">Nou mapa base compost</string>
-    <string name="dialog_composite_edit_title">Edita el fons compost</string>
+    <string name="dialog_composite_title">Crea un mapa híbrid</string>
+    <string name="dialog_composite_edit_title">Edita el mapa híbrid</string>
     <string name="dialog_import_into_title">Importa a...</string>
     <string name="dialog_import_track_title">Importa rutes</string>
     <string name="action_select_files">Selecciona fitxers</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Suprimeix el marcador</string>
     <string name="dialog_delete_point_title">Voleu suprimir el marcador?</string>
     <string name="dialog_delete_point_text">Aquest marcador i les seves propietats se suprimiran.</string>
-    <string name="field_composite_name">Nom del compost</string>
+    <string name="field_composite_name">Nom del mapa</string>
     <string name="field_foreground_opacity">Opacitat de la capa de primer pla: %1$d%%</string>
     <string name="label_foreground_layer">Capa de primer pla</string>
     <string name="label_background_layer">Capa de fons</string>
@@ -393,7 +393,7 @@
     <!-- Restabliment -->
     <string name="settings_section_reset">Restabliment</string>
     <string name="action_reset_all_settings">Restableix tots els ajustos</string>
-    <string name="dialog_reset_all_settings_text">Aquesta acció restableix tots els ajustos (idioma, tema, ajustos del mapa...). Es conserven les URL i claus API dels proveïdors, els mapes base compostos creats per l\'usuari i els fitxers MBTiles importats.</string>
+    <string name="dialog_reset_all_settings_text">Aquesta acció restableix tots els ajustos (idioma, tema, ajustos del mapa...). Es conserven les URL i claus API dels proveïdors, els mapes híbrids creats per l\'usuari i els fitxers MBTiles importats.</string>
 
     <!-- Importació/exportació de proveïdors -->
     <string name="dialog_import_providers_title">Vols importar els proveïdors?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Voleu restablir la ruta?</string>
     <string name="planner_reset_confirm_text">S\'esborraran les etapes i la ruta calculada.</string>
     <string name="action_download_map">Baixa el mapa</string>
-    <string name="offline_unavailable">Aquest mapa base no es pot baixar: trieu un mapa en línia (ni compost, ni MBTiles, ni OpenStreetMap).</string>
+    <string name="offline_unavailable">Aquest mapa base no es pot baixar: trieu un mapa en línia (ni híbrid, ni MBTiles, ni OpenStreetMap).</string>
     <string name="dash_speed">Velocitat</string>
     <string name="dash_distance">Distància</string>
     <string name="dash_duration">Durada</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Les tessel·les vistes un cop es guarden per mostrar-les més ràpid, dins del límit configurat. Esborrar-les farà que es tornin a descarregar. Els mapes fora de línia no es toquen.</string>
     <string name="settings_vertical_scale_absolute">Metres per centímetre</string>
     <string name="settings_label_vertical_scale_value">Escala</string>
-    <string name="offline_unavailable_named">El mapa de fons «%1$s» no permet la descàrrega. Tria un mapa en línia: ni compost, ni MBTiles, ni OpenStreetMap.</string>
-    <string name="offline_download_area_info">Descarrega una ZONA RECTANGULAR del mapa de fons mostrat actualment, que enquadres al mapa. Alguns mapes no ho permeten: els compostos, els fitxers MBTiles ja al telèfon i OpenStreetMap, les condicions d\'ús del qual prohibeixen la descàrrega massiva.</string>
+    <string name="offline_unavailable_named">El mapa de fons «%1$s» no permet la descàrrega. Tria un mapa en línia: ni híbrid, ni MBTiles, ni OpenStreetMap.</string>
+    <string name="offline_download_area_info">Descarrega una ZONA RECTANGULAR del mapa de fons mostrat actualment, que enquadres al mapa. Alguns mapes no ho permeten: els híbrids, els fitxers MBTiles ja al telèfon i OpenStreetMap, les condicions d\'ús del qual prohibeixen la descàrrega massiva.</string>
     <string name="about_title">Quant a</string>
     <string name="help_title">Ajuda</string>
     <string name="about_version">Versió %1$s</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Mostra en llista</string>
     <string name="layer_tab_online">En línia</string>
     <string name="layer_tab_offline">Fora de línia</string>
-    <string name="layer_tab_composite">Compost</string>
+    <string name="layer_tab_composite">Híbrid</string>
     <string name="layer_scope_world">Món</string>
     <string name="layer_scope_country">Països</string>
-    <string name="layer_action_create_composite">Crea un mapa compost</string>
+    <string name="layer_action_create_composite">Crea un mapa híbrid</string>
     <string name="layer_offline_empty">Cap mapa fora de línia: importa un fitxer MBTiles o baixa una zona del mapa que es mostra.</string>
-    <string name="layer_composites_empty">Cap mapa compost: crea\'n un per superposar dos mapes de fons.</string>
+    <string name="layer_composites_empty">Cap mapa híbrid: crea\'n un per superposar dos mapes de fons.</string>
     <string name="map_desc_online_world">Mapa en línia. Cobertura mundial.</string>
     <string name="map_desc_online_country">Mapa en línia. Cobertura nacional.</string>
     <string name="map_desc_online_transparent">Mapa en línia transparent. Per posar sobre un mapa de fons.</string>
     <string name="map_desc_offline">Mapa fora de línia. %1$s.</string>
     <string name="map_desc_offline_no_size">Mapa fora de línia.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Mapa compost: %d capa.</item>
-        <item quantity="other">Mapa compost: %d capes.</item>
+        <item quantity="one">Mapa híbrid: %d capa.</item>
+        <item quantity="other">Mapa híbrid: %d capes.</item>
     </plurals>
     <string name="layer_state_enabled">Activat</string>
     <string name="layer_state_disabled">Desactivat</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">Aquest fitxer no és ni una còpia de seguretat de Tunturo ni una llista de mapes. No s\'ha modificat res.</string>
     <string name="basemap_key_missing">El mapa %1$s necessita una clau d\'API, que falta: introduïu-la al seu editor.</string>
     <string name="basemap_key_refused">El servei de %1$s rebutja la clau d\'API (no vàlida, caducada o quota esgotada).</string>
-    <string name="layer_new_online_map">Nou mapa en línia</string>
+    <string name="layer_new_online_map">Afegir un mapa en línia</string>
     <string name="layer_new_map_extent">Extensió</string>
     <string name="layer_new_map_choose_country">Triar un país</string>
     <string name="action_check">Comprovar</string>

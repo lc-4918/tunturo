@@ -59,16 +59,23 @@ object OfflineThumbnails {
     /** Le niveau cherche pour l'apercu d'une carte importee : celui d'une vallee et de ses sentiers. */
     private const val PREVIEW_ZOOM = 13
 
+    /** La miniature de la zone, tiree du fichier (cf. [ensurePreview]). */
+    fun viewFile(ctx: Context, mbtilesFileName: String): File = File(dir(ctx), "${stem(mbtilesFileName)}__view.png")
+
     /**
-     * L'image qui represente une carte hors ligne dans le gestionnaire de couches : l'apercu de son
-     * telechargement s'il existe, sinon une tuile prise au centre du fichier lui-meme - une carte importee
-     * n'a pas d'autre image, et le fichier suffit, sans reseau. Ecrite une fois, relue ensuite.
+     * L'image qui represente une carte hors ligne dans le gestionnaire de couches : sa zone, assemblee a
+     * partir des tuiles du fichier lui-meme, sans reseau et sans cadre (cf. [PreviewMosaic]). L'emprise ne se
+     * dessine que dans la carte agrandie. Une carte telechargee avant cette image la regenere ainsi, et une
+     * carte importee l'obtient de meme. Repli, si le fichier ne dit pas son emprise ou que ses tuiles ne se
+     * lisent pas en image : une tuile prise en son centre. Ecrite une fois, relue ensuite.
      *
      * @return le fichier image, ou null si le fichier ne donne aucune tuile lisible.
      */
     suspend fun ensurePreview(ctx: Context, mbtilesFile: File): File? = withContext(Dispatchers.IO) {
-        val detail = files(ctx, mbtilesFile.name).second
-        if (detail.exists()) return@withContext detail
+        val view = viewFile(ctx, mbtilesFile.name)
+        if (view.exists()) return@withContext view
+        val rendered = runCatching { renderView(mbtilesFile)?.let { save(it, view); view } }.getOrNull()
+        if (rendered != null) return@withContext rendered
         val preview = previewFile(ctx, mbtilesFile.name)
         if (preview.exists()) return@withContext preview
         val bytes = runCatching { centerTile(mbtilesFile) }.getOrNull() ?: return@withContext null
@@ -90,6 +97,45 @@ object OfflineThumbnails {
             }
         }
     }.getOrNull()
+
+    /**
+     * La zone du fichier en une image : les tuiles du niveau choisi par [PreviewMosaic.plan], recadrees sur
+     * l'emprise. Null si l'emprise manque ou si aucune tuile ne se lit en image (tuiles vectorielles).
+     */
+    private fun renderView(mbtilesFile: File): Bitmap? {
+        if (!mbtilesFile.exists()) return null
+        val bbox = bounds(mbtilesFile) ?: return null
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+            mbtilesFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+        )
+        val mosaic = db.use { sqlite ->
+            val zooms = sqlite.rawQuery("SELECT DISTINCT zoom_level FROM tiles", null).use { c ->
+                generateSequence { if (c.moveToNext()) c.getInt(0) else null }.toList()
+            }
+            val plan = PreviewMosaic.plan(bbox, zooms) ?: return null
+            val bitmap = createBitmap(plan.columns * TILE, plan.rows * TILE)
+            val canvas = Canvas(bitmap).apply { drawColor(Color.rgb(0xE8, 0xE8, 0xE8)) }
+            var drawn = 0
+            for (x in plan.xMin..plan.xMax) for (y in plan.yMin..plan.yMax) {
+                val bytes = sqlite.rawQuery(
+                    "SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?",
+                    arrayOf(plan.zoom.toString(), x.toString(), PreviewMosaic.tmsRow(plan.zoom, y).toString()),
+                ).use { c -> if (c.moveToFirst()) c.getBlob(0) else null } ?: continue
+                val tile = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                canvas.drawBitmap(tile, null,
+                    Rect((x - plan.xMin) * TILE, (y - plan.yMin) * TILE, (x - plan.xMin + 1) * TILE, (y - plan.yMin + 1) * TILE), null)
+                tile.recycle()
+                drawn++
+            }
+            if (drawn == 0) { bitmap.recycle(); return null }
+            plan to bitmap
+        }
+        val (plan, bitmap) = mosaic
+        val cropped = Bitmap.createBitmap(bitmap, plan.cropLeft, plan.cropTop,
+            plan.cropRight - plan.cropLeft, plan.cropBottom - plan.cropTop)
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
+    }
 
     /** Une tuile du fichier, au niveau le plus proche de [PREVIEW_ZOOM], la plus proche du centre de l'emprise. */
     internal fun centerTile(mbtilesFile: File): ByteArray? {
@@ -118,6 +164,9 @@ object OfflineThumbnails {
         ctx: Context, provider: ProviderEntity, bbox: Bbox, minZoom: Int, maxZoom: Int, mbtilesFileName: String,
     ) = withContext(Dispatchers.IO) {
         val (locFile, detailFile) = files(ctx, mbtilesFileName)
+        // Un fichier du meme nom a pu etre supprime puis retelecharge : ses miniatures ne valent plus.
+        viewFile(ctx, mbtilesFileName).delete()
+        previewFile(ctx, mbtilesFileName).delete()
         runCatching { renderLocation(bbox)?.let { save(it, locFile) } }
         runCatching { renderDetail(provider, bbox, minZoom, maxZoom)?.let { save(it, detailFile) } }
         Unit

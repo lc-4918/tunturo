@@ -202,8 +202,8 @@
     <string name="profile_foot">A pé</string>
 
     <!-- Diálogos -->
-    <string name="dialog_composite_title">Novo mapa base composto</string>
-    <string name="dialog_composite_edit_title">Editar o fundo composto</string>
+    <string name="dialog_composite_title">Criar um mapa híbrido</string>
+    <string name="dialog_composite_edit_title">Editar o mapa híbrido</string>
     <string name="dialog_import_into_title">Importar para...</string>
     <string name="dialog_import_track_title">Importar percursos</string>
     <string name="action_select_files">Selecionar ficheiros</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Eliminar o marcador</string>
     <string name="dialog_delete_point_title">Eliminar o marcador?</string>
     <string name="dialog_delete_point_text">Este marcador e as suas propriedades serão eliminados.</string>
-    <string name="field_composite_name">Nome do composto</string>
+    <string name="field_composite_name">Nome do mapa</string>
     <string name="field_foreground_opacity">Opacidade da camada de primeiro plano: %1$d%%</string>
     <string name="label_foreground_layer">Camada em primeiro plano</string>
     <string name="label_background_layer">Camada de fundo</string>
@@ -393,7 +393,7 @@
     <!-- Reposição -->
     <string name="settings_section_reset">Reposição</string>
     <string name="action_reset_all_settings">Repor todas as definições</string>
-    <string name="dialog_reset_all_settings_text">Esta ação repõe todas as definições (idioma, tema, definições do mapa...). Os URLs e chaves API dos fornecedores, os mapas base compostos criados pelo utilizador e os ficheiros MBTiles importados são mantidos.</string>
+    <string name="dialog_reset_all_settings_text">Esta ação repõe todas as definições (idioma, tema, definições do mapa...). Os URLs e chaves API dos fornecedores, os mapas híbridos criados pelo utilizador e os ficheiros MBTiles importados são mantidos.</string>
 
     <!-- Importação/exportação de fornecedores -->
     <string name="dialog_import_providers_title">Importar os fornecedores?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Repor a rota?</string>
     <string name="planner_reset_confirm_text">As etapas e a rota calculada serão apagadas.</string>
     <string name="action_download_map">Transferir o mapa</string>
-    <string name="offline_unavailable">Este mapa base não pode ser transferido: escolha um mapa online (nem composto, nem MBTiles, nem OpenStreetMap).</string>
+    <string name="offline_unavailable">Este mapa base não pode ser transferido: escolha um mapa online (nem híbrido, nem MBTiles, nem OpenStreetMap).</string>
     <string name="dash_speed">Velocidade</string>
     <string name="dash_distance">Distância</string>
     <string name="dash_duration">Duração</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Os mosaicos vistos uma vez são guardados para uma apresentação mais rápida, dentro do limite definido. Limpá-los fará com que sejam transferidos de novo. Os mapas offline não são afetados.</string>
     <string name="settings_vertical_scale_absolute">Metros por centímetro</string>
     <string name="settings_label_vertical_scale_value">Escala</string>
-    <string name="offline_unavailable_named">O mapa de fundo «%1$s» não permite a transferência. Escolha um mapa online: nem composto, nem MBTiles, nem OpenStreetMap.</string>
-    <string name="offline_download_area_info">Transfere uma ÁREA RETANGULAR do mapa de fundo atualmente apresentado, que enquadra no mapa. Alguns mapas não o permitem: os compostos, os ficheiros MBTiles já no telemóvel e o OpenStreetMap, cujas condições de utilização proíbem a transferência em massa.</string>
+    <string name="offline_unavailable_named">O mapa de fundo «%1$s» não permite a transferência. Escolha um mapa online: nem híbrido, nem MBTiles, nem OpenStreetMap.</string>
+    <string name="offline_download_area_info">Transfere uma ÁREA RETANGULAR do mapa de fundo atualmente apresentado, que enquadra no mapa. Alguns mapas não o permitem: os híbridos, os ficheiros MBTiles já no telemóvel e o OpenStreetMap, cujas condições de utilização proíbem a transferência em massa.</string>
     <string name="about_title">Acerca de</string>
     <string name="help_title">Ajuda</string>
     <string name="about_version">Versão %1$s</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Mostrar em lista</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
-    <string name="layer_tab_composite">Composto</string>
+    <string name="layer_tab_composite">Híbrido</string>
     <string name="layer_scope_world">Mundo</string>
     <string name="layer_scope_country">Países</string>
-    <string name="layer_action_create_composite">Criar um mapa composto</string>
+    <string name="layer_action_create_composite">Criar um mapa híbrido</string>
     <string name="layer_offline_empty">Nenhum mapa offline: importe um ficheiro MBTiles ou transfira uma zona do mapa apresentado.</string>
-    <string name="layer_composites_empty">Nenhum mapa composto: crie um para sobrepor dois mapas de fundo.</string>
+    <string name="layer_composites_empty">Nenhum mapa híbrido: crie um para sobrepor dois mapas de fundo.</string>
     <string name="map_desc_online_world">Mapa online. Cobertura mundial.</string>
     <string name="map_desc_online_country">Mapa online. Cobertura nacional.</string>
     <string name="map_desc_online_transparent">Mapa online transparente. Para sobrepor a um mapa de fundo.</string>
     <string name="map_desc_offline">Mapa offline. %1$s.</string>
     <string name="map_desc_offline_no_size">Mapa offline.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Mapa composto: %d camada.</item>
-        <item quantity="other">Mapa composto: %d camadas.</item>
+        <item quantity="one">Mapa híbrido: %d camada.</item>
+        <item quantity="other">Mapa híbrido: %d camadas.</item>
     </plurals>
     <string name="layer_state_enabled">Ativado</string>
     <string name="layer_state_disabled">Desativado</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">Este ficheiro não é uma cópia de segurança do Tunturo nem uma lista de mapas. Nada foi alterado.</string>
     <string name="basemap_key_missing">O mapa %1$s precisa de uma chave de API, que falta: introduza-a no seu editor.</string>
     <string name="basemap_key_refused">O serviço de %1$s recusa a chave de API (inválida, expirada ou quota esgotada).</string>
-    <string name="layer_new_online_map">Novo mapa online</string>
+    <string name="layer_new_online_map">Adicionar um mapa online</string>
     <string name="layer_new_map_extent">Extensão</string>
     <string name="layer_new_map_choose_country">Escolher um país</string>
     <string name="action_check">Verificar</string>

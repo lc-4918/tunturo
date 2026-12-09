@@ -202,8 +202,8 @@
     <string name="profile_foot">Zu Fuß</string>
 
     <!-- Dialoge -->
-    <string name="dialog_composite_title">Neue kombinierte Kartengrundlage</string>
-    <string name="dialog_composite_edit_title">Kombinierte Karte bearbeiten</string>
+    <string name="dialog_composite_title">Hybridkarte erstellen</string>
+    <string name="dialog_composite_edit_title">Hybridkarte bearbeiten</string>
     <string name="dialog_import_into_title">Importieren nach...</string>
     <string name="dialog_import_track_title">Routen importieren</string>
     <string name="action_select_files">Dateien auswählen</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Markierung löschen</string>
     <string name="dialog_delete_point_title">Markierung löschen?</string>
     <string name="dialog_delete_point_text">Diese Markierung und ihre Eigenschaften werden gelöscht.</string>
-    <string name="field_composite_name">Name der Kombination</string>
+    <string name="field_composite_name">Name der Karte</string>
     <string name="field_foreground_opacity">Deckkraft der Vordergrundebene: %1$d%%</string>
     <string name="label_foreground_layer">Vordergrundebene</string>
     <string name="label_background_layer">Hintergrundebene</string>
@@ -393,7 +393,7 @@
     <!-- Zurücksetzen -->
     <string name="settings_section_reset">Zurücksetzen</string>
     <string name="action_reset_all_settings">Alle Einstellungen zurücksetzen</string>
-    <string name="dialog_reset_all_settings_text">Dadurch werden alle Einstellungen zurückgesetzt (Sprache, Design, Karteneinstellungen ...). URLs und API-Schlüssel der Anbieter, vom Nutzer erstellte zusammengesetzte Kartengrundlagen und importierte MBTiles-Dateien bleiben erhalten.</string>
+    <string name="dialog_reset_all_settings_text">Dadurch werden alle Einstellungen zurückgesetzt (Sprache, Design, Karteneinstellungen ...). URLs und API-Schlüssel der Anbieter, vom Nutzer erstellte Hybridkarten und importierte MBTiles-Dateien bleiben erhalten.</string>
 
     <!-- Import/Export von Anbietern -->
     <string name="dialog_import_providers_title">Anbieter importieren?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Route zurücksetzen?</string>
     <string name="planner_reset_confirm_text">Die Etappen und die berechnete Route werden gelöscht.</string>
     <string name="action_download_map">Karte herunterladen</string>
-    <string name="offline_unavailable">Diese Basiskarte lässt sich nicht herunterladen: Wähle eine Online-Karte (kein Komposit, kein MBTiles, nicht OpenStreetMap).</string>
+    <string name="offline_unavailable">Diese Basiskarte lässt sich nicht herunterladen: Wähle eine Online-Karte (keine Hybridkarte, kein MBTiles, nicht OpenStreetMap).</string>
     <string name="dash_speed">Tempo</string>
     <string name="dash_distance">Strecke</string>
     <string name="dash_duration">Dauer</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Einmal gesehene Kacheln werden im eingestellten Rahmen für eine schnellere Anzeige behalten. Beim Leeren werden sie erneut heruntergeladen. Offline-Karten sind nicht betroffen.</string>
     <string name="settings_vertical_scale_absolute">Meter pro Zentimeter</string>
     <string name="settings_label_vertical_scale_value">Maßstab</string>
-    <string name="offline_unavailable_named">Die Hintergrundkarte „%1$s“ erlaubt kein Herunterladen. Wählen Sie eine Online-Karte: weder Komposit, noch MBTiles, noch OpenStreetMap.</string>
-    <string name="offline_download_area_info">Lädt einen RECHTECKIGEN BEREICH der aktuell angezeigten Hintergrundkarte herunter, den Sie auf der Karte aufziehen. Manche Karten erlauben das nicht: Komposite, bereits auf dem Telefon liegende MBTiles-Dateien und OpenStreetMap, dessen Nutzungsbedingungen Massen-Downloads untersagen.</string>
+    <string name="offline_unavailable_named">Die Hintergrundkarte „%1$s“ erlaubt kein Herunterladen. Wählen Sie eine Online-Karte: weder Hybridkarte, noch MBTiles, noch OpenStreetMap.</string>
+    <string name="offline_download_area_info">Lädt einen RECHTECKIGEN BEREICH der aktuell angezeigten Hintergrundkarte herunter, den Sie auf der Karte aufziehen. Manche Karten erlauben das nicht: Hybridkarten, bereits auf dem Telefon liegende MBTiles-Dateien und OpenStreetMap, dessen Nutzungsbedingungen Massen-Downloads untersagen.</string>
     <string name="about_title">Über</string>
     <string name="help_title">Hilfe</string>
     <string name="about_version">Version %1$s</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Als Liste anzeigen</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
-    <string name="layer_tab_composite">Kombiniert</string>
+    <string name="layer_tab_composite">Hybrid</string>
     <string name="layer_scope_world">Welt</string>
     <string name="layer_scope_country">Länder</string>
-    <string name="layer_action_create_composite">Kombinierte Karte erstellen</string>
+    <string name="layer_action_create_composite">Hybridkarte erstellen</string>
     <string name="layer_offline_empty">Keine Offline-Karten: Importieren Sie eine MBTiles-Datei oder laden Sie einen Bereich der angezeigten Karte herunter.</string>
-    <string name="layer_composites_empty">Keine kombinierten Karten: Erstellen Sie eine, um zwei Hintergrundkarten zu überlagern.</string>
+    <string name="layer_composites_empty">Keine Hybridkarten: Erstellen Sie eine, um zwei Hintergrundkarten zu überlagern.</string>
     <string name="map_desc_online_world">Online-Karte. Weltweite Abdeckung.</string>
     <string name="map_desc_online_country">Online-Karte. Landesweite Abdeckung.</string>
     <string name="map_desc_online_transparent">Transparente Online-Karte. Zum Überlagern einer Hintergrundkarte.</string>
     <string name="map_desc_offline">Offline-Karte. %1$s.</string>
     <string name="map_desc_offline_no_size">Offline-Karte.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Kombinierte Karte: %d Ebene.</item>
-        <item quantity="other">Kombinierte Karte: %d Ebenen.</item>
+        <item quantity="one">Hybridkarte: %d Ebene.</item>
+        <item quantity="other">Hybridkarte: %d Ebenen.</item>
     </plurals>
     <string name="layer_state_enabled">Aktiviert</string>
     <string name="layer_state_disabled">Deaktiviert</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">Diese Datei ist weder eine Tunturo-Sicherung noch eine Kartenliste. Es wurde nichts geändert.</string>
     <string name="basemap_key_missing">Die Karte %1$s braucht einen API-Schlüssel, der fehlt: tragen Sie ihn in ihrem Editor ein.</string>
     <string name="basemap_key_refused">Der Dienst von %1$s lehnt den API-Schlüssel ab (ungültig, abgelaufen oder Kontingent erschöpft).</string>
-    <string name="layer_new_online_map">Neue Online-Karte</string>
+    <string name="layer_new_online_map">Online-Karte hinzufügen</string>
     <string name="layer_new_map_extent">Ausdehnung</string>
     <string name="layer_new_map_choose_country">Land wählen</string>
     <string name="action_check">Prüfen</string>

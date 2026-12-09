@@ -3,6 +3,7 @@ package com.tunturo.app.ui.components.layermanager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.tunturo.app.R
 import com.tunturo.app.data.db.ProviderEntity
+import com.tunturo.app.ui.settings.SettingsPopupTags
 import com.tunturo.app.ui.routes.TestTunturoApp
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -35,6 +38,7 @@ class NewOnlineMapDialogUiTest {
     private val checked = mutableListOf<ProviderEntity>()
     private var checkAnswer = true
     private var pendingCheck: CompletableDeferred<Boolean>? = null
+    private var dismissed = 0
 
     private fun dialog(initialCountry: Boolean = false) {
         compose.setContent {
@@ -42,7 +46,7 @@ class NewOnlineMapDialogUiTest {
                 NewOnlineMapDialog(
                     providers = listOf(ProviderEntity("osm", "OSM", "Monde", "XYZ", "https://osm", sortOrder = 4)),
                     initialCountry = initialCountry,
-                    onSave = { saved += it }, onDismiss = {},
+                    onSave = { saved += it }, onDismiss = { dismissed++ },
                     check = { checked += it; pendingCheck?.await() ?: checkAnswer },
                 )
             }
@@ -79,6 +83,16 @@ class NewOnlineMapDialogUiTest {
         assertEquals(false, map.builtin)
         assertEquals(5, map.sortOrder)
         assertNull(map.countryCode)
+    }
+
+    @Test fun `la fenetre s'intitule comme le bouton qui l'ouvre et se ferme par sa croix`() {
+        dialog()
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.onNodeWithTag(SettingsPopupTags.Title).assertTextEquals(context.getString(R.string.layer_add_online_map))
+        assertEquals("Ajouter une carte en ligne", context.getString(R.string.layer_new_online_map))
+        click(SettingsPopupTags.Close)
+        assertEquals(1, dismissed)
+        assertTrue(saved.isEmpty())
     }
 
     @Test fun `le curseur des zooms s'ouvre en bulle sur la fourchette`() {

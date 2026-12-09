@@ -138,6 +138,14 @@ private const val StepDragDelayMs = 250L
 /** Combien de temps au plus une pastille deposee reste tenue en place, en ms (cf. holdDroppedStep). */
 private const val DroppedHoldMs = 3_000L
 
+/** La source et les couches de l'emprise d'une carte hors ligne (cf. MapController.setFootprint). */
+private const val FOOTPRINT_SOURCE = "offline-footprint-src"
+private const val FOOTPRINT_FILL = "offline-footprint-fill"
+private const val FOOTPRINT_LINE = "offline-footprint-line"
+
+/** Le voile de l'emprise : bien plus leger que celui des anciennes miniatures (0,5 a 0,63), la carte se lit dessous. */
+internal const val FOOTPRINT_FILL_OPACITY = 0.08f
+
 class MapController {
     var map: MapLibreMap? = null
     var style: Style? = null
@@ -1083,6 +1091,25 @@ class MapController {
             zoneSrc.setGeoJson(zone)
             s.getSourceAs<GeoJsonSource>("corridor-src")?.setGeoJson(ligne)
         }
+    }
+
+    /**
+     * L'emprise d'une carte hors ligne, dans sa carte agrandie : un cadre rouge et un voile rouge leger, qui
+     * laisse lire la carte dessous. Null efface.
+     */
+    fun setFootprint(bbox: com.tunturo.app.map.offline.Bbox?) {
+        val s = style ?: return
+        val geojson = bbox?.let { b ->
+            val ring = "[[${b.west},${b.south}],[${b.east},${b.south}],[${b.east},${b.north}],[${b.west},${b.north}],[${b.west},${b.south}]]"
+            """{"type":"Feature","geometry":{"type":"Polygon","coordinates":[$ring]},"properties":{}}"""
+        } ?: emptyFc()
+        val source = s.getSourceAs<GeoJsonSource>(FOOTPRINT_SOURCE)
+        if (source != null) { source.setGeoJson(geojson); return }
+        s.addSource(GeoJsonSource(FOOTPRINT_SOURCE, geojson))
+        addLayerSafe(FillLayer(FOOTPRINT_FILL, FOOTPRINT_SOURCE).withProperties(
+            PropertyFactory.fillColor(BBOX_RED), PropertyFactory.fillOpacity(FOOTPRINT_FILL_OPACITY)))
+        addLayerSafe(LineLayer(FOOTPRINT_LINE, FOOTPRINT_SOURCE).withProperties(
+            PropertyFactory.lineColor(BBOX_RED), PropertyFactory.lineWidth(2.5f)))
     }
 
     /** Coins posés pendant le tracé de la bbox hors-ligne : rendus en croix "viseur" (pas les épingles

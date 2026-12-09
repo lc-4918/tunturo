@@ -202,8 +202,8 @@
     <string name="profile_foot">A piedi</string>
 
     <!-- Finestre di dialogo -->
-    <string name="dialog_composite_title">Nuova mappa di base composita</string>
-    <string name="dialog_composite_edit_title">Modificare lo sfondo composito</string>
+    <string name="dialog_composite_title">Crea una mappa ibrida</string>
+    <string name="dialog_composite_edit_title">Modifica la mappa ibrida</string>
     <string name="dialog_import_into_title">Importa in...</string>
     <string name="dialog_import_track_title">Importa percorsi</string>
     <string name="action_select_files">Seleziona file</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Elimina l\'indicatore</string>
     <string name="dialog_delete_point_title">Eliminare l\'indicatore?</string>
     <string name="dialog_delete_point_text">Questo indicatore e le sue proprietà saranno eliminati.</string>
-    <string name="field_composite_name">Nome del composito</string>
+    <string name="field_composite_name">Nome della mappa</string>
     <string name="field_foreground_opacity">Opacità del livello in primo piano: %1$d%%</string>
     <string name="label_foreground_layer">Livello in primo piano</string>
     <string name="label_background_layer">Livello di sfondo</string>
@@ -393,7 +393,7 @@
     <!-- Ripristino -->
     <string name="settings_section_reset">Ripristino</string>
     <string name="action_reset_all_settings">Ripristina tutte le impostazioni</string>
-    <string name="dialog_reset_all_settings_text">Questa azione ripristina tutte le impostazioni (lingua, tema, impostazioni della mappa...). URL e chiavi API dei fornitori, le mappe di base composite create dall\'utente e i file MBTiles importati vengono conservati.</string>
+    <string name="dialog_reset_all_settings_text">Questa azione ripristina tutte le impostazioni (lingua, tema, impostazioni della mappa...). URL e chiavi API dei fornitori, le mappe ibride create dall\'utente e i file MBTiles importati vengono conservati.</string>
 
     <!-- Importazione/esportazione dei fornitori -->
     <string name="dialog_import_providers_title">Importare i fornitori?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Reimpostare il percorso?</string>
     <string name="planner_reset_confirm_text">Le tappe e il percorso calcolato saranno cancellati.</string>
     <string name="action_download_map">Scarica la mappa</string>
-    <string name="offline_unavailable">Questa mappa di base non si può scaricare: scegli una mappa online (né composita, né MBTiles, né OpenStreetMap).</string>
+    <string name="offline_unavailable">Questa mappa di base non si può scaricare: scegli una mappa online (né ibrida, né MBTiles, né OpenStreetMap).</string>
     <string name="dash_speed">Velocità</string>
     <string name="dash_distance">Distanza</string>
     <string name="dash_duration">Durata</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Le tessere viste una volta sono conservate per una visualizzazione più rapida, entro il limite impostato. Svuotarle le farà riscaricare. Le mappe offline non sono toccate.</string>
     <string name="settings_vertical_scale_absolute">Metri per centimetro</string>
     <string name="settings_label_vertical_scale_value">Scala</string>
-    <string name="offline_unavailable_named">La mappa di base «%1$s» non consente il download. Scegli una mappa online: né composita, né MBTiles, né OpenStreetMap.</string>
-    <string name="offline_download_area_info">Scarica un\'AREA RETTANGOLARE della mappa di base attualmente visualizzata, che inquadri sulla mappa. Alcune mappe non lo consentono: le composite, i file MBTiles già sul telefono e OpenStreetMap, le cui condizioni d\'uso vietano il download di massa.</string>
+    <string name="offline_unavailable_named">La mappa di base «%1$s» non consente il download. Scegli una mappa online: né ibrida, né MBTiles, né OpenStreetMap.</string>
+    <string name="offline_download_area_info">Scarica un\'AREA RETTANGOLARE della mappa di base attualmente visualizzata, che inquadri sulla mappa. Alcune mappe non lo consentono: le ibride, i file MBTiles già sul telefono e OpenStreetMap, le cui condizioni d\'uso vietano il download di massa.</string>
     <string name="about_title">Informazioni</string>
     <string name="help_title">Guida</string>
     <string name="about_version">Versione %1$s</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Mostra in elenco</string>
     <string name="layer_tab_online">Online</string>
     <string name="layer_tab_offline">Offline</string>
-    <string name="layer_tab_composite">Composita</string>
+    <string name="layer_tab_composite">Ibrida</string>
     <string name="layer_scope_world">Mondo</string>
     <string name="layer_scope_country">Paesi</string>
-    <string name="layer_action_create_composite">Crea una mappa composita</string>
+    <string name="layer_action_create_composite">Crea una mappa ibrida</string>
     <string name="layer_offline_empty">Nessuna mappa offline: importa un file MBTiles o scarica una zona della mappa visualizzata.</string>
-    <string name="layer_composites_empty">Nessuna mappa composita: creane una per sovrapporre due mappe di base.</string>
+    <string name="layer_composites_empty">Nessuna mappa ibrida: creane una per sovrapporre due mappe di base.</string>
     <string name="map_desc_online_world">Mappa online. Copertura mondiale.</string>
     <string name="map_desc_online_country">Mappa online. Copertura nazionale.</string>
     <string name="map_desc_online_transparent">Mappa online trasparente. Da sovrapporre a una mappa di base.</string>
     <string name="map_desc_offline">Mappa offline. %1$s.</string>
     <string name="map_desc_offline_no_size">Mappa offline.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Mappa composita: %d livello.</item>
-        <item quantity="other">Mappa composita: %d livelli.</item>
+        <item quantity="one">Mappa ibrida: %d livello.</item>
+        <item quantity="other">Mappa ibrida: %d livelli.</item>
     </plurals>
     <string name="layer_state_enabled">Attivata</string>
     <string name="layer_state_disabled">Disattivata</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">Questo file non è né un backup di Tunturo né un elenco di mappe. Non è stato modificato nulla.</string>
     <string name="basemap_key_missing">La mappa %1$s richiede una chiave API, che manca: inseriscila nel suo editor.</string>
     <string name="basemap_key_refused">Il servizio di %1$s rifiuta la chiave API (non valida, scaduta o quota esaurita).</string>
-    <string name="layer_new_online_map">Nuova mappa online</string>
+    <string name="layer_new_online_map">Aggiungi una mappa online</string>
     <string name="layer_new_map_extent">Estensione</string>
     <string name="layer_new_map_choose_country">Scegli un paese</string>
     <string name="action_check">Verifica</string>

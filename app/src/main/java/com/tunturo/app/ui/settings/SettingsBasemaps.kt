@@ -108,58 +108,61 @@ internal fun ProvidersImportDialog(vm: SettingsViewModel) {
     var fgId by remember { mutableStateOf(existing?.foregroundProviderId ?: providers.firstOrNull()?.id ?: "") }
     var bgId by remember { mutableStateOf(existing?.backgroundProviderId ?: bgSelectable.firstOrNull()?.id ?: "") }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // Meme fond et memes cartes que l'ecran des reglages (cf. la popup des fournisseurs).
-        Surface(
-            // Hauteur libre, bornee a ce que l'ecran offre : la popup ne porte que quatre champs, lui
-            // en reserver 80 % laissait un grand vide sous le dernier.
-            modifier = Modifier.fillMaxWidth(0.86f).heightIn(max = 620.dp),
-            shape = MaterialTheme.shapes.extraLarge, color = settingsPalette.screen,
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp).verticalScroll(rememberScrollState())) {
-                Text(stringResource(if (existing == null) R.string.dialog_composite_title
-                    else R.string.dialog_composite_edit_title), style = MaterialTheme.typography.titleLarge,
-                    color = settingsPalette.label)
-                Spacer(Modifier.height(10.dp))
-                SettingsCard {
-                    FieldRow(stringResource(R.string.field_composite_name)) {
-                        SettingsTextField(name, "") { name = it }
-                    }
-                    RowDivider()
-                    SliderRow(
-                        stringResource(R.string.settings_label_opacity), "$opacityPct %",
-                        fractionOf(opacityPct, 0, 100),
-                        { opacityPct = valueOf(it, 0, 100) },
-                    )
-                    RowDivider()
-                    // Les deux couches suivent les deux premiers reglages, dans la meme carte et sous la
-                    // meme legende : ce sont quatre champs d'un meme objet, non deux paires a rapprocher.
-                    FieldRow(stringResource(R.string.label_foreground_layer), Icons.Filled.FlipToFront) {
-                        LayerSelect(providers, fgId) { fgId = it }
-                    }
-                    RowDivider()
-                    FieldRow(stringResource(R.string.label_background_layer), Icons.Filled.FlipToBack) {
-                        LayerSelect(bgSelectable, bgId) { bgId = it }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = {
-                        if (name.isNotBlank() && fgId.isNotBlank() && bgId.isNotBlank()) {
-                            onSave(CompositeEntity(
-                                id = existing?.id ?: 0, name = name,
-                                backgroundProviderId = bgId, foregroundProviderId = fgId,
-                                foregroundOpacity = opacityPct / 100f, enabled = existing?.enabled ?: true,
-                                sortOrder = existing?.sortOrder ?: CompositeSortOrder, folderId = existing?.folderId,
-                            ))
-                        }
-                    }) { Text(stringResource(R.string.action_save)) }
-                }
+    val canSave = name.isNotBlank() && fgId.isNotBlank() && bgId.isNotBlank()
+    // La fenetre commune des creations de carte (cf. SettingsPopup) : titre, croix, cartes de champs, et
+    // l'enregistrement seul en bouton plein.
+    SettingsPopup(
+        title = stringResource(if (existing == null) R.string.dialog_composite_title else R.string.dialog_composite_edit_title),
+        onDismiss = onDismiss,
+        modifier = Modifier.testTag(CompositeEditorTags.Dialog),
+        actions = {
+            Spacer(Modifier.weight(1f))
+            Button(
+                enabled = canSave,
+                onClick = {
+                    onSave(CompositeEntity(
+                        id = existing?.id ?: 0, name = name,
+                        backgroundProviderId = bgId, foregroundProviderId = fgId,
+                        foregroundOpacity = opacityPct / 100f, enabled = existing?.enabled ?: true,
+                        sortOrder = existing?.sortOrder ?: CompositeSortOrder, folderId = existing?.folderId,
+                    ))
+                },
+                modifier = Modifier.testTag(CompositeEditorTags.Save),
+            ) { Text(stringResource(R.string.action_save)) }
+        },
+    ) {
+        SettingsCard {
+            FieldRow(stringResource(R.string.field_composite_name)) {
+                SettingsTextField(name, "") { name = it }
+            }
+            RowDivider()
+            // Reglee une fois : la valeur au bout de la ligne, et le curseur dans une bulle d'un appui sur
+            // elle, comme les curseurs des reglages.
+            BubbleValueRow(
+                stringResource(R.string.settings_label_opacity), "$opacityPct %",
+                fractionOf(opacityPct, 0, 100),
+                { opacityPct = valueOf(it, 0, 100) },
+                tag = CompositeEditorTags.Opacity,
+            )
+            RowDivider()
+            // Les deux couches suivent les deux premiers reglages, dans la meme carte et sous la
+            // meme legende : ce sont quatre champs d'un meme objet, non deux paires a rapprocher.
+            FieldRow(stringResource(R.string.label_foreground_layer), Icons.Filled.FlipToFront) {
+                LayerSelect(providers, fgId) { fgId = it }
+            }
+            RowDivider()
+            FieldRow(stringResource(R.string.label_background_layer), Icons.Filled.FlipToBack) {
+                LayerSelect(bgSelectable, bgId) { bgId = it }
             }
         }
     }
+}
+
+/** Les etiquettes de test de [CompositeEditorDialog]. */
+internal object CompositeEditorTags {
+    const val Dialog = "composite_editor"
+    const val Opacity = "composite_opacity"
+    const val Save = "composite_save"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

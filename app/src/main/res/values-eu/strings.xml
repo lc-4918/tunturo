@@ -202,8 +202,8 @@
     <string name="profile_foot">Oinez</string>
 
     <!-- Elkarrizketa-koadroak -->
-    <string name="dialog_composite_title">Oinarrizko mapa konposatu berria</string>
-    <string name="dialog_composite_edit_title">Editatu oinarri-mapa konposatua</string>
+    <string name="dialog_composite_title">Sortu mapa hibrido bat</string>
+    <string name="dialog_composite_edit_title">Editatu mapa hibridoa</string>
     <string name="dialog_import_into_title">Inportatu hemen...</string>
     <string name="dialog_import_track_title">Inportatu ibilbideak</string>
     <string name="action_select_files">Hautatu fitxategiak</string>
@@ -375,7 +375,7 @@
     <string name="action_delete_point">Ezabatu markatzailea</string>
     <string name="dialog_delete_point_title">Markatzailea ezabatu?</string>
     <string name="dialog_delete_point_text">Markatzaile hau eta bere propietateak ezabatuko dira.</string>
-    <string name="field_composite_name">Konposatuaren izena</string>
+    <string name="field_composite_name">Maparen izena</string>
     <string name="field_foreground_opacity">Aurreko planoko geruzaren opakutasuna: %1$d%%</string>
     <string name="label_foreground_layer">Aurreko planoko geruza</string>
     <string name="label_background_layer">Atzeko planoko geruza</string>
@@ -393,7 +393,7 @@
     <!-- Berrezarpena -->
     <string name="settings_section_reset">Berrezarpena</string>
     <string name="action_reset_all_settings">Berrezarri ezarpen guztiak</string>
-    <string name="dialog_reset_all_settings_text">Ekintza honek ezarpen guztiak berrezartzen ditu (hizkuntza, gaia, maparen ezarpenak...). Hornitzaileen URLak eta API gakoak, erabiltzaileak sortutako oinarrizko mapa konposatuak eta inportatutako MBTiles fitxategiak mantendu egingo dira.</string>
+    <string name="dialog_reset_all_settings_text">Ekintza honek ezarpen guztiak berrezartzen ditu (hizkuntza, gaia, maparen ezarpenak...). Hornitzaileen URLak eta API gakoak, erabiltzaileak sortutako mapa hibridoak eta inportatutako MBTiles fitxategiak mantendu egingo dira.</string>
 
     <!-- Hornitzaileen inportazioa/esportazioa -->
     <string name="dialog_import_providers_title">Hornitzaileak inportatu?</string>
@@ -679,7 +679,7 @@
     <string name="planner_reset_confirm_title">Ibilbidea berrezarri?</string>
     <string name="planner_reset_confirm_text">Etapak eta kalkulatutako ibilbidea ezabatuko dira.</string>
     <string name="action_download_map">Deskargatu mapa</string>
-    <string name="offline_unavailable">Oinarri-mapa hau ezin da deskargatu: aukeratu lineako mapa bat (ez konposatua, ez MBTiles, ez OpenStreetMap).</string>
+    <string name="offline_unavailable">Oinarri-mapa hau ezin da deskargatu: aukeratu lineako mapa bat (ez hibridoa, ez MBTiles, ez OpenStreetMap).</string>
     <string name="dash_speed">Abiadura</string>
     <string name="dash_distance">Distantzia</string>
     <string name="dash_duration">Iraupena</string>
@@ -722,8 +722,8 @@
     <string name="settings_map_cache_hint">Behin ikusitako lauzak azkarrago erakusteko gordetzen dira, ezarritako mugaren barruan. Ezabatzeak berriro deskargatzea eragingo du. Lineaz kanpoko mapak ez dira ukitzen.</string>
     <string name="settings_vertical_scale_absolute">Zentimetroko metroak</string>
     <string name="settings_label_vertical_scale_value">Eskala</string>
-    <string name="offline_unavailable_named">«%1$s» oinarri-mapak ez du deskargatzea baimentzen. Aukeratu lineako mapa bat: ez konposatua, ez MBTiles, ez OpenStreetMap.</string>
-    <string name="offline_download_area_info">Une ikusgai dagoen oinarri-maparen AREA LAUKIZUZENA deskargatzen du, mapan enkoadratzen duzuna. Mapa batzuek ez dute baimentzen: konposatuek, telefonoan dauden MBTiles fitxategiek eta OpenStreetMap-ek, zeinen erabilera-baldintzek masiboki deskargatzea debekatzen duten.</string>
+    <string name="offline_unavailable_named">«%1$s» oinarri-mapak ez du deskargatzea baimentzen. Aukeratu lineako mapa bat: ez hibridoa, ez MBTiles, ez OpenStreetMap.</string>
+    <string name="offline_download_area_info">Une ikusgai dagoen oinarri-maparen AREA LAUKIZUZENA deskargatzen du, mapan enkoadratzen duzuna. Mapa batzuek ez dute baimentzen: mapa hibridoek, telefonoan dauden MBTiles fitxategiek eta OpenStreetMap-ek, zeinen erabilera-baldintzek masiboki deskargatzea debekatzen duten.</string>
     <string name="about_title">Honi buruz</string>
     <string name="help_title">Laguntza</string>
     <string name="about_version">%1$s bertsioa</string>
@@ -848,20 +848,20 @@
     <string name="layer_manager_show_list">Zerrenda gisa erakutsi</string>
     <string name="layer_tab_online">Linean</string>
     <string name="layer_tab_offline">Lineaz kanpo</string>
-    <string name="layer_tab_composite">Konposatua</string>
+    <string name="layer_tab_composite">Hibridoa</string>
     <string name="layer_scope_world">Mundua</string>
     <string name="layer_scope_country">Herrialdeak</string>
-    <string name="layer_action_create_composite">Sortu mapa konposatu bat</string>
+    <string name="layer_action_create_composite">Sortu mapa hibrido bat</string>
     <string name="layer_offline_empty">Ez dago lineaz kanpoko maparik: inportatu MBTiles fitxategi bat, edo deskargatu bistaratutako maparen eremu bat.</string>
-    <string name="layer_composites_empty">Ez dago mapa konposaturik: sortu bat oinarrizko bi mapa gainjartzeko.</string>
+    <string name="layer_composites_empty">Ez dago mapa hibridorik: sortu bat oinarrizko bi mapa gainjartzeko.</string>
     <string name="map_desc_online_world">Lineako mapa. Mundu osoko estaldura.</string>
     <string name="map_desc_online_country">Lineako mapa. Estaldura nazionala.</string>
     <string name="map_desc_online_transparent">Lineako mapa gardena. Oinarrizko mapa baten gainean jartzeko.</string>
     <string name="map_desc_offline">Lineaz kanpoko mapa. %1$s.</string>
     <string name="map_desc_offline_no_size">Lineaz kanpoko mapa.</string>
     <plurals name="map_desc_composite">
-        <item quantity="one">Mapa konposatua: geruza %d.</item>
-        <item quantity="other">Mapa konposatua: %d geruza.</item>
+        <item quantity="one">Mapa hibridoa: geruza %d.</item>
+        <item quantity="other">Mapa hibridoa: %d geruza.</item>
     </plurals>
     <string name="layer_state_enabled">Aktibatuta</string>
     <string name="layer_state_disabled">Desaktibatuta</string>
@@ -873,7 +873,7 @@
     <string name="backup_not_recognized">Fitxategi hau ez da Tunturoren babeskopia bat, ezta mapen zerrenda bat ere. Ez da ezer aldatu.</string>
     <string name="basemap_key_missing">%1$s mapak API gakoa behar du, eta falta da: idatzi bere editorean.</string>
     <string name="basemap_key_refused">%1$s zerbitzuak API gakoa baztertzen du (baliogabea, iraungia edo kuota agortua).</string>
-    <string name="layer_new_online_map">Lineako mapa berria</string>
+    <string name="layer_new_online_map">Lineako mapa bat gehitu</string>
     <string name="layer_new_map_extent">Hedadura</string>
     <string name="layer_new_map_choose_country">Herrialde bat aukeratu</string>
     <string name="action_check">Egiaztatu</string>

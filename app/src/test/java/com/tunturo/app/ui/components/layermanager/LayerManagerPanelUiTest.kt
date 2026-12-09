@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -410,6 +412,46 @@ class LayerManagerPanelUiTest {
         CatalogTab.entries.forEach { compose.onNodeWithTag(LayerManagerTags.tabLabel(it), useUnmergedTree = true).assertIsDisplayed() }
     }
 
+    /** Dans les details d'une carte hybride : la poubelle seule a gauche, puis Editer et Desactiver, sur une ligne. */
+    @Test fun `les details rangent la poubelle a gauche, puis editer et desactiver`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.onNodeWithTag("layer_title_composite:7", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val delete = bounds("layer_details_delete")
+        val edit = bounds("layer_details_edit")
+        val toggle = bounds("layer_details_toggle")
+        assertTrue("poubelle a gauche", delete.right <= edit.left)
+        assertTrue("editer avant desactiver", edit.right <= toggle.left)
+        assertEquals("une seule ligne", delete.center.y, toggle.center.y, 1f)
+        // La poubelle n'est qu'une icone : pas de texte "Supprimer".
+        assertTrue(compose.onAllNodesWithText(string(R.string.action_delete)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("layer_details_delete").assertContentDescriptionEquals(string(R.string.action_delete))
+    }
+
+    /** L'onglet actif porte un fond, exactement sur sa case (l'etendue de son onde), et lui seul. */
+    @Test fun `l'onglet actif a un fond qui couvre toute sa case`() {
+        panel()
+        openCatalog()
+        fun activeFillBounds() = shownNodes(LayerManagerTags.ActiveTabFill).single().boundsInRoot
+        val onlineTab = compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.ONLINE)).fetchSemanticsNode().boundsInRoot
+        assertEquals(onlineTab, activeFillBounds())
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        val hybridTab = compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).fetchSemanticsNode().boundsInRoot
+        assertEquals(hybridTab, activeFillBounds())
+    }
+
+    @Test fun `les cartes composites s'appellent hybrides`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES))
+            .assert(androidx.compose.ui.test.hasText("Hybride", substring = false))
+        assertEquals("Créer une carte hybride", string(R.string.layer_action_create_composite))
+    }
+
     @Test fun `le message d'une page vide s'affiche a faible opacite`() {
         settings = settings.copy(opacityPct = 20)
         panel()
@@ -531,7 +573,8 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag("layer_details_edit").performClick()
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText(string(R.string.dialog_composite_edit_title)).fetchSemanticsNodes().isNotEmpty())
-        compose.onNodeWithText(string(R.string.action_cancel)).performClick()
+        // La croix ferme la fenetre, a la place d'Annuler.
+        compose.onNodeWithTag(com.tunturo.app.ui.settings.SettingsPopupTags.Close).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("layer_title_composite:7", useUnmergedTree = true).performClick()
         compose.onNodeWithTag("layer_details_delete").performClick()
@@ -575,11 +618,11 @@ class LayerManagerPanelUiTest {
         compose.waitForIdle()
         compose.onNodeWithTag(ExpandButtonTag).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.offline_thumb_expand)).assertIsDisplayed()
-        // Dans l'angle bas droit de la miniature.
+        // Dans l'angle haut droit de la miniature.
         val thumbnail = shownNodes(ThumbnailTag).map { it.boundsInRoot }.maxBy { it.width }
         val button = compose.onNodeWithTag(ExpandButtonTag).fetchSemanticsNode().boundsInRoot
-        assertTrue(button.right <= thumbnail.right && button.bottom <= thumbnail.bottom)
-        assertTrue(button.left > thumbnail.center.x && button.top > thumbnail.center.y)
+        assertTrue(button.right <= thumbnail.right && button.top >= thumbnail.top)
+        assertTrue(button.left > thumbnail.center.x && button.bottom < thumbnail.center.y)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
     }
 

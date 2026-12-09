@@ -12,8 +12,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import com.tunturo.app.ui.components.DeleteIconButton
+import com.tunturo.app.ui.theme.secondaryButtonBorder
+import com.tunturo.app.ui.theme.secondaryButtonColors
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -67,7 +68,6 @@ internal fun descriptionText(description: MapDescription): String = when (descri
  * boutons Editer et Activer / Desactiver. Une carte qui se supprime (importee, telechargee, composite) y
  * garde son bouton Supprimer, comme dans les reglages d'ou elle vient.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MapDetailsDialog(
     item: LayerItem, drawing: LayerDrawingContext,
@@ -91,12 +91,12 @@ internal fun MapDetailsDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         LayerThumbnail(item, drawing.providers, drawing.mbtilesDir, size = DetailsThumbnailSize, cornerRadius = 16.dp)
-                        // Dans l'angle de la miniature, le meme bouton que la miniature de « Telecharger une
-                        // carte le long de la trace » : il ouvre la carte en grand.
+                        // Dans l'angle haut droit de la miniature, le meme bouton a la meme place que sur l'apercu
+                        // de « Telecharger une carte » (choix de Luc, 2026-12-10) : il ouvre la carte en grand.
                         if (expandPlan != null) {
                             OverlayIconButton(Icons.Filled.Fullscreen, R.string.offline_thumb_expand,
                                 onClick = { expanded = true },
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(OverlayInset).testTag(ExpandButtonTag))
+                                modifier = Modifier.align(Alignment.TopEnd).padding(OverlayInset).testTag(ExpandButtonTag))
                         }
                     }
                     Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 3,
@@ -106,20 +106,21 @@ internal fun MapDetailsDialog(
                     descriptionText(describe(item, offlineSizeBytes(item, drawing.mbtilesDir))),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // Trois boutons ne tiennent pas toujours sur une ligne, en allemand surtout : ils passent a la
-                // suivante plutot que de se tasser.
-                FlowRow(
+                // Sur une ligne, ecartes : la poubelle seule a gauche (celle de « Terminer l'enregistrement »,
+                // cf. DeleteIconButton), puis Editer en contour vert a cote de l'action pleine. La poubelle
+                // n'etant plus qu'une icone, les trois tiennent meme en allemand.
+                Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(onClick = onEdit, modifier = Modifier.testTag("layer_details_edit")) {
-                        Text(stringResource(R.string.action_edit))
-                    }
                     if (onDelete != null) {
-                        OutlinedButton(onClick = onDelete, modifier = Modifier.testTag("layer_details_delete")) {
-                            Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                        }
+                        DeleteIconButton(stringResource(R.string.action_delete), onClick = onDelete,
+                            modifier = Modifier.testTag("layer_details_delete"))
+                    }
+                    OutlinedButton(onClick = onEdit, colors = secondaryButtonColors(), border = secondaryButtonBorder(),
+                        modifier = Modifier.testTag("layer_details_edit")) {
+                        Text(stringResource(R.string.action_edit))
                     }
                     Button(onClick = onToggle, modifier = Modifier.testTag("layer_details_toggle")) {
                         Text(stringResource(if (item.enabled) R.string.action_deactivate else R.string.action_activate))

@@ -272,8 +272,8 @@ private val FinishButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8
 
 /**
  * La confirmation de la corbeille : le parcours ne sera pas range, et ne se recupere pas. "Supprimer" est
- * un bouton plein aux couleurs du theme, "Annuler" un bouton secondaire en contour vert (choix de Luc,
- * 2026-12-09, propre a ce dialogue).
+ * un bouton plein aux couleurs du theme, donc "Annuler" a cote est un bouton secondaire en contour vert
+ * (regle des boutons Annuler a cote d'un bouton plein, cf. secondaryButtonColors).
  */
 @Composable
 private fun DiscardRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {

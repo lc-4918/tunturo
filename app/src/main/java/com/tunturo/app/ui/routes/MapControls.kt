@@ -677,7 +677,7 @@ internal fun BoxScope.MapBottomRightControls(
             }
         }
         /*
-         * Le tableau de bord, juste au-dessus du planificateur : il sert PENDANT la sortie, et le pouce
+         * Le tableau de bord, au-dessus de l'enregistrement : il sert PENDANT la sortie, et le pouce
          * le trouve au même endroit que le reste.
          *
          * **Le dessin est celui d'un compteur** : le bouton ouvre les chiffres de la sortie - vitesse,
@@ -687,24 +687,6 @@ internal fun BoxScope.MapBottomRightControls(
          * ouvert, rouge quand on s'est écarté de la trace suivie, cloche armée - la bannière du haut dit
          * alors de combien, mais le bouton l'annonce déjà à qui regarde la carte.
          */
-        /*
-         * L'enregistrement de la trace : un seul bouton, deux etats. Fond allume : les positions
-         * s'enregistrent, et l'appui ouvre la bulle "Pause / Terminer". Fond eteint : l'appui demarre, ou
-         * en pause ouvre la bulle "Reprendre / Terminer" (cf. RecordingControls).
-         *
-         * Au-dessus du tableau de bord : les deux servent pendant la sortie.
-         */
-        if (recordButtonShown(settings.recordingButtonEnabled, recording.phase)) CoverableButton(coverTopPx) {
-            IconButton(
-                // Demarrer un enregistrement arme le recentrage auto : on enregistre pour avancer.
-                onClick = { recording.onTap(location, onRecordingStarts = followAndRecenter) },
-                modifier = chrome.buttonBackground(recording.recording).onGloballyPositioned {
-                    val p = it.positionInRoot()
-                    recordButtonLeftPx = p.x.toInt()
-                    recordButtonBottomPx = p.y.toInt() + it.size.height
-                },
-            ) { RecordButtonIcon(recording.phase, chrome) }
-        }
         if (dashboardEnabled) CoverableButton(coverTopPx) {
             IconButton(onClick = { onDashboardTap() }, modifier = chrome.buttonBackground(dashboardOpen)) {
                 MapButtonIcon(
@@ -718,6 +700,26 @@ internal fun BoxScope.MapBottomRightControls(
                     },
                 )
             }
+        }
+        /*
+         * L'enregistrement de la trace : un seul bouton, deux etats. Fond allume : les positions
+         * s'enregistrent, et l'appui ouvre la bulle "Pause / Terminer". Fond eteint : l'appui demarre, ou
+         * en pause ouvre la bulle "Reprendre / Terminer" (cf. RecordingControls).
+         *
+         * Juste au-dessus du planificateur, sous le tableau de bord (choix de Luc, 2026-12-10) : les deux
+         * servent pendant la sortie, et l'enregistrement, qu'on lance a chaque depart, est le plus pres
+         * du pouce.
+         */
+        if (recordButtonShown(settings.recordingButtonEnabled, recording.phase)) CoverableButton(coverTopPx) {
+            IconButton(
+                // Demarrer un enregistrement arme le recentrage auto : on enregistre pour avancer.
+                onClick = { recording.onTap(location, onRecordingStarts = followAndRecenter) },
+                modifier = chrome.buttonBackground(recording.recording).onGloballyPositioned {
+                    val p = it.positionInRoot()
+                    recordButtonLeftPx = p.x.toInt()
+                    recordButtonBottomPx = p.y.toInt() + it.size.height
+                },
+            ) { RecordButtonIcon(recording.phase, chrome) }
         }
         // Réduite, il reparaît et redéploie le trajet en cours : c'est le MÊME bouton qui ouvre
         // et qui rouvre. La bande réduite posait auparavant son propre bouton au coin bas-gauche,

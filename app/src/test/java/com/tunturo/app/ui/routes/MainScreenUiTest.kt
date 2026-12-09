@@ -725,7 +725,8 @@ class MainScreenUiTest {
      * bouton ne ferait que doublon.
      */
     @Test fun `le bouton du tableau de bord s'efface tant que son panneau est la`() {
-        reglages { it.copy(offTrackAlertEnabled = true) }
+        // Sans bouton d'enregistrement, le tableau de bord est juste au-dessus du calcul d'itineraire.
+        reglages { it.copy(offTrackAlertEnabled = true, recordingButtonEnabled = false) }
         ecran()
         attend { affiche(R.string.content_desc_dashboard) }
 
@@ -748,6 +749,28 @@ class MainScreenUiTest {
         attend { affiche(R.string.content_desc_dashboard) }
         assertFalse(panneauDuTableauDeBord())
         assertFalse(TrackWatch.dashboard.value)
+    }
+
+    /**
+     * **L'enregistrement est juste au-dessus du calcul d'itineraire**, le tableau de bord au-dessus de lui
+     * (choix de Luc, 2026-12-10).
+     */
+    @Test
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    fun `record button sits right above route planning, under the dashboard`() {
+        reglages { it.copy(offTrackAlertEnabled = true, recordingButtonEnabled = true) }
+        TrackRecorder.resetForTest()
+        ecran()
+        compose.runOnUiThread { LocationHub.setTracking(true) }
+        attend { affiche(R.string.content_desc_dashboard) && affiche(R.string.recording_action_record) && affiche(R.string.planner_title) }
+        fun bounds(res: Int) = compose.onAllNodesWithContentDescription(libelle(res)).fetchSemanticsNodes().first().boundsInRoot
+        val dashboard = bounds(R.string.content_desc_dashboard)
+        val record = bounds(R.string.recording_action_record)
+        val planner = bounds(R.string.planner_title)
+        assertTrue("l'enregistrement est sous le tableau de bord", dashboard.bottom <= record.top)
+        assertTrue("l'enregistrement est au-dessus du calcul d'itineraire", record.bottom <= planner.top)
+        // Aucun bouton entre les deux : l'ecart est celui de la colonne.
+        assertTrue("l'enregistrement touche le calcul d'itineraire", planner.top - record.bottom < record.height)
     }
 
     /**

@@ -560,7 +560,7 @@ temps, et c'est la question qu'on se pose devant une trace inconnue.
 
 ### Enregistrement de trace
 
-**Un seul bouton, deux états**, dans la colonne du pouce, au-dessus du tableau de bord : il enregistre (rond
+**Un seul bouton, deux états**, dans la colonne du pouce, juste au-dessus du calcul d'itinéraire et sous le tableau de bord : il enregistre (rond
 rouge plein, fond allumé), ou il n'enregistre pas (même rond, fond éteint).
 
 - **En enregistrement**, un appui ouvre une **bulle** à deux boutons côte à côte, icône et libellé :

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.TouchApp
@@ -26,14 +25,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tunturo.app.R
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import com.tunturo.app.ui.geocode.CloseCorner
 import com.tunturo.app.ui.components.MapController
 import kotlinx.coroutines.delay
 
 /** Combien de temps un CONSTAT reste a l'ecran. Assez pour se lire deux fois, assez peu pour ne pas
  *  devenir un decor. Le message du zoom, lui, ne part pas tout seul : il se tape. */
 private const val NoticeMs = 4_000L
+
+/** Deux lignes de texte et leurs marges, sous le plafond de trois hauteurs de ligne. */
+private val BannerHeight = 56.dp
 
 /**
  * Pourquoi la couche des points d'interet ne montre rien.
@@ -79,6 +86,8 @@ internal fun BoxScope.PoiStatusBanner(
         else -> null
     }
     var expire by remember(message) { mutableStateOf(false) }
+    // Leve a la croix. Garde par message, comme [expire] : un autre message qui arrive se montre.
+    var dismissed by remember(message) { mutableStateOf(false) }
     LaunchedEffect(message) {
         expire = false
         if (message == null || message == R.string.poi_zoom_in) return@LaunchedEffect
@@ -97,7 +106,7 @@ internal fun BoxScope.PoiStatusBanner(
     if (poi.bubbleOpen) return
     // Couche mise de cote : ces quatre messages disent pourquoi la carte ne montre rien, et la reponse est
     // alors qu'on vient de la ranger soi-meme (cf. PoiState.masked).
-    if (message != null && !expire) {
+    if (message != null && !expire && !dismissed) {
         /*
          * Le message du zoom se TAPE, et zoome. Les deux autres ne sont que des constats -
          * pas de reseau, points du cache - que rien ni personne ne leve d'un doigt, et les
@@ -116,11 +125,15 @@ internal fun BoxScope.PoiStatusBanner(
             // LocalContentColor ambiant, dont le defaut est le noir - illisible sur le fond
             // sombre de ce meme bandeau en theme sombre (cf. GeocodeSearchBar, meme remede).
             contentColor = MaterialTheme.colorScheme.onSurface,
-            // Une pastille arrondie de part en part, avec son ombre : posee sur la carte, comme ses boutons.
-            shape = CircleShape,
+            // Un cartouche aux coins arrondis, avec son ombre : posee sur la carte, comme ses boutons. Plus une
+            // pastille : sur deux lignes, des bouts en demi-cercle mangeaient la main et la croix.
+            shape = RoundedCornerShape(18.dp),
             shadowElevation = 4.dp,
             modifier = Modifier.align(Alignment.TopCenter)
                 .padding(top = with(density) { (topControlsPx + 16).toDp() })
+                // Un message sur deux lignes prend toute la largeur : la marge l'empeche de coller aux
+                // bords de l'ecran.
+                .padding(horizontal = 12.dp)
                 .then(
                     if (!zoomable) Modifier
                     else Modifier.clickable(role = Role.Button) {
@@ -140,31 +153,50 @@ internal fun BoxScope.PoiStatusBanner(
                     }
                 ),
         ) {
-            Row(
-                Modifier.heightIn(min = 36.dp).padding(start = 12.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // La main qui appuie, devant le seul des quatre messages qui SE TAPE. La couleur des
-                // commandes ne suffisait pas : elle distingue bien ce message des trois constats, mais
-                // seulement pour qui les a vus cote a cote - un utilisateur n'en voit jamais qu'un, et
-                // rien ne lui disait que celui-la repond au doigt. Le texte le dit desormais, et ce
-                // dessin le montre.
-                if (zoomable) {
-                    Icon(
-                        Icons.Filled.TouchApp, null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+            Box {
+                Row(
+                    /*
+                     * Une hauteur de deux lignes et ses marges : 56 dp, sous les trois hauteurs de ligne
+                     * (3 x 20 sp) que le bandeau ne doit pas depasser. Fixe plutot que minimale : le
+                     * message du zoom tient sur deux lignes des que la croix lui prend sa place a droite,
+                     * et un constat d'une ligne garde la meme taille au lieu de sauter d'un message a
+                     * l'autre.
+                     */
+                    Modifier.height(BannerHeight)
+                        .padding(start = 10.dp, end = 36.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // La main qui appuie, devant le seul des messages qui SE TAPE. La couleur des
+                    // commandes ne suffisait pas : elle distingue bien ce message des constats, mais
+                    // seulement pour qui les a vus cote a cote - un utilisateur n'en voit jamais qu'un, et
+                    // rien ne lui disait que celui-la repond au doigt. Le texte le dit, et ce dessin le
+                    // montre : a gauche, sur toute la hauteur du bandeau, pour se voir avant les mots.
+                    if (zoomable) {
+                        Icon(
+                            Icons.Filled.TouchApp, null,
+                            modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        stringResource(message),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        // La couleur des commandes quand le message en est une, celle du texte ordinaire
+                        // sinon : sans cela, rien ne distinguerait la consigne qu'on peut suivre d'un
+                        // doigt des constats qu'on ne peut que lire.
+                        color = if (zoomable) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.width(8.dp))
                 }
-                Text(
-                    stringResource(message),
-                    style = MaterialTheme.typography.labelLarge,
-                    // La couleur des commandes quand le message en est une, celle du texte ordinaire
-                    // sinon : sans cela, rien ne distinguerait la consigne qu'on peut suivre d'un
-                    // doigt des deux constats qu'on ne peut que lire.
-                    color = if (zoomable) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface,
+                // La croix dans le coin haut-droit, sans fond comme celle des infobulles : c'est elle qui
+                // leve le message du zoom, qui ne part pas tout seul, et elle avance le depart des constats
+                // pour qui ne veut pas attendre leurs quatre secondes.
+                CloseCorner(
+                    onClose = { dismissed = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
                 )
             }
         }

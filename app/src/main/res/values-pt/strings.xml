@@ -631,7 +631,7 @@
     <string name="poi_needs_network">Ligação necessária para carregar os pontos de interesse desta zona</string>
     <string name="settings_section_offline_routing">Rota offline</string>
     <string name="routing_zones_none">Nenhuma zona transferida</string>
-    <string name="routing_zones_hint">Onde uma zona está transferida, o BRouter calcula a rota no telefone, sem rede.</string>
+    <string name="routing_zones_hint">Onde uma zona está transferida, o Tunturo calcula a rota no telefone, sem rede.</string>
     <string name="routing_zones_add">Transferir zonas</string>
     <string name="routing_zones_available">Zonas disponíveis</string>
     <string name="routing_zones_all_downloaded">Todas as zonas estão transferidas</string>

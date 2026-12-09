@@ -114,6 +114,7 @@ import com.tunturo.app.data.db.SettingsEntity
 import com.tunturo.app.domain.model.PlannerHistory
 import com.tunturo.app.domain.geo.TrackMath
 import com.tunturo.app.domain.model.RoutingProfile
+import com.tunturo.app.ui.settings.DisciplineMenu
 import com.tunturo.app.geocode.GeocodePlace
 import com.tunturo.app.geocode.PlaceSearch
 import com.tunturo.app.ui.components.CompactOutlinedTextField
@@ -716,33 +717,7 @@ private fun DisciplineChip(current: RoutingProfile, onSelect: (RoutingProfile) -
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.ExpandMore, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = scheme.surfaceContainer,
-            modifier = Modifier.width(212.dp),
-        ) {
-            RoutingProfile.entries.forEach { p ->
-                val retenue = p == current
-                DropdownMenuItem(
-                    text = {
-                        Text(routingProfileShortLabel(p), style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (retenue) FontWeight.SemiBold else FontWeight.Normal)
-                    },
-                    leadingIcon = { Icon(routingProfileIcon(p), null, Modifier.size(20.dp)) },
-                    trailingIcon = if (retenue) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
-                    onClick = { open = false; onSelect(p) },
-                    colors = MenuDefaults.itemColors(
-                        textColor = if (retenue) scheme.onPrimaryContainer else scheme.onSurface,
-                        leadingIconColor = if (retenue) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        trailingIconColor = scheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier.padding(horizontal = 6.dp).clip(MaterialTheme.shapes.small)
-                        .then(if (retenue) Modifier.background(scheme.primaryContainer) else Modifier),
-                )
-            }
-        }
+        DisciplineMenu(expanded = open, current = current, onDismiss = { open = false }, onSelect = onSelect)
     }
 }
 

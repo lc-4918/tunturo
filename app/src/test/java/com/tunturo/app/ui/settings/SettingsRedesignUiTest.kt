@@ -88,7 +88,7 @@ class SettingsRedesignUiTest {
         open { it.copy(expertMode = false, routePlannerEnabled = true) }
         val planner = app.getString(R.string.settings_sw_planner)
         scrollTo(planner)
-        val discipline = app.getString(R.string.settings_section_default_discipline).uppercase()
+        val discipline = app.getString(R.string.settings_section_default_discipline)
         fun disciplineShown() = compose.onAllNodesWithText(discipline).fetchSemanticsNodes().isNotEmpty()
         assertFalse(disciplineShown())
         compose.onNodeWithText(planner).performScrollTo().performClick()
@@ -96,6 +96,49 @@ class SettingsRedesignUiTest {
         compose.onNodeWithText(planner).performScrollTo().performClick()
         compose.waitUntil(5_000) { !disciplineShown() }
         assertTrue("toujours allume", settings().routePlannerEnabled)
+    }
+
+    /** La discipline par defaut est une ligne a select, dont le menu offre les cinq disciplines du planificateur. */
+    @Test fun `la discipline par defaut se choisit dans un select sur une ligne`() {
+        open { it.copy(expertMode = false, routePlannerEnabled = true, routingProfile = "foot") }
+        val planner = app.getString(R.string.settings_sw_planner)
+        scrollTo(planner)
+        compose.onNodeWithText(planner).performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("settings_default_discipline", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val mountainBike = app.getString(R.string.profile_mtb)
+        assertFalse("menu ferme a l'arrivee", compose.onAllNodesWithText(mountainBike).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithText(app.getString(R.string.settings_section_default_discipline)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(mountainBike).fetchSemanticsNodes().isNotEmpty() }
+        // Les cinq disciplines, sous leur libelle court comme dans le planificateur.
+        listOf(R.string.profile_road_short, R.string.profile_hybrid_bike, R.string.profile_gravel, R.string.profile_mtb)
+            .forEach { assertTrue(compose.onAllNodesWithText(app.getString(it)).fetchSemanticsNodes().isNotEmpty()) }
+        compose.onNodeWithText(mountainBike).performClick()
+        compose.waitUntil(5_000) { settings().routingProfile == "mtb" }
+    }
+
+    /**
+     * Dans l'accordeon du calcul d'itineraire : la discipline, puis l'itineraire hors ligne, puis les
+     * numeros des etapes (mode expert), et le texte sans zone qui nomme Tunturo et non BRouter.
+     */
+    @Test fun `les numeros des etapes viennent sous l'itineraire hors ligne`() {
+        open { it.copy(expertMode = true, routePlannerEnabled = true) }
+        val planner = app.getString(R.string.settings_sw_planner)
+        scrollTo(planner)
+        compose.onNodeWithText(planner).performScrollTo().performClick()
+        val stepNumbers = app.getString(R.string.settings_sw_planner_step_numbers)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(stepNumbers).fetchSemanticsNodes().isNotEmpty() }
+        scrollTo(stepNumbers)
+        fun top(text: String) = compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true)
+            .fetchSemanticsNodes().first().boundsInRoot.top
+        val discipline = top(app.getString(R.string.settings_section_default_discipline))
+        val offline = top(app.getString(R.string.settings_section_offline_routing).uppercase())
+        assertTrue("discipline avant hors ligne", discipline < offline)
+        assertTrue("hors ligne avant les numeros", offline < top(stepNumbers))
+        val hint = app.getString(R.string.routing_zones_hint)
+        assertTrue(hint.contains("Tunturo") && !hint.contains("BRouter"))
+        assertTrue(present(R.string.routing_zones_hint))
     }
 
     @Test fun `en mode expert, la carte porte Affichage des boutons et Habillage de la carte`() {

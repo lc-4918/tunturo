@@ -36,6 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -281,7 +286,7 @@ private fun mapButtonRows(
 
 /**
  * Le calcul d'itineraire : un interrupteur et un chevron, et dessous en accordeon ce qui le regle - la
- * discipline par defaut, les numeros des etapes (mode expert), les zones de l'itineraire hors ligne, et
+ * discipline par defaut, les zones de l'itineraire hors ligne, les numeros des etapes (mode expert), et
  * tout en bas la coloration par pente de l'itineraire, venue de l'onglet Parcours.
  */
 @Composable private fun ColumnScopeMarker.PlannerSwitch(cur: SettingsEntity, vm: SettingsViewModel, reveal: Boolean) {
@@ -290,18 +295,17 @@ private fun mapButtonRows(
         onEnabledChange = { vm.save(cur.copy(routePlannerEnabled = it)) },
         reveal = reveal,
     ) {
-        InCardHeading(stringResource(R.string.settings_section_default_discipline))
-        RoutingProfilePicker(RoutingProfile.of(cur.routingProfile)) { vm.save(cur.copy(routingProfile = it.key)) }
-        // Libelles A, 1, 2, B devant les etapes du planificateur : mode expert seulement.
-        if (cur.expertMode) {
-            RowDivider()
-            SwitchLine(stringResource(R.string.settings_sw_planner_step_numbers), cur.plannerStepNumbers) {
-                vm.save(cur.copy(plannerStepNumbers = it))
-            }
-        }
+        DefaultDisciplineRow(RoutingProfile.of(cur.routingProfile)) { vm.save(cur.copy(routingProfile = it.key)) }
         RowDivider()
         OfflineRoutingRows(vm)
         RowDivider()
+        // Libelles A, 1, 2, B devant les etapes du planificateur : mode expert seulement.
+        if (cur.expertMode) {
+            SwitchLine(stringResource(R.string.settings_sw_planner_step_numbers), cur.plannerStepNumbers) {
+                vm.save(cur.copy(plannerStepNumbers = it))
+            }
+            RowDivider()
+        }
         /*
          * La coloration par pente de l'itineraire CALCULE : un seul interrupteur, pour son trace sur la carte
          * ET l'aire de son profil - la couleur du trait se lit sur le profil, les deux vont ensemble. Celle
@@ -311,6 +315,28 @@ private fun mapButtonRows(
             stringResource(R.string.settings_route_slope_line), cur.routeSlopeLine,
             info = stringResource(R.string.settings_route_slope_info),
         ) { vm.save(cur.copy(routeSlopeLine = it)) }
+    }
+}
+
+/**
+ * La discipline par defaut sur une seule ligne : son libelle, la discipline retenue (icone et libelle
+ * court) et le meme menu que la pastille du planificateur (cf. [DisciplineMenu]). Les cinq icones en
+ * rangee prenaient deux lignes pour un reglage qu'on touche rarement.
+ */
+@Composable private fun ColumnScopeMarker.DefaultDisciplineRow(current: RoutingProfile, onSelect: (RoutingProfile) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val caretAngle by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "discipline_caret")
+    val label = stringResource(R.string.settings_section_default_discipline)
+    SetRow(label, onClick = { open = true }) {
+        Box(Modifier.testTag("settings_default_discipline")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(routingProfileIcon(current), null, Modifier.size(18.dp), tint = settingsPalette.accent)
+                Spacer(Modifier.width(6.dp))
+                ValueText(routingProfileShortLabel(current))
+                RowIcon(Icons.Filled.KeyboardArrowDown, null, rotation = caretAngle)
+            }
+            DisciplineMenu(expanded = open, current = current, onDismiss = { open = false }, onSelect = onSelect)
+        }
     }
 }
 

@@ -633,7 +633,7 @@
     <string name="poi_needs_network">Connexion requise pour charger les points d\'intérêt de cette zone</string>
     <string name="settings_section_offline_routing">Itinéraire hors ligne</string>
     <string name="routing_zones_none">Aucune zone téléchargée</string>
-    <string name="routing_zones_hint">Là où une zone est téléchargée, BRouter calcule l\'itinéraire sur le téléphone, sans réseau.</string>
+    <string name="routing_zones_hint">Là où une zone est téléchargée, Tunturo calcule l\'itinéraire sur le téléphone, sans réseau.</string>
     <string name="routing_zones_add">Télécharger des zones</string>
     <string name="routing_zones_available">Zones disponibles</string>
     <string name="routing_zones_all_downloaded">Toutes les zones sont téléchargées</string>

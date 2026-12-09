@@ -397,9 +397,9 @@ class ExpertModeUiTest {
         defileVers(app.getString(R.string.settings_sw_planner))
         assertFalse("replie a l'arrivee", present(R.string.routing_zones_add))
         compose.onNodeWithText(app.getString(R.string.settings_sw_planner)).performScrollTo().performClick()
-        compose.waitUntil(5_000) { presentTitle(R.string.settings_section_default_discipline) }
+        compose.waitUntil(5_000) { present(R.string.settings_section_default_discipline) }
         defileVers(app.getString(R.string.routing_zones_add))
-        assertTrue(presentTitle(R.string.settings_section_default_discipline))
+        assertTrue(present(R.string.settings_section_default_discipline))
         assertTrue(presentTitle(R.string.settings_section_offline_routing))
     }
 

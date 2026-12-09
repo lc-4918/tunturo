@@ -631,7 +631,7 @@
     <string name="poi_needs_network">Konexioa behar da eremu honetako interesguneak kargatzeko</string>
     <string name="settings_section_offline_routing">Ibilbidea konexiorik gabe</string>
     <string name="routing_zones_none">Ez dago eremurik deskargatuta</string>
-    <string name="routing_zones_hint">Eremu bat deskargatuta dagoen lekuetan, BRouterrek telefonoan kalkulatzen du ibilbidea, sarerik gabe.</string>
+    <string name="routing_zones_hint">Eremu bat deskargatuta dagoen lekuetan, Tunturok telefonoan kalkulatzen du ibilbidea, sarerik gabe.</string>
     <string name="routing_zones_add">Deskargatu eremuak</string>
     <string name="routing_zones_available">Eremu erabilgarriak</string>
     <string name="routing_zones_all_downloaded">Eremu guztiak deskargatuta daude</string>

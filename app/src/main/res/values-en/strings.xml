@@ -631,7 +631,7 @@
     <string name="poi_needs_network">Connection required to load points of interest for this area</string>
     <string name="settings_section_offline_routing">Offline routing</string>
     <string name="routing_zones_none">No zone downloaded</string>
-    <string name="routing_zones_hint">Where a zone is downloaded, BRouter computes the route on the phone, without network.</string>
+    <string name="routing_zones_hint">Where a zone is downloaded, Tunturo computes the route on the phone, without network.</string>
     <string name="routing_zones_add">Download zones</string>
     <string name="routing_zones_available">Available zones</string>
     <string name="routing_zones_all_downloaded">All zones are downloaded</string>

@@ -43,6 +43,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import com.tunturo.app.R
 import com.tunturo.app.ui.profile.SlopeLegend
@@ -461,6 +467,45 @@ import kotlinx.coroutines.launch
  */
 @Composable fun routingProfileShortLabel(p: RoutingProfile): String =
     if (p == RoutingProfile.ROAD_BIKE) stringResource(R.string.profile_road_short) else routingProfileLabel(p)
+
+/**
+ * Le menu des cinq disciplines, chacune avec son icone, la retenue en aplat et cochee. Partage par la
+ * pastille du planificateur et la ligne de la discipline par defaut des reglages : le meme choix, sous la
+ * meme forme, aux deux endroits.
+ */
+@Composable
+internal fun DisciplineMenu(
+    expanded: Boolean, current: RoutingProfile, onDismiss: () -> Unit, onSelect: (RoutingProfile) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = scheme.surfaceContainer,
+        modifier = Modifier.width(212.dp),
+    ) {
+        RoutingProfile.entries.forEach { profile ->
+            val isCurrent = profile == current
+            DropdownMenuItem(
+                text = {
+                    Text(routingProfileShortLabel(profile), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal)
+                },
+                leadingIcon = { Icon(routingProfileIcon(profile), null, Modifier.size(20.dp)) },
+                trailingIcon = if (isCurrent) { { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) } } else null,
+                onClick = { onDismiss(); onSelect(profile) },
+                colors = MenuDefaults.itemColors(
+                    textColor = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                    leadingIconColor = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    trailingIconColor = scheme.onPrimaryContainer,
+                ),
+                modifier = Modifier.padding(horizontal = 6.dp).clip(MaterialTheme.shapes.small)
+                    .then(if (isCurrent) Modifier.background(scheme.primaryContainer) else Modifier),
+            )
+        }
+    }
+}
 
 /** Nom du moteur d'itinéraire. Pas de chaîne traduite : ce sont deux noms propres. */
 @Composable private fun routeEngineLabel(e: RouteEngine): String = when (e) {

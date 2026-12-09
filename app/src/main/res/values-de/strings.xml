@@ -631,7 +631,7 @@
     <string name="poi_needs_network">Verbindung erforderlich, um Sehenswürdigkeiten dieses Gebiets zu laden</string>
     <string name="settings_section_offline_routing">Offline-Routing</string>
     <string name="routing_zones_none">Keine Zone heruntergeladen</string>
-    <string name="routing_zones_hint">Wo eine Zone heruntergeladen ist, berechnet BRouter die Route auf dem Telefon, ohne Netz.</string>
+    <string name="routing_zones_hint">Wo eine Zone heruntergeladen ist, berechnet Tunturo die Route auf dem Telefon, ohne Netz.</string>
     <string name="routing_zones_add">Zonen herunterladen</string>
     <string name="routing_zones_available">Verfügbare Zonen</string>
     <string name="routing_zones_all_downloaded">Alle Zonen sind heruntergeladen</string>

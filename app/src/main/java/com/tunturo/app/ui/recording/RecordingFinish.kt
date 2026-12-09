@@ -2,6 +2,8 @@ package com.tunturo.app.ui.recording
 
 import androidx.compose.foundation.layout.PaddingValues
 import com.tunturo.app.ui.components.DeleteIconButton
+import com.tunturo.app.ui.theme.secondaryButtonBorder
+import com.tunturo.app.ui.theme.secondaryButtonColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -27,13 +29,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -232,17 +233,25 @@ fun RecordingFinishDialog(
                 }
             },
             confirmButton = {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Les trois boutons repartis sur toute la largeur, avec le meme ecart entre eux.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     // La poubelle de l'application, sans aplat (cf. DeleteIconButton).
                     DeleteIconButton(stringResource(R.string.action_delete), onClick = { confirmDiscard = true },
                         modifier = Modifier.testTag("recording_discard"))
-                    Spacer(Modifier.weight(1f))
                     // Marges resserrees et libelles sur une ligne : "Enregistrer" se coupait en deux sur un
-                    // telephone etroit.
-                    FilledTonalButton(onClick = onDismiss, contentPadding = FinishButtonPadding) {
+                    // telephone etroit. "Continuer" est un bouton secondaire : contour et texte verts, sans fond.
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        colors = secondaryButtonColors(),
+                        border = secondaryButtonBorder(),
+                        contentPadding = FinishButtonPadding,
+                    ) {
                         Text(stringResource(R.string.action_continue), maxLines = 1, softWrap = false)
                     }
-                    Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = { onSave(RecordingSession.FinishChoice(name.trim(), folder, profile.key, smooth)) },
                         enabled = name.isNotBlank(),
@@ -261,7 +270,11 @@ fun RecordingFinishDialog(
 /** Les marges des deux boutons de la fin d'enregistrement : moins larges que celles de Material (24 dp). */
 private val FinishButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
-/** La confirmation de la corbeille : le parcours ne sera pas range, et ne se recupere pas. */
+/**
+ * La confirmation de la corbeille : le parcours ne sera pas range, et ne se recupere pas. "Supprimer" est
+ * un bouton plein aux couleurs du theme, "Annuler" un bouton secondaire en contour vert (choix de Luc,
+ * 2026-12-09, propre a ce dialogue).
+ */
 @Composable
 private fun DiscardRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -269,10 +282,14 @@ private fun DiscardRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit)
         title = { Text(stringResource(R.string.recording_discard_title)) },
         text = { Text(stringResource(R.string.recording_discard_text)) },
         confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("recording_discard_confirm")) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            Button(onClick = onConfirm, modifier = Modifier.testTag("recording_discard_confirm")) {
+                Text(stringResource(R.string.action_delete))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, colors = secondaryButtonColors(), border = secondaryButtonBorder()) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
     )
 }

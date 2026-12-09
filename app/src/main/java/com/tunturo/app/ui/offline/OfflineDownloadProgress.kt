@@ -1,7 +1,7 @@
 package com.tunturo.app.ui.offline
 
+import com.tunturo.app.ui.theme.secondaryButtonBorder
 import com.tunturo.app.ui.theme.secondaryButtonColors
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -96,8 +97,8 @@ fun OfflineDownloadCard(
 /**
  * En cours : le titre de panneau, sur deux lignes s'il le faut (sans bouton de coin : "Reduire", en bas, fait
  * deja ce que faisait le chevron), les trois comptes en tuiles - comme les compteurs du tableau de bord -, la barre,
- * puis les deux issues, de 44 dp comme celles des autres etapes du telechargement : "Annuler" en contour, en
- * rouge parce qu'il arrete tout, et "Reduire" en aplat, a la place de l'action qu'on attend d'une popup qui dure.
+ * puis les deux issues, de 44 dp comme celles des autres etapes du telechargement : "Annuler" en contour, comme
+ * les boutons secondaires, et "Reduire" en aplat, a la place de l'action qu'on attend d'une popup qui dure.
  *
  * Une fois les tuiles recues, la barre est pleine et pourtant le travail continue (fichier, miniatures, lieux) :
  * le nom de l'etape prend alors sa place, avec un rond qui tourne.
@@ -137,10 +138,9 @@ private fun RunningContent(state: OfflineDownloadState, onMinimize: () -> Unit, 
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.height(44.dp),
-                colors = secondaryButtonColors(),
-                border = null) {
-                Text(stringResource(R.string.action_cancel), color = scheme.error)
+            OutlinedButton(onClick = onCancel, modifier = Modifier.height(44.dp).testTag("offline_cancel"),
+                colors = secondaryButtonColors(), border = secondaryButtonBorder()) {
+                Text(stringResource(R.string.action_cancel))
             }
             Button(onClick = onMinimize, modifier = Modifier.height(44.dp)) {
                 Text(stringResource(R.string.offline_action_minimize))

@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.FileDownload
@@ -41,15 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,12 +59,11 @@ import com.tunturo.app.map.offline.OfflineDownloadRequest
 import com.tunturo.app.map.offline.TileMath
 import com.tunturo.app.ui.components.MapController
 import com.tunturo.app.ui.components.MapLibreView
-import com.tunturo.app.ui.settings.FieldRow
 import com.tunturo.app.ui.settings.ProvideSettingsPalette
-import com.tunturo.app.ui.settings.RangeSliderRow
 import com.tunturo.app.ui.settings.RowDivider
 import com.tunturo.app.ui.settings.SetRow
-import com.tunturo.app.ui.settings.SliderRow
+import com.tunturo.app.ui.settings.BubbleValueRow
+import com.tunturo.app.ui.settings.RangeBubbleValueRow
 import com.tunturo.app.ui.settings.SettingsCard
 import com.tunturo.app.ui.settings.SettingsSwitch
 import com.tunturo.app.ui.settings.SettingsTextField
@@ -100,24 +88,6 @@ import com.tunturo.app.ui.settings.settingsPalette
  * carte s'arretait au bord du chemin, et le moindre detour sortait de ce qu'on avait emporte.
  */
 private val CorridorWidthKm = (1..20).map { it.toDouble() }
-
-/**
- * De combien remonter un champ que le clavier cache, en pixels : de quoi poser son bas [gapPx] au-dessus du
- * clavier. Zero quand il n'a pas le focus, que le clavier est ferme, ou qu'il tient deja au-dessus.
- *
- * L'ecran ne se redimensionne pas quand le clavier sort : le formulaire defile SOUS lui, et le nom de la
- * couche, en bas du formulaire, disparaissait au moment precis ou l'on commencait a le taper.
- */
-internal fun keyboardLiftPx(
-    focused: Boolean, fieldBottomPx: Float, windowHeightPx: Float, imeHeightPx: Float, gapPx: Float,
-): Float {
-    if (!focused || imeHeightPx <= 0f) return 0f
-    val hautDuClavier = windowHeightPx - imeHeightPx
-    return (fieldBottomPx + gapPx - hautDuClavier).coerceAtLeast(0f)
-}
-
-/** Opacite du champ remonte au-dessus du clavier : il flotte le temps de la saisie, pas a sa place. */
-internal const val LiftedFieldAlpha = 0.9f
 
 /** "500 m" en deca du kilometre, "2 km" au-dela : on ne dit pas "0,5 km". */
 private fun formatKm(km: Double): String = when {
@@ -210,12 +180,9 @@ fun OfflineDownloadConfigScreen(
     }
     val sizeLabel = tileCount?.let { TileMath.formatSize(TileMath.estimateSizeBytes(it)) } ?: "..."
 
-    val defilement = rememberScrollState()
-    // Hauteur de l'ecran, en pixels de la racine : le haut du clavier s'en deduit (cf. keyboardLiftPx).
-    var fenetrePx by remember { mutableStateOf(0f) }
     ProvideSettingsPalette(dark = dark) {
         val p = settingsPalette
-        Surface(Modifier.fillMaxSize().onGloballyPositioned { fenetrePx = it.boundsInRoot().bottom }, color = p.screen) {
+        Surface(Modifier.fillMaxSize(), color = p.screen) {
             Column(Modifier.fillMaxSize()) {
                 // Barre de titre : la surface blanche des cartes, comme celle des réglages, dont le fond
                 // bleuté de l'écran se détache.
@@ -230,109 +197,41 @@ fun OfflineDownloadConfigScreen(
                     // toutes lettres sous le titre, l'explication poussait la taille estimee hors de l'ecran,
                     // alors que c'est elle qu'on vient lire en reglant. Decale d'un demi-bouton : la premiere
                     // ligne du titre reste alignee sur la croix.
-                    val titre = stringResource(
+                    val title = stringResource(
                         if (corridorPoints != null) R.string.offline_config_title_track
                         else R.string.offline_config_title,
                     )
                     // Le "i" suit le DERNIER mot du titre, sur sa derniere ligne (cf. TextWithInfo).
-                    val titreModifier = Modifier.weight(1f).padding(top = 10.dp)
+                    val titleModifier = Modifier.weight(1f).padding(top = 10.dp)
                     if (corridorPoints != null) {
-                        TextWithInfo(titre, MaterialTheme.typography.titleLarge, p.label, titreModifier) {
+                        TextWithInfo(title, MaterialTheme.typography.titleLarge, p.label, titleModifier) {
                             InfoTip(stringResource(R.string.offline_config_track_hint))
                         }
                     } else {
-                        Text(titre, style = MaterialTheme.typography.titleLarge, color = p.label, modifier = titreModifier)
+                        Text(title, style = MaterialTheme.typography.titleLarge, color = p.label, modifier = titleModifier)
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, stringResource(R.string.action_close), Modifier.size(22.dp),
                             tint = p.subtle)
                     }
                 }
+                /*
+                 * Le nom d'abord, puis les reglages, enfin la carte de ce qu'on emporte, qui prend toute la
+                 * hauteur qui reste. Les curseurs s'ouvrent dans une bulle d'un appui sur leur valeur, comme
+                 * ceux des reglages : la place qu'ils tenaient revient a la carte. Le nom en haut tient
+                 * au-dessus du clavier quand on le tape.
+                 */
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(defilement)
+                    Modifier.weight(1f).fillMaxWidth()
                         .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
                 ) {
-                    // Dans l'ordre ou l'on decide : le zoom, la portion de la trace, la largeur - et le
-                    // poids qui en decoule -, puis la carte de ce qu'on emporte, enfin le nom et les
-                    // points d'interet. Pas de titre de rubrique : chaque ligne porte son libelle.
                     SettingsCard {
-                        RangeSliderRow(
-                            label = stringResource(R.string.offline_config_zoom_label),
-                            value = "$minZ - $maxZ",
-                            range = zoomRange, bounds = zoomBounds,
-                            onRange = { zoomRange = it },
-                            steps = (providerMaxZoom - providerMinZoom - 1).coerceAtLeast(0),
-                        )
-                        if (corridorPoints != null && totalKm > 0f) {
-                            RowDivider()
-                            RangeSliderRow(
-                                label = stringResource(R.string.offline_config_section_label),
-                                value = stringResource(R.string.offline_config_section_value,
-                                    Math.round(sectionKm.start), Math.round(sectionKm.endInclusive)),
-                                range = sectionKm, bounds = 0f..totalKm,
-                                onRange = { r ->
-                                    // Au kilometre ; le bout de la trace reste le bout, meme a 281,4 km.
-                                    fun km(v: Float) = if (v >= totalKm - 0.5f) totalKm else Math.round(v).toFloat()
-                                    val a = km(r.start)
-                                    sectionKm = a..maxOf(a, km(r.endInclusive))
-                                },
-                            )
-                        }
-                        if (corridorPoints != null) {
-                            RowDivider()
-                            // La largeur est dans la MEME carte que le zoom : les deux commandent le poids
-                            // annonce juste dessous, et les separer ferait chercher laquelle agit.
-                            SliderRow(
-                                label = stringResource(R.string.offline_config_width_label),
-                                value = stringResource(R.string.offline_config_width_value, formatKm(halfWidthKm)),
-                                fraction = CorridorWidthKm.indexOf(halfWidthKm)
-                                    .coerceAtLeast(0).toFloat() / (CorridorWidthKm.size - 1),
-                                steps = CorridorWidthKm.size - 2,
-                                onFraction = { f ->
-                                    val i = Math.round(f * (CorridorWidthKm.size - 1)).coerceIn(0, CorridorWidthKm.lastIndex)
-                                    halfWidthKm = CorridorWidthKm[i]
-                                },
-                                // L'explication derriere un "i" : lue une fois, elle n'a pas a occuper
-                                // l'ecran a chaque telechargement.
-                                info = stringResource(R.string.offline_config_width_hint),
-                            )
-                        }
-                        RowDivider()
-                        // L'estimation suit le curseur dans la même carte : c'est sa conséquence, pas
-                        // une rubrique de plus. Le nombre de tuiles n'est plus affiché : le poids seul dit
-                        // ce que ça coûte.
-                        SetRow(stringResource(R.string.offline_config_label_size)) {
-                            if (calcul) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
-                                color = p.accent)
-                            else ValueText(sizeLabel)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    // Cadree sur la trace ENTIERE, qui s'y dessine toute : seule la zone tampon suit la
-                    // portion, et la carte ne saute pas a chaque cran du curseur.
-                    overview(bbox, corridorPoints, portion, halfWidthKm * 1000.0)
-                    Spacer(Modifier.height(12.dp))
-                    /*
-                     * Le nom se saisit au-dessus du clavier : tant qu'il a le focus et que le clavier est
-                     * ouvert, sa carte remonte juste au-dessus, un peu transparente - elle flotte le temps de
-                     * la saisie -, et reprend sa place quand le clavier se ferme. La position mesuree est
-                     * celle de la place d'origine (la boite exterieure), jamais celle de la carte deplacee.
-                     */
-                    val densite = LocalDensity.current
-                    val clavierPx = WindowInsets.ime.getBottom(densite).toFloat()
-                    var basDuChampPx by remember { mutableStateOf(0f) }
-                    var saisie by remember { mutableStateOf(false) }
-                    val remontee = keyboardLiftPx(saisie, basDuChampPx, fenetrePx, clavierPx,
-                        with(densite) { Spacing.s.toPx() })
-                    Box(Modifier.fillMaxWidth().zIndex(1f)
-                        .onGloballyPositioned { basDuChampPx = it.boundsInRoot().bottom }
-                        .onFocusChanged { saisie = it.hasFocus }) {
-                    Box(Modifier.fillMaxWidth().graphicsLayer {
-                        translationY = -remontee
-                        alpha = if (remontee > 0f) LiftedFieldAlpha else 1f
-                    }.testTag("offline_name_card")) {
-                    SettingsCard {
-                        FieldRow(stringResource(R.string.offline_config_name_label)) {
+                        // Le libelle a la taille de ceux des lignes de la carte d'en dessous : les deux cartes
+                        // se lisent d'un meme oeil.
+                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+                            Text(stringResource(R.string.offline_config_name_label),
+                                style = MaterialTheme.typography.bodyMedium, color = p.label,
+                                modifier = Modifier.padding(bottom = 8.dp))
                             SettingsTextField(name, stringResource(R.string.offline_config_name_placeholder)) {
                                 name = it
                             }
@@ -350,7 +249,68 @@ fun OfflineDownloadConfigScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    // Dans l'ordre ou l'on decide : le zoom, la portion de la trace, la largeur - et le
+                    // poids qui en decoule.
+                    SettingsCard {
+                        RangeBubbleValueRow(
+                            label = stringResource(R.string.offline_config_zoom_label),
+                            value = "$minZ - $maxZ",
+                            range = zoomRange, bounds = zoomBounds,
+                            onRange = { zoomRange = it },
+                            tag = "offline_zoom",
+                            steps = (providerMaxZoom - providerMinZoom - 1).coerceAtLeast(0),
+                        )
+                        if (corridorPoints != null && totalKm > 0f) {
+                            RowDivider()
+                            RangeBubbleValueRow(
+                                label = stringResource(R.string.offline_config_section_label),
+                                value = stringResource(R.string.offline_config_section_value,
+                                    Math.round(sectionKm.start), Math.round(sectionKm.endInclusive)),
+                                range = sectionKm, bounds = 0f..totalKm,
+                                onRange = { r ->
+                                    // Au kilometre ; le bout de la trace reste le bout, meme a 281,4 km.
+                                    fun roundKm(v: Float) = if (v >= totalKm - 0.5f) totalKm else Math.round(v).toFloat()
+                                    val startKm = roundKm(r.start)
+                                    sectionKm = startKm..maxOf(startKm, roundKm(r.endInclusive))
+                                },
+                                tag = "offline_section",
+                            )
+                        }
+                        if (corridorPoints != null) {
+                            RowDivider()
+                            // La largeur est dans la MEME carte que le zoom : les deux commandent le poids
+                            // annonce juste dessous, et les separer ferait chercher laquelle agit.
+                            BubbleValueRow(
+                                label = stringResource(R.string.offline_config_width_label),
+                                value = stringResource(R.string.offline_config_width_value, formatKm(halfWidthKm)),
+                                fraction = CorridorWidthKm.indexOf(halfWidthKm)
+                                    .coerceAtLeast(0).toFloat() / (CorridorWidthKm.size - 1),
+                                steps = CorridorWidthKm.size - 2,
+                                onFraction = { f ->
+                                    val index = Math.round(f * (CorridorWidthKm.size - 1)).coerceIn(0, CorridorWidthKm.lastIndex)
+                                    halfWidthKm = CorridorWidthKm[index]
+                                },
+                                tag = "offline_width",
+                                // L'explication derriere un "i" : lue une fois, elle n'a pas a occuper
+                                // l'ecran a chaque telechargement.
+                                info = stringResource(R.string.offline_config_width_hint),
+                            )
+                        }
+                        RowDivider()
+                        // L'estimation suit les reglages dans la même carte : c'est leur conséquence, pas
+                        // une rubrique de plus. Le poids seul dit ce que ça coûte.
+                        SetRow(stringResource(R.string.offline_config_label_size)) {
+                            if (calcul) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
+                                color = p.accent)
+                            else ValueText(sizeLabel)
+                        }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    // Cadree sur la trace ENTIERE, qui s'y dessine toute : seule la zone tampon suit la
+                    // portion, et la carte ne saute pas a chaque cran du curseur.
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        overview(bbox, corridorPoints, portion, halfWidthKm * 1000.0)
                     }
                 }
                 // Action principale, hors du défilement : un bouton plein, arrondi de part en part, comme les
@@ -390,7 +350,7 @@ fun OfflineDownloadConfigScreen(
  * carte a explorer.
  *
  * **Le long d'une trace, on voit ce qu'on emporte** : la trace, et autour d'elle la zone tampon de la
- * largeur reglee, qui suit le curseur. Pour l'un comme pour l'autre, un bouton au bas de la miniature ouvre
+ * largeur reglee, qui suit le curseur. Pour l'un comme pour l'autre, un bouton au coin haut de la miniature ouvre
  * la meme carte en grand, ou l'on peut zoomer pour verifier qu'un col ou un village a l'ecart est bien dedans.
  */
 @Composable
@@ -401,13 +361,13 @@ private fun BboxOverview(
 ) {
     var enGrand by remember { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.large)
+        Modifier.fillMaxSize().clip(MaterialTheme.shapes.large)
             .background(settingsPalette.card),
     ) {
         EmpriseMap(bbox, styleJson, track, corridor, radiusM, interactive = false)
         // Le bouton pose sur une image, comme ceux des photos des bulles : un rond sombre, l'icone en blanc.
         OverlayIconButton(Icons.Filled.Fullscreen, R.string.offline_thumb_expand, onClick = { enGrand = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(OverlayInset))
+            modifier = Modifier.align(Alignment.TopEnd).padding(OverlayInset))
     }
     if (enGrand) {
         Dialog(onDismissRequest = { enGrand = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

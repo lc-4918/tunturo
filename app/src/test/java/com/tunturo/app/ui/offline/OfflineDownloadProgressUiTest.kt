@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 
 /**
  * La progression d'un telechargement hors ligne : ses trois comptes en tuiles, et ses deux issues -
- * "Annuler", en rouge, puis "Reduire" a sa droite. Et, reduite, le bouton a anneau de la carte.
+ * "Annuler", en contour, puis "Reduire" a sa droite. Et, reduite, le bouton a anneau de la carte.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "fr")

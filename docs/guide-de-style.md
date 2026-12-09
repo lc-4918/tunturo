@@ -74,7 +74,8 @@ Lisibilité : tout texte se lit à 4,5:1 au moins sur son fond, et un contour à
 | Boutons de la carte | fond primary (opacité 90 % au moins), dessin onPrimary ; allumé : primaryContainer et onPrimaryContainer |
 | Petits boutons ronds (fermer, actualiser, agrandir...) | primary et onPrimary ; translucides à 75 % sur une image, une miniature ou une infobulle |
 | Bouton d'action principal (Calculer, Importer) | aplat primary |
-| Bouton secondaire (Annuler) | aplat secondaryContainer, sans contour |
+| Bouton secondaire (Annuler) à côté d'un bouton plein | sans fond, texte et contour (1 dp) primary |
+| Boutons des boîtes de dialogue (Annuler compris) | texte seul primary, sans fond ni contour |
 | Onglet retenu | primary et onPrimary |
 | Puce retenue | tertiaryContainer et onTertiaryContainer |
 | Menu latéral | fond surfaceContainerLow |

@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Berrezarri balio lehenetsiak</string>
     <string name="action_offline_download">Lineaz kanpoko mapa</string>
     <string name="offline_action_back">Atzera</string>
-    <string name="offline_config_title">Lauzen deskarga</string>
+    <string name="offline_config_title">Mapa bat deskargatu</string>
     <string name="offline_config_zoom_label">Zoom mailak</string>
     <string name="offline_config_label_size">Kalkulatutako tamaina</string>
-    <string name="offline_config_name_label">Geruzaren izena</string>
+    <string name="offline_config_name_label">Maparen izena</string>
     <string name="offline_config_name_placeholder">adib. Nire ibilaldia 2026ko uztaila</string>
     <string name="offline_config_pois_label">Eraman interesguneak</string>
     <string name="offline_config_pois_desc">Eremuko toki turistikoak sarerik gabe kontsultagarri egongo dira</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Erakutsitako eremuak</string>
     <string name="dash_eta">Geratzeko denb.</string>
     <string name="dash_set_eta">Geratzen den denbora</string>
-    <string name="offline_config_title_track">Mapa deskargatu arrastoan zehar</string>
+    <string name="offline_config_title_track">Mapa bat deskargatu ibilbidean zehar</string>
     <string name="offline_config_track_hint">Uneko oinarri-mapa deskargatzen du arrastoaren alde bakoitzean, aukeratutako zabaleran.</string>
     <string name="offline_config_section_label">Arrasto-zatia</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

@@ -1,12 +1,12 @@
 package com.tunturo.app.ui.offline
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /**
  * L'ecran de configuration du telechargement : le long d'une trace, son titre, sa ligne d'explication, et
- * la portion a emporter - toute la trace par defaut.
+ * la portion a emporter - toute la trace par defaut. Le nom en haut, les curseurs en bulles, la carte dessous.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "fr")
@@ -66,7 +66,7 @@ class OfflineDownloadConfigScreenTest {
         compose.onNodeWithText(ctx.getString(R.string.offline_config_width_hint)).assertIsDisplayed()
     }
 
-    /** Dans l'ordre ou l'on decide : zoom, portion, largeur, puis la carte, puis le nom. */
+    /** Le nom en haut, puis dans l'ordre ou l'on decide : zoom, portion, largeur, enfin la carte. */
     @Test fun `les reglages se suivent dans l'ordre`() {
         compose.setContent {
             OfflineDownloadConfigScreen(
@@ -81,12 +81,54 @@ class OfflineDownloadConfigScreenTest {
             )
         }
         fun y(res: Int) = compose.onNodeWithText(ctx.getString(res), substring = true).fetchSemanticsNode().positionInRoot.y
+        val nom = y(R.string.offline_config_name_label)
         val zoom = y(R.string.offline_config_zoom_label)
         val portion = y(R.string.offline_config_section_label)
         val largeur = y(R.string.offline_config_width_label)
         val carte = compose.onNodeWithTag("apercu").fetchSemanticsNode().positionInRoot.y
-        val nom = y(R.string.offline_config_name_label)
-        assertTrue(zoom < portion && portion < largeur && largeur < carte && carte < nom)
+        assertTrue(nom < zoom && zoom < portion && portion < largeur && largeur < carte)
+    }
+
+    /**
+     * Les curseurs s'ouvrent dans une bulle, d'un appui sur leur valeur : fermes, ils ne tiennent qu'une
+     * ligne, et la place revient a la carte.
+     */
+    private fun assertOpensInBubble(tag: String) {
+        ecran(trace)
+        compose.onNodeWithTag("${tag}_bubble").assertDoesNotExist()
+        compose.onNodeWithTag("${tag}_value").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("${tag}_bubble").assertIsDisplayed()
+    }
+
+    @Test fun `the zoom slider opens in a bubble`() = assertOpensInBubble("offline_zoom")
+
+    @Test fun `the section slider opens in a bubble`() = assertOpensInBubble("offline_section")
+
+    @Test fun `the width slider opens in a bubble`() = assertOpensInBubble("offline_width")
+
+    /** La carte de ce qu'on emporte prend toute la hauteur que les cartes de reglage laissent. */
+    @Config(qualifiers = "fr-w360dp-h760dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun `the overview takes the remaining height`() {
+        compose.setContent {
+            OfflineDownloadConfigScreen(
+                bbox = Bbox.of(6.0, 45.0, 6.01, 45.1), providerMinZoom = 8, providerMaxZoom = 16, dark = false,
+                styleJson = null, onDismiss = {}, onDownload = {}, poiAvailable = true,
+                corridorPoints = trace, corridorName = "GR 9",
+                overview = { _, _, _, _ ->
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().testTag("apercu"),
+                    )
+                },
+            )
+        }
+        val overview = compose.onNodeWithTag("apercu").fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithText(ctx.getString(R.string.offline_action_download)).fetchSemanticsNode().boundsInRoot
+        val density = ctx.resources.displayMetrics.density
+        // Plus haute que l'ancienne miniature de 170 dp, et jusqu'au bouton, a l'ecart pres.
+        assertTrue("hauteur ${overview.height / density} dp", overview.height / density > 170f)
+        assertTrue("jusqu'au bouton", button.top - overview.bottom < 40f * density)
     }
 
     /** La croix reste au coin haut : sous un titre de deux lignes, elle ne descend pas au milieu du bloc. */
@@ -105,7 +147,8 @@ class OfflineDownloadConfigScreenTest {
         ecran(trace, pois = true)
         val texte = ctx.getString(R.string.offline_config_pois_desc)
         compose.onNodeWithText(texte).assertDoesNotExist()
-        compose.onAllNodesWithTag("info_tip")[2].performScrollTo().performClick()
+        // Le "i" du titre, puis celui des points d'interet, dans la carte du nom, en haut.
+        compose.onAllNodesWithTag("info_tip")[1].performClick()
         compose.waitForIdle()
         compose.onNodeWithText(texte).assertIsDisplayed()
     }

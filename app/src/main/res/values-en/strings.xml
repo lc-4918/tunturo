@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Reset to defaults</string>
     <string name="action_offline_download">Offline map</string>
     <string name="offline_action_back">Back</string>
-    <string name="offline_config_title">Tile download</string>
+    <string name="offline_config_title">Download a map</string>
     <string name="offline_config_zoom_label">Zoom levels</string>
     <string name="offline_config_label_size">Estimated size</string>
-    <string name="offline_config_name_label">Layer name</string>
+    <string name="offline_config_name_label">Map name</string>
     <string name="offline_config_name_placeholder">e.g. My hike July 2026</string>
     <string name="offline_config_pois_label">Take points of interest along</string>
     <string name="offline_config_pois_desc">The area\'s tourist venues will be available with no network</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Fields shown</string>
     <string name="dash_eta">Time left</string>
     <string name="dash_set_eta">Estimated time left</string>
-    <string name="offline_config_title_track">Map download along the track</string>
+    <string name="offline_config_title_track">Download a map along the route</string>
     <string name="offline_config_track_hint">Downloads the current basemap on each side of the track, over the chosen width.</string>
     <string name="offline_config_section_label">Part of the track</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

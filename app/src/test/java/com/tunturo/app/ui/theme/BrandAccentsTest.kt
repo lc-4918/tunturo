@@ -44,19 +44,36 @@ class BrandAccentsTest {
 
     @Test fun `les boutons de la carte ont les couleurs du bouton Calculer, allumes celles du conteneur`() {
         var chrome: MapChrome? = null
-        var secondaryContainer: Color? = null
         compose.setContent {
             TunturoTheme {
                 // L'aplat : le relief, style par defaut, a sa propre palette (cf. ReliefButtonsTest).
                 chrome = rememberMapChrome(SettingsEntity(mapButtonStyle = "flat"))
-                secondaryContainer = secondaryButtonColors().containerColor
             }
         }
         compose.waitForIdle()
         assertEquals(TunturoLight.primary, chrome!!.bg)
         assertEquals(TunturoLight.onPrimary, chrome!!.buttonForeground(lit = false))
         assertEquals(TunturoLight.onPrimaryContainer, chrome!!.buttonForeground(lit = true))
-        assertEquals(TunturoLight.secondaryContainer, secondaryContainer)
+    }
+
+    /** Annuler, a cote d'un bouton plein : sans fond, texte et contour du vert du bouton plein. */
+    @Test fun `secondary buttons have no fill, a primary text and a primary outline`() {
+        var container: Color? = null
+        var content: Color? = null
+        var border: androidx.compose.foundation.BorderStroke? = null
+        compose.setContent {
+            TunturoTheme {
+                val colors = secondaryButtonColors()
+                container = colors.containerColor
+                content = colors.contentColor
+                border = secondaryButtonBorder()
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(Color.Transparent, container)
+        assertEquals(TunturoLight.primary, content)
+        assertEquals(androidx.compose.ui.graphics.SolidColor(TunturoLight.primary), border!!.brush)
+        assertEquals(1f, border!!.width.value)
     }
 
     @Test fun `les petits boutons prennent primary et onPrimary, translucides sur une image`() {

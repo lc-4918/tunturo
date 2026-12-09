@@ -1,5 +1,6 @@
 package com.tunturo.app.ui.offline
 
+import com.tunturo.app.ui.theme.secondaryButtonBorder
 import com.tunturo.app.ui.theme.secondaryButtonColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tunturo.app.R
 import com.tunturo.app.ui.theme.Spacing
@@ -170,12 +172,14 @@ fun BoxScope.BboxEditorOverlay(
         Text(
             stringResource(R.string.offline_bbox_adjust), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth(),
+            // Centree, au-dessus des deux boutons ecartes aux bords : elle vaut pour les deux.
+            textAlign = TextAlign.Center,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.height(44.dp),
                 colors = secondaryButtonColors(),
-                border = null) {
+                border = secondaryButtonBorder()) {
                 Text(stringResource(R.string.action_cancel))
             }
             Button(

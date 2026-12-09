@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Repor valores predefinidos</string>
     <string name="action_offline_download">Mapa offline</string>
     <string name="offline_action_back">Voltar</string>
-    <string name="offline_config_title">Descarga de mosaicos</string>
+    <string name="offline_config_title">Transferir um mapa</string>
     <string name="offline_config_zoom_label">Níveis de zoom</string>
     <string name="offline_config_label_size">Tamanho estimado</string>
-    <string name="offline_config_name_label">Nome da camada</string>
+    <string name="offline_config_name_label">Nome do mapa</string>
     <string name="offline_config_name_placeholder">ex. O meu trilho julho 2026</string>
     <string name="offline_config_pois_label">Levar os pontos de interesse</string>
     <string name="offline_config_pois_desc">Os locais turísticos da zona ficarão disponíveis sem rede</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Campos mostrados</string>
     <string name="dash_eta">Tempo rest.</string>
     <string name="dash_set_eta">Tempo restante estimado</string>
-    <string name="offline_config_title_track">Transferência do mapa ao longo do trilho</string>
+    <string name="offline_config_title_track">Transferir um mapa ao longo do percurso</string>
     <string name="offline_config_track_hint">Transfere o mapa de fundo atual de cada lado do trilho, na largura escolhida.</string>
     <string name="offline_config_section_label">Parte do trilho</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

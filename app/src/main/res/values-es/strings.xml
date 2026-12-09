@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Restablecer valores predeterminados</string>
     <string name="action_offline_download">Mapa sin conexión</string>
     <string name="offline_action_back">Volver</string>
-    <string name="offline_config_title">Descarga de teselas</string>
+    <string name="offline_config_title">Descargar un mapa</string>
     <string name="offline_config_zoom_label">Niveles de zoom</string>
     <string name="offline_config_label_size">Tamaño estimado</string>
-    <string name="offline_config_name_label">Nombre de la capa</string>
+    <string name="offline_config_name_label">Nombre del mapa</string>
     <string name="offline_config_name_placeholder">ej. Mi ruta de julio de 2026</string>
     <string name="offline_config_pois_label">Llevar los puntos de interés</string>
     <string name="offline_config_pois_desc">Los lugares turísticos de la zona podrán consultarse sin red</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Campos mostrados</string>
     <string name="dash_eta">Tiempo rest.</string>
     <string name="dash_set_eta">Tiempo restante estimado</string>
-    <string name="offline_config_title_track">Descarga del mapa a lo largo de la traza</string>
+    <string name="offline_config_title_track">Descargar un mapa a lo largo del recorrido</string>
     <string name="offline_config_track_hint">Descarga el mapa base actual a cada lado de la traza, en la anchura elegida.</string>
     <string name="offline_config_section_label">Parte de la traza</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Auf Standardwerte zurücksetzen</string>
     <string name="action_offline_download">Offlinekarte</string>
     <string name="offline_action_back">Zurück</string>
-    <string name="offline_config_title">Kachel-Download</string>
+    <string name="offline_config_title">Karte herunterladen</string>
     <string name="offline_config_zoom_label">Zoomstufen</string>
     <string name="offline_config_label_size">Geschätzte Größe</string>
-    <string name="offline_config_name_label">Name der Ebene</string>
+    <string name="offline_config_name_label">Name der Karte</string>
     <string name="offline_config_name_placeholder">z. B. Meine Wanderung Juli 2026</string>
     <string name="offline_config_pois_label">Sehenswürdigkeiten mitnehmen</string>
     <string name="offline_config_pois_desc">Die touristischen Orte des Gebiets sind ohne Netz verfügbar</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Angezeigte Felder</string>
     <string name="dash_eta">Restzeit</string>
     <string name="dash_set_eta">Geschätzte Restzeit</string>
-    <string name="offline_config_title_track">Kartendownload entlang der Spur</string>
+    <string name="offline_config_title_track">Karte entlang der Route herunterladen</string>
     <string name="offline_config_track_hint">Lädt die aktuelle Hintergrundkarte auf beiden Seiten der Spur in der gewählten Breite herunter.</string>
     <string name="offline_config_section_label">Abschnitt der Spur</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Réinitialiser les valeurs par défaut</string>
     <string name="action_offline_download">Carte hors-ligne</string>
     <string name="offline_action_back">Retour</string>
-    <string name="offline_config_title">Téléchargement de tuiles</string>
+    <string name="offline_config_title">Télécharger une carte</string>
     <string name="offline_config_zoom_label">Niveaux de zoom</string>
     <string name="offline_config_label_size">Taille estimée</string>
-    <string name="offline_config_name_label">Nom de la couche</string>
+    <string name="offline_config_name_label">Nom de la carte</string>
     <string name="offline_config_name_placeholder">ex. Ma randonnée Juillet 2026</string>
     <string name="offline_config_pois_label">Emporter les points d\'intérêt</string>
     <string name="offline_config_pois_desc">Les lieux touristiques de la zone seront consultables sans réseau</string>
@@ -712,7 +712,7 @@
     <string name="settings_section_dashboard_fields">Champs affichés</string>
     <string name="dash_eta">Temps restant</string>
     <string name="dash_set_eta">Temps restant estimé</string>
-    <string name="offline_config_title_track">Téléchargement de carte le long de la trace</string>
+    <string name="offline_config_title_track">Télécharger une carte le long du parcours</string>
     <string name="offline_config_track_hint">Télécharge le fond de plan courant de chaque côté de la trace, sur la largeur choisie.</string>
     <string name="offline_config_section_label">Portion de la trace</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

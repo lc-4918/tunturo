@@ -1,10 +1,12 @@
 package com.tunturo.app.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /*
  * La couleur de marque aux endroits ou Material 3, de lui-meme, n'en met pas.
@@ -16,14 +18,22 @@ import androidx.compose.ui.graphics.Color
  */
 
 /**
- * Les couleurs d'un bouton secondaire (Annuler...) : l'aplat secondaryContainer de la planche des
- * palettes, sans contour - l'aplat suffit a le dessiner.
+ * Les couleurs d'un bouton secondaire (Annuler...) pose a cote d'un bouton plein : sans fond, le texte en
+ * primary, entoure de [secondaryButtonBorder]. Le plein et le contour du meme vert disent l'action attendue
+ * et l'autre. L'ancien aplat secondaryContainer passait pour un bouton desactive (choix de Luc, 2026-12-09).
+ *
+ * Les boutons des boites de dialogue restent du texte seul : un Annuler en contour y paraitrait plus que
+ * l'action qu'on vient confirmer.
  */
 @Composable
 fun secondaryButtonColors(): ButtonColors = ButtonDefaults.outlinedButtonColors(
-    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    containerColor = Color.Transparent,
+    contentColor = MaterialTheme.colorScheme.primary,
 )
+
+/** Le contour d'un bouton secondaire : un trait fin, du vert de son texte (cf. [secondaryButtonColors]). */
+@Composable
+fun secondaryButtonBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
 
 /** Opacite d'un petit bouton pose sur une image, une miniature ou dans une infobulle : la vue reste lisible dessous. */
 const val TranslucentSmallButtonAlpha = 0.75f

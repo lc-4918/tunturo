@@ -1,6 +1,7 @@
 package com.tunturo.app.ui.watch
 
 import com.tunturo.app.ui.theme.brandedText
+import com.tunturo.app.ui.theme.secondaryButtonBorder
 import com.tunturo.app.ui.theme.secondaryButtonColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -247,7 +248,7 @@ private fun WatchSendSetupDialog(
             OutlinedButton(
                 onClick = onDismiss, modifier = Modifier.height(44.dp),
                 colors = secondaryButtonColors(),
-                border = null,
+                border = secondaryButtonBorder(),
             ) { Text(stringResource(R.string.action_cancel)) }
         },
     )

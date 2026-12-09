@@ -111,10 +111,10 @@
     <string name="action_reset_defaults">Ripristina i valori predefiniti</string>
     <string name="action_offline_download">Mappa offline</string>
     <string name="offline_action_back">Indietro</string>
-    <string name="offline_config_title">Download dei tasselli</string>
+    <string name="offline_config_title">Scarica una mappa</string>
     <string name="offline_config_zoom_label">Livelli di zoom</string>
     <string name="offline_config_label_size">Dimensione stimata</string>
-    <string name="offline_config_name_label">Nome del livello</string>
+    <string name="offline_config_name_label">Nome della mappa</string>
     <string name="offline_config_name_placeholder">es. La mia escursione luglio 2026</string>
     <string name="offline_config_pois_label">Porta con te i punti di interesse</string>
     <string name="offline_config_pois_desc">I luoghi turistici della zona saranno consultabili senza rete</string>
@@ -710,7 +710,7 @@
     <string name="settings_section_dashboard_fields">Campi mostrati</string>
     <string name="dash_eta">Tempo rest.</string>
     <string name="dash_set_eta">Tempo residuo stimato</string>
-    <string name="offline_config_title_track">Download della mappa lungo la traccia</string>
+    <string name="offline_config_title_track">Scarica una mappa lungo il percorso</string>
     <string name="offline_config_track_hint">Scarica la mappa di base corrente su ogni lato della traccia, per la larghezza scelta.</string>
     <string name="offline_config_section_label">Parte della traccia</string>
     <string name="offline_config_section_value">km %1$d - %2$d</string>

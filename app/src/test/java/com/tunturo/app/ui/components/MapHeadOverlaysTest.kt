@@ -31,4 +31,28 @@ class MapHeadOverlaysTest {
             MapHeadOverlays.lowest(listOf("base", "trace-ln", MapHeadOverlays.CURSOR_DOT)),
         )
     }
+
+    @Test
+    fun `un point d'interet ajoute pendant un calcul passe sous les epingles et les pastilles`() {
+        // Le parcours est pose, puis les points d'interet arrivent : ils se glissent sous l'epingle A/B.
+        val style = listOf("base", "route-ln", MapHeadOverlays.PLANNER_PINS, MapHeadOverlays.PLANNER_BADGES)
+        assertEquals(MapHeadOverlays.PLANNER_PINS, MapHeadOverlays.lowest(style))
+    }
+
+    @Test
+    fun `les marqueurs du calcul restent sous le repere de position`() {
+        val style = listOf("base", "poi-pt", MapHeadOverlays.USER_ACCURACY, MapHeadOverlays.USER_DOT)
+        assertEquals(MapHeadOverlays.USER_ACCURACY, MapHeadOverlays.lowestPosition(style))
+    }
+
+    @Test
+    fun `sans repere de position, les marqueurs du calcul vont au sommet`() {
+        assertNull(MapHeadOverlays.lowestPosition(listOf("base", "poi-pt", "photo-pt")))
+    }
+
+    @Test
+    fun `les marqueurs du calcul ne comptent pas comme repere de position`() {
+        val style = listOf("base", MapHeadOverlays.PLANNER_PINS, MapHeadOverlays.CURSOR_DOT)
+        assertEquals(MapHeadOverlays.CURSOR_DOT, MapHeadOverlays.lowestPosition(style))
+    }
 }

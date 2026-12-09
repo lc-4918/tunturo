@@ -1231,8 +1231,8 @@ class MapController {
         setBlackPins(MAP_POINTS, MAP_POINTS_SRC, points, heightPx)
 
     /** Calques et source des marqueurs d'etapes (cf. [setStepMarks]) : les epingles A et B, les pastilles. */
-    private val PLANNER_PTS = "planner-pins"
-    private val PLANNER_BADGES = "planner-badges"
+    private val PLANNER_PTS = MapHeadOverlays.PLANNER_PINS
+    private val PLANNER_BADGES = MapHeadOverlays.PLANNER_BADGES
     private val PLANNER_SRC = "planner-pins-src"
 
     /** Les marqueurs d'etapes tels que la carte les montre : ce que le planificateur a dit, moins le
@@ -1311,16 +1311,20 @@ class MapController {
         if (existing == null) {
             s.addSource(GeoJsonSource(PLANNER_SRC, geojson))
             val isVia = Expression.eq(Expression.get("via"), Expression.literal(true))
-            addLayerSafe(SymbolLayer(PLANNER_PTS, PLANNER_SRC).withProperties(
+            // Au-dessus de tout ce qui est deja pose, sous les seuls reperes de position (cf. MapHeadOverlays) :
+            // ce qui viendra ensuite - points d'interet, photos, traces - se glissera dessous.
+            val pins = SymbolLayer(PLANNER_PTS, PLANNER_SRC).withProperties(
                 PropertyFactory.iconImage(Expression.get("img")), PropertyFactory.iconSize(1f),
                 PropertyFactory.iconAnchor("bottom"),
                 PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true))
-                .withFilter(Expression.all(pointGeometryFilter, Expression.not(isVia))))
-            addLayerSafe(SymbolLayer(PLANNER_BADGES, PLANNER_SRC).withProperties(
+                .withFilter(Expression.all(pointGeometryFilter, Expression.not(isVia)))
+            val positionLayer = MapHeadOverlays.lowestPosition(s.layers.map { it.id })
+            if (positionLayer != null) s.addLayerBelow(pins, positionLayer) else s.addLayer(pins)
+            s.addLayerAbove(SymbolLayer(PLANNER_BADGES, PLANNER_SRC).withProperties(
                 PropertyFactory.iconImage(Expression.get("img")), PropertyFactory.iconSize(1f),
                 PropertyFactory.iconAnchor("center"),
                 PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true))
-                .withFilter(Expression.all(pointGeometryFilter, isVia)))
+                .withFilter(Expression.all(pointGeometryFilter, isVia)), PLANNER_PTS)
         } else {
             existing.setGeoJson(geojson)
         }

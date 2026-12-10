@@ -63,9 +63,9 @@ internal object LayerPanelLegibility {
     const val ThumbnailShadowFloor = 0.25f
 
     /** Titres poses sur les miniatures : rayon et couleur du contour (le vert sombre du panneau), puis ombre. */
-    val OverlayTitleOutline = 2.dp
+    val OverlayTitleOutline = 1.75.dp
     val OverlayTitleOutlineColor = Color(0xFF2F4A12)
-    const val OverlayTitleShadowAlpha = 0.6f
+    const val OverlayTitleShadowAlpha = 0.5f
     val OverlayTitleShadowBlur = 6.dp
 }
 

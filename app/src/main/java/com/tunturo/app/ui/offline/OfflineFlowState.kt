@@ -38,12 +38,31 @@ class OfflineFlowState {
      */
     var preparing by mutableStateOf(false)
 
+    /**
+     * Le cadrage a ete ouvert depuis la bibliotheque (le « + » de ses cartes hors ligne) : le gestionnaire
+     * de couches garde sa page le temps du cadrage et de la fenetre de telechargement, dont la croix et
+     * « Telecharger » y ramenent (cf. [finishConfig]). Faux depuis les reglages, et apres une annulation du
+     * cadrage.
+     */
+    var fromLibrary by mutableStateOf(false)
+        private set
 
     /** Referme completement le flux (annulation ou fin de configuration). */
     fun closeFlow() {
         configBbox = null
         corridor = null
         preparing = false
+        fromLibrary = false
+    }
+
+    /**
+     * Referme la fenetre de telechargement (croix, « Telecharger » ou retour) : vrai si le cadrage venait
+     * de la bibliotheque, a rouvrir alors telle qu'on l'a laissee.
+     */
+    fun finishConfig(): Boolean {
+        val returnToLibrary = fromLibrary
+        closeFlow()
+        return returnToLibrary
     }
 
     /**
@@ -51,15 +70,17 @@ class OfflineFlowState {
      * occupaient le bas de l'ecran, la ou le cadre doit se regler. [closeProfile] ferme le profil, qui
      * vit dans le ViewModel de la carte.
      */
-    fun startDrawing(closeProfile: () -> Unit) {
+    fun startDrawing(fromLibrary: Boolean = false, closeProfile: () -> Unit) {
         closeFlow()
         closeProfile()
         TrackWatch.setDashboard(false)
+        this.fromLibrary = fromLibrary
         drawingActive = true
     }
 
     /** Quitte le reglage de l'emprise (bouton "Annuler" ou retour systeme). */
     fun cancelDrawing() {
         drawingActive = false
+        fromLibrary = false
     }
 }

@@ -179,6 +179,12 @@ internal fun LayerManagerPanel(
      * revient a sa page principale et ferme ce qu'il avait ouvert, comme s'il etait recree.
      */
     open: Boolean = true,
+    /**
+     * Ferme, le panneau garde sa page (onglet, defilement) au lieu de revenir a sa page principale : le
+     * temps du telechargement d'une zone lance depuis ses cartes hors ligne, dont il doit sembler n'avoir
+     * jamais bouge au retour.
+     */
+    keepPageWhileClosed: Boolean = false,
 ) {
     var catalogOpen by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(CatalogTab.ONLINE) }
@@ -190,8 +196,8 @@ internal fun LayerManagerPanel(
     var creatingOnlineMap by remember { mutableStateOf(false) }
     var downloadRefused by remember { mutableStateOf(false) }
 
-    LaunchedEffect(open) {
-        if (!open) {
+    LaunchedEffect(open, keepPageWhileClosed) {
+        if (!open && !keepPageWhileClosed) {
             catalogOpen = false
             tab = CatalogTab.ONLINE
             scope = OnlineScope.WORLD

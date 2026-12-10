@@ -42,6 +42,8 @@ internal fun MapBackHandlers(
     offlineDownload: OfflineDownloadState?,
     vm: MainViewModel,
     profileOpen: Boolean,
+    /** Rouvre la bibliotheque d'ou venait le cadrage : le retour vaut la croix de la fenetre. */
+    onReturnToLibrary: () -> Unit,
 ) {
     // 1er retour Android : ferme le profil s'il est affiché, au lieu du comportement par défaut.
     BackHandler(enabled = profileOpen) { vm.closeProfile() }
@@ -51,7 +53,7 @@ internal fun MapBackHandlers(
     // Retour = annule le tracé bbox / ferme la config, plutôt que de quitter l'app (priorité la plus haute :
     // ces deux états ne sont jamais actifs simultanément, mais l'ordre reflète "config au-dessus du tracé").
     BackHandler(enabled = offline.drawingActive) { offline.cancelDrawing() }
-    BackHandler(enabled = offline.configBbox != null) { offline.closeFlow() }
+    BackHandler(enabled = offline.configBbox != null) { if (offline.finishConfig()) onReturnToLibrary() }
     // Géocodage, du plus général au plus prioritaire (déclaré après = intercepté en premier) : le retour
     // ferme d'abord le lieu affiché, puis la barre de recherche, puis sort du choix d'un point.
     // Le retour système replie la bande, et s'arrête là : le trajet en cours ne se perd pas sur un geste

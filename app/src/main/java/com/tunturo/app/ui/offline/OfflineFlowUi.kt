@@ -30,6 +30,8 @@ import com.tunturo.app.ui.routes.MapChrome
  * @param currentProvider le fond affiche : ses zooms bornent ceux qu'on peut demander.
  * @param poiAvailable la couche des points d'interet est allumee - proposer d'emporter ce qu'on ne peut
  *   pas afficher n'aurait aucun sens.
+ * @param onReturnToLibrary rouvre la bibliotheque d'ou venait le cadrage, a la fermeture de la fenetre
+ *   (croix ou « Telecharger »).
  */
 @Composable
 internal fun BoxScope.OfflineFlowUi(
@@ -40,6 +42,7 @@ internal fun BoxScope.OfflineFlowUi(
     currentProvider: ProviderEntity?,
     styleJson: String?,
     poiAvailable: Boolean,
+    onReturnToLibrary: () -> Unit,
 ) {
     offline.configBbox?.let { bbox ->
         OfflineDownloadConfigScreen(
@@ -51,12 +54,12 @@ internal fun BoxScope.OfflineFlowUi(
             dark = chrome.dark,
             styleJson = styleJson,
             poiAvailable = poiAvailable,
-            onDismiss = { offline.closeFlow() },
+            onDismiss = { if (offline.finishConfig()) onReturnToLibrary() },
             onDownload = { request ->
                 // Domaine B : lance le moteur, puis revient à la carte ou la popup de progression
                 // (observée via vm.offlineDownload) prend le relais.
                 vm.startOfflineDownload(request)
-                offline.closeFlow()
+                if (offline.finishConfig()) onReturnToLibrary()
             },
         )
     }

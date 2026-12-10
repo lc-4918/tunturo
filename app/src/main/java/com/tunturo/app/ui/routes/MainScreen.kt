@@ -235,6 +235,16 @@ fun MainScreen(
             vm.clearBasemapKeyNotice()
         }
     }
+    /*
+     * Le retour de la fenetre de telechargement d'une zone partie de la bibliotheque : le gestionnaire
+     * reparait d'un coup, a sa place et sur sa page, comme s'il n'avait jamais ete ferme. Le drapeau est lu
+     * (et remis) par l'effet qui fait glisser le panneau, sans recomposer l'ecran.
+     */
+    val layerPanelReturnsInPlace = remember { booleanArrayOf(false) }
+    val returnToLibrary: () -> Unit = {
+        layerPanelReturnsInPlace[0] = true
+        chromeState.basemapControlOpen = true
+    }
     val layerManagerActions = remember(vm, mapCatalog) {
         LayerManagerActions(
             onSelect = { id -> vm.selectBasemap(id); chromeState.basemapControlOpen = false },
@@ -247,8 +257,12 @@ fun MainScreen(
             onSaveComposite = { mapCatalog.saveComposite(it) },
             onDeleteComposite = { mapCatalog.deleteComposite(it) },
             onImportMbtiles = { mbtilesPicker.launch("*/*") },
-            // Le cadrage de la zone s'ouvre sur la carte, panneau ferme, comme depuis les reglages.
-            onDownloadArea = { chromeState.basemapControlOpen = false; offline.startDrawing { vm.closeProfile() } },
+            // Le cadrage de la zone s'ouvre sur la carte, panneau ferme, comme depuis les reglages. La page
+            // des cartes est gardee : la fenetre de telechargement y ramene.
+            onDownloadArea = {
+                chromeState.basemapControlOpen = false
+                offline.startDrawing(fromLibrary = true) { vm.closeProfile() }
+            },
         )
     }
 
@@ -1037,6 +1051,7 @@ fun MainScreen(
         offlineDownload = offlineDownload,
         vm = vm,
         profileOpen = computed != null,
+        onReturnToLibrary = returnToLibrary,
     )
 
     ModalNavigationDrawer(
@@ -1702,7 +1717,10 @@ fun MainScreen(
                 val justClosed = lastSeenOpen[0] && !basemapOpen
                 lastSeenOpen[0] = basemapOpen
                 val widthPx = measuredPanelWidthPx[0]
-                if (basemapOpen) panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation)
+                if (basemapOpen && layerPanelReturnsInPlace[0]) {
+                    layerPanelReturnsInPlace[0] = false
+                    panelOffset.snapTo(0f)
+                } else if (basemapOpen) panelOffset.animateTo(0f, BasemapPanelSwipe.slideAnimation)
                 else if (BasemapPanelDragClaim.closingSlides(justClosed, panelOffset.value, widthPx)) {
                     panelOffset.animateTo(widthPx.toFloat(), BasemapPanelSwipe.slideAnimation)
                 } else panelOffset.snapTo(widthPx.toFloat())
@@ -1780,6 +1798,7 @@ fun MainScreen(
                 ) {
                     LayerManagerPanel(
                         open = basemapOpen,
+                        keepPageWhileClosed = offline.fromLibrary,
                         providers = providers, composites = composites,
                         settings = LayerManagerSettings(
                             currentBasemapId = settings.defaultBasemapId,
@@ -1805,6 +1824,7 @@ fun MainScreen(
                 // La case n'apparait que si la couche des points d'interet est allumee : proposer
                 // d'emporter ce qu'on ne peut pas afficher n'aurait aucun sens.
                 poiAvailable = settings.poiEnabled,
+                onReturnToLibrary = returnToLibrary,
             )
             watchSendTarget?.let { (layer, points) ->
                 val app = ctx.applicationContext as TunturoApp

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -88,6 +89,9 @@ class LayerManagerPanelUiTest {
     /** Ouvert ou ferme : le panneau reste compose une fois ferme (cf. MainScreen). */
     private var panelOpen by mutableStateOf(true)
 
+    /** Le panneau garde-t-il sa page une fois ferme (telechargement d'une zone parti de ses cartes) ? */
+    private var keepPageWhileClosed by mutableStateOf(false)
+
     private fun panel() {
         val actions = LayerManagerActions(
             onSelect = { selected += it },
@@ -107,7 +111,8 @@ class LayerManagerPanelUiTest {
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-                    LayerManagerPanel(providers, composites, settings, File("/nulle-part"), actions, open = panelOpen)
+                    LayerManagerPanel(providers, composites, settings, File("/nulle-part"), actions, open = panelOpen,
+                        keepPageWhileClosed = keepPageWhileClosed)
                 }
             }
         }
@@ -581,6 +586,50 @@ class LayerManagerPanelUiTest {
         compose.waitForIdle()
         assertTrue(composites.isEmpty())
         assertFalse(exists("layer_details"))
+    }
+
+    /** Quarante cartes hors ligne : de quoi faire defiler la page Hors ligne, meme sur trois colonnes. */
+    private fun manyOfflineMaps() = (1..40).map { index ->
+        ProviderEntity("mb_$index", "Vallee $index", "Local", "MBTILES", "vallee$index.mbtiles", builtin = false, sortOrder = 10 + index)
+    }
+
+    /** La page Hors ligne ouverte et defilee jusqu'a la vingtieme carte. */
+    private fun scrolledOfflinePage() {
+        providers = providers + manyOfflineMaps()
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.onNodeWithTag("layer_catalog_grid").performScrollToIndex(19)
+        compose.waitForIdle()
+        assertFalse(exists("layer_tile_provider:mb_1"))
+    }
+
+    @Test fun `ferme le temps d'un telechargement, le panneau rouvre sur sa page et son defilement`() {
+        scrolledOfflinePage()
+        keepPageWhileClosed = true
+        panelOpen = false
+        compose.waitForIdle()
+        // Le retour : la garde tombe a la reouverture meme (cf. OfflineFlowState.finishConfig).
+        keepPageWhileClosed = false
+        panelOpen = true
+        compose.waitForIdle()
+        assertTrue(exists(LayerManagerTags.ActionDownload))
+        assertTrue(exists("layer_tile_provider:mb_20"))
+        assertFalse("le debut de la page, passe", exists("layer_tile_provider:mb_1"))
+    }
+
+    @Test fun `sans retour, la garde tombee ramene le panneau ferme a sa page principale`() {
+        scrolledOfflinePage()
+        keepPageWhileClosed = true
+        panelOpen = false
+        compose.waitForIdle()
+        // Le cadrage annule : le panneau reste ferme, et se remet comme a une fermeture ordinaire.
+        keepPageWhileClosed = false
+        compose.waitForIdle()
+        panelOpen = true
+        compose.waitForIdle()
+        assertFalse(exists(LayerManagerTags.ActionDownload))
+        assertTrue(exists(LayerManagerTags.Add))
     }
 
     @Test fun `une carte hors ligne importee se decrit sans zoom et se supprime`() {

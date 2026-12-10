@@ -852,8 +852,10 @@
     <string name="layer_scope_world">Mundo</string>
     <string name="layer_scope_country">Países</string>
     <string name="layer_action_create_composite">Criar um mapa híbrido</string>
-    <string name="layer_offline_empty">Nenhum mapa offline: importe um ficheiro MBTiles ou transfira uma zona do mapa apresentado.</string>
-    <string name="layer_composites_empty">Nenhum mapa híbrido: crie um para sobrepor dois mapas de fundo.</string>
+    <string name="layer_offline_none">Nenhum mapa offline</string>
+    <string name="layer_composites_none">Nenhum mapa híbrido</string>
+    <string name="layer_empty_import">Importar um ficheiro MBTiles</string>
+    <string name="layer_empty_download">Transferir uma zona do mapa apresentado</string>
     <string name="map_desc_online_world">Mapa online. Cobertura mundial.</string>
     <string name="map_desc_online_country">Mapa online. Cobertura nacional.</string>
     <string name="map_desc_online_transparent">Mapa online transparente. Para sobrepor a um mapa de fundo.</string>

@@ -852,8 +852,10 @@
     <string name="layer_scope_world">World</string>
     <string name="layer_scope_country">Countries</string>
     <string name="layer_action_create_composite">Create a hybrid map</string>
-    <string name="layer_offline_empty">No offline maps: import an MBTiles file, or download an area of the displayed map.</string>
-    <string name="layer_composites_empty">No hybrid maps: create one to overlay two base maps.</string>
+    <string name="layer_offline_none">No offline maps</string>
+    <string name="layer_composites_none">No hybrid maps</string>
+    <string name="layer_empty_import">Import an MBTiles file</string>
+    <string name="layer_empty_download">Download an area of the displayed map</string>
     <string name="map_desc_online_world">Online map. Worldwide coverage.</string>
     <string name="map_desc_online_country">Online map. National coverage.</string>
     <string name="map_desc_online_transparent">Transparent online map. To lay over a base map.</string>

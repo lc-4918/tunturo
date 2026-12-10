@@ -83,6 +83,8 @@ class LayerManagerPanelUiTest {
     private val reorders = mutableListOf<List<String>>()
     private val gridChanges = mutableListOf<Pair<Boolean, Boolean>>()
     private var closed = false
+    private var importRequests = 0
+    private var downloadRequests = 0
 
     private fun string(id: Int) = compose.activity.getString(id)
 
@@ -106,7 +108,7 @@ class LayerManagerPanelUiTest {
             onDeleteProvider = { deleted -> providers = providers - deleted },
             onSaveComposite = { saved -> composites = composites.map { if (it.id == saved.id) saved else it } },
             onDeleteComposite = { deleted -> composites = composites - deleted },
-            onImportMbtiles = {}, onDownloadArea = {},
+            onImportMbtiles = { importRequests++ }, onDownloadArea = { downloadRequests++ },
         )
         compose.setContent {
             MaterialTheme {
@@ -464,6 +466,48 @@ class LayerManagerPanelUiTest {
         compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(LayerManagerTags.EmptyMessage).assertIsDisplayed()
+    }
+
+    @Test fun `sans carte hors ligne, la page le dit et propose d'importer ou de telecharger`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(R.string.layer_offline_none)).assertIsDisplayed()
+        compose.onNodeWithTag(LayerManagerTags.EmptyImport).assert(hasText(string(R.string.layer_empty_import))).performClick()
+        compose.onNodeWithTag(LayerManagerTags.EmptyDownload).assert(hasText(string(R.string.layer_empty_download))).performClick()
+        compose.waitForIdle()
+        assertEquals(1, importRequests)
+        assertEquals(1, downloadRequests)
+        assertFalse(exists(LayerManagerTags.EmptyCreate))
+    }
+
+    @Test fun `les cartes d'une page vide portent l'icone a gauche et le texte a droite`() {
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.OFFLINE)).performClick()
+        compose.waitForIdle()
+        val import = compose.onNodeWithTag(LayerManagerTags.EmptyImport).fetchSemanticsNode().boundsInRoot
+        val download = compose.onNodeWithTag(LayerManagerTags.EmptyDownload).fetchSemanticsNode().boundsInRoot
+        assertTrue("l'une sous l'autre", download.top >= import.bottom)
+        assertEquals("meme largeur", import.width, download.width, 0.5f)
+        val text = compose.onNode(hasText(string(R.string.layer_empty_download)) and hasAnyAncestor(hasTestTag(LayerManagerTags.EmptyDownload)),
+            useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("texte a droite de l'icone", text.left - download.left > 40f)
+        assertTrue("texte dans la carte", text.right <= download.right + 0.5f)
+    }
+
+    @Test fun `sans carte hybride, la page le dit et propose d'en creer une`() {
+        composites = emptyList()
+        panel()
+        openCatalog()
+        compose.onNodeWithTag(LayerManagerTags.tab(CatalogTab.COMPOSITES)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(R.string.layer_composites_none)).assertIsDisplayed()
+        assertFalse(exists(LayerManagerTags.EmptyImport))
+        compose.onNodeWithTag(LayerManagerTags.EmptyCreate).assert(hasText(string(R.string.layer_action_create_composite))).performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(string(R.string.dialog_composite_title), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun `panneau transparent, les pages et leurs boutons restent utilisables`() {

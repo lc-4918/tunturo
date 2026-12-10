@@ -54,6 +54,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -143,6 +146,10 @@ internal object LayerManagerTags {
     const val ActiveTabFill = "layer_tab_active_fill"
     fun tabIndicator(tab: CatalogTab) = "layer_tab_indicator_${tab.name.lowercase()}"
     const val EmptyMessage = "layer_empty_message"
+    /** Les cartes d'action d'une page vide, sous son message. */
+    const val EmptyImport = "layer_empty_import"
+    const val EmptyDownload = "layer_empty_download"
+    const val EmptyCreate = "layer_empty_create"
     fun scope(scope: OnlineScope) = "layer_scope_${scope.name.lowercase()}"
     const val ActionImport = "layer_action_import"
     const val ActionDownload = "layer_action_download"
@@ -299,26 +306,22 @@ internal fun LayerManagerPanel(
                             onBack = { catalogOpen = false },
                             onToggleGrid = { actions.onGridChange(false, !settings.catalogGrid) },
                         )
+                        val downloadArea = {
+                            if (offlineDownloadAvailable(settings.currentBasemapId, providers)) actions.onDownloadArea()
+                            else downloadRefused = true
+                        }
+                        val createComposite = { creatingComposite = true }
                         CatalogActionRow(
                             tab = tab, scope = scope, onScope = { scope = it },
                             onImport = actions.onImportMbtiles,
-                            onDownload = {
-                                if (offlineDownloadAvailable(settings.currentBasemapId, providers)) actions.onDownloadArea()
-                                else downloadRefused = true
-                            },
-                            onCreate = { creatingComposite = true },
+                            onDownload = downloadArea,
+                            onCreate = createComposite,
                             onAddOnlineMap = { creatingOnlineMap = true },
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            val empty = when (tab) {
-                                CatalogTab.OFFLINE -> R.string.layer_offline_empty
-                                CatalogTab.COMPOSITES -> R.string.layer_composites_empty
-                                CatalogTab.ONLINE -> null
-                            }
-                            if (catalogPageItems.isEmpty() && empty != null) {
-                                HaloText(stringResource(empty), style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
-                                        .testTag(LayerManagerTags.EmptyMessage))
+                            if (catalogPageItems.isEmpty() && tab != CatalogTab.ONLINE) {
+                                EmptyCatalogPage(tab, onImport = actions.onImportMbtiles, onDownload = downloadArea,
+                                    onCreate = createComposite)
                             } else {
                                 CatalogCollection(
                                     catalogPageItems, settings.catalogGrid, drawing,
@@ -487,6 +490,55 @@ private fun HeaderRow(content: @Composable androidx.compose.foundation.layout.Ro
 private fun HeaderIcon(icon: ImageVector, description: String, tag: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(HeaderButtonSize).testTag(tag)) {
         HaloIcon(rememberVectorPainter(icon), description, Modifier.size(HeaderIconSize))
+    }
+}
+
+/**
+ * Une page de cartes vide (hors ligne ou hybrides) : une ligne qui le dit, puis une carte par action de la
+ * page, celles de son en-tete en plus grand. Hors ligne : importer un fichier MBTiles, telecharger une zone.
+ * Hybrides : en creer une.
+ */
+@Composable
+private fun EmptyCatalogPage(tab: CatalogTab, onImport: () -> Unit, onDownload: () -> Unit, onCreate: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val message = if (tab == CatalogTab.OFFLINE) R.string.layer_offline_none else R.string.layer_composites_none
+        HaloText(stringResource(message), style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 2.dp).testTag(LayerManagerTags.EmptyMessage))
+        if (tab == CatalogTab.OFFLINE) {
+            EmptyActionCard(Icons.Outlined.FileUpload, stringResource(R.string.layer_empty_import), LayerManagerTags.EmptyImport, onImport)
+            EmptyActionCard(Icons.Filled.Add, stringResource(R.string.layer_empty_download), LayerManagerTags.EmptyDownload, onDownload)
+        } else {
+            EmptyActionCard(Icons.Filled.Add, stringResource(R.string.layer_action_create_composite), LayerManagerTags.EmptyCreate, onCreate)
+        }
+    }
+}
+
+/** Le fond des cartes d'action d'une page vide : un voile de la couleur du texte, discret sur le panneau. */
+private const val EmptyActionCardFillAlpha = 0.06f
+private val EmptyActionIconSize = 32.dp
+
+/**
+ * Une carte d'action : l'icone a gauche, centree sur la hauteur de la carte, le texte a droite sur une ou
+ * plusieurs lignes. Toute la carte repond a l'appui.
+ */
+@Composable
+private fun EmptyActionCard(icon: ImageVector, text: String, tag: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(LocalLayerPanelPalette.current.content.copy(alpha = EmptyActionCardFillAlpha), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HaloIcon(rememberVectorPainter(icon), null, Modifier.size(EmptyActionIconSize))
+        Spacer(Modifier.width(12.dp))
+        HaloText(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }
 

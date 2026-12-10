@@ -852,8 +852,10 @@
     <string name="layer_scope_world">Mundua</string>
     <string name="layer_scope_country">Herrialdeak</string>
     <string name="layer_action_create_composite">Sortu mapa hibrido bat</string>
-    <string name="layer_offline_empty">Ez dago lineaz kanpoko maparik: inportatu MBTiles fitxategi bat, edo deskargatu bistaratutako maparen eremu bat.</string>
-    <string name="layer_composites_empty">Ez dago mapa hibridorik: sortu bat oinarrizko bi mapa gainjartzeko.</string>
+    <string name="layer_offline_none">Ez dago lineaz kanpoko maparik</string>
+    <string name="layer_composites_none">Ez dago mapa hibridorik</string>
+    <string name="layer_empty_import">Inportatu MBTiles fitxategi bat</string>
+    <string name="layer_empty_download">Deskargatu bistaratutako maparen eremu bat</string>
     <string name="map_desc_online_world">Lineako mapa. Mundu osoko estaldura.</string>
     <string name="map_desc_online_country">Lineako mapa. Estaldura nazionala.</string>
     <string name="map_desc_online_transparent">Lineako mapa gardena. Oinarrizko mapa baten gainean jartzeko.</string>

@@ -852,8 +852,10 @@
     <string name="layer_scope_world">Món</string>
     <string name="layer_scope_country">Països</string>
     <string name="layer_action_create_composite">Crea un mapa híbrid</string>
-    <string name="layer_offline_empty">Cap mapa fora de línia: importa un fitxer MBTiles o baixa una zona del mapa que es mostra.</string>
-    <string name="layer_composites_empty">Cap mapa híbrid: crea\'n un per superposar dos mapes de fons.</string>
+    <string name="layer_offline_none">Cap mapa fora de línia</string>
+    <string name="layer_composites_none">Cap mapa híbrid</string>
+    <string name="layer_empty_import">Importa un fitxer MBTiles</string>
+    <string name="layer_empty_download">Baixa una zona del mapa que es mostra</string>
     <string name="map_desc_online_world">Mapa en línia. Cobertura mundial.</string>
     <string name="map_desc_online_country">Mapa en línia. Cobertura nacional.</string>
     <string name="map_desc_online_transparent">Mapa en línia transparent. Per posar sobre un mapa de fons.</string>

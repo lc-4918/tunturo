@@ -852,8 +852,10 @@
     <string name="layer_scope_world">Welt</string>
     <string name="layer_scope_country">Länder</string>
     <string name="layer_action_create_composite">Hybridkarte erstellen</string>
-    <string name="layer_offline_empty">Keine Offline-Karten: Importieren Sie eine MBTiles-Datei oder laden Sie einen Bereich der angezeigten Karte herunter.</string>
-    <string name="layer_composites_empty">Keine Hybridkarten: Erstellen Sie eine, um zwei Hintergrundkarten zu überlagern.</string>
+    <string name="layer_offline_none">Keine Offline-Karten</string>
+    <string name="layer_composites_none">Keine Hybridkarten</string>
+    <string name="layer_empty_import">MBTiles-Datei importieren</string>
+    <string name="layer_empty_download">Einen Bereich der angezeigten Karte herunterladen</string>
     <string name="map_desc_online_world">Online-Karte. Weltweite Abdeckung.</string>
     <string name="map_desc_online_country">Online-Karte. Landesweite Abdeckung.</string>
     <string name="map_desc_online_transparent">Transparente Online-Karte. Zum Überlagern einer Hintergrundkarte.</string>

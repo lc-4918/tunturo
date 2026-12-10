@@ -854,8 +854,10 @@
     <string name="layer_scope_world">Monde</string>
     <string name="layer_scope_country">Pays</string>
     <string name="layer_action_create_composite">Créer une carte hybride</string>
-    <string name="layer_offline_empty">Aucune carte hors ligne : importez un fichier MBTiles, ou téléchargez une zone de la carte affichée.</string>
-    <string name="layer_composites_empty">Aucune carte hybride : créez-en une pour superposer deux fonds de plan.</string>
+    <string name="layer_offline_none">Aucune carte hors ligne</string>
+    <string name="layer_composites_none">Aucune carte hybride</string>
+    <string name="layer_empty_import">Importer un fichier MBTiles</string>
+    <string name="layer_empty_download">Télécharger une zone de la carte affichée</string>
     <string name="map_desc_online_world">Carte en ligne. Couverture mondiale.</string>
     <string name="map_desc_online_country">Carte en ligne. Couverture nationale.</string>
     <string name="map_desc_online_transparent">Carte en ligne transparente. À poser sur un fond.</string>
